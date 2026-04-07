@@ -20,6 +20,14 @@ const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
+const fract = (x: number) => x - Math.floor(x);
+const hash01 = (...vals: number[]) => {
+    let h = 0;
+    for (let i = 0; i < vals.length; i++) {
+        h += Math.sin(vals[i] * 12.9898 + h * 78.233) * 43758.5453;
+    }
+    return fract(Math.sin(h) * 43758.5453);
+};
 
 interface NoteRenderData {
   time: number;
@@ -38,7 +46,9 @@ export interface RenderOptions2D {
   width: number;
   height: number;
   backgroundColor: number;
+  backgroundImageOpacity?: number;
   scrollSpeed: number;
+  particleAmount: number;
   backgroundImageBitmap?: ImageBitmap | null;
   introDelay: number;
   trackColors?: Record<number, number>;
@@ -47,8 +57,20 @@ export interface RenderOptions2D {
   pitchMax?: number;
   mutedTracks?: Record<number, boolean>;
   markerShape?: 'rect' | 'diamond' | 'heart' | 'none';
+  defaultMarkerShape?: 'rect' | 'diamond' | 'heart' | 'none';
+  trackMarkerShapes?: Record<number, 'rect' | 'diamond' | 'heart' | 'none'>;
   perspectiveAmount?: number;
   trackOrder?: Record<number, number>;
+  showPlayheadLine?: boolean;
+  noteFadeMode?: 'none' | 'center' | 'left';
+  noteLineStyle?: 'solid' | 'dashed';
+  noteRoundness?: number;
+  noteGlow?: number;
+  playheadGlow?: number;
+  particleMode?: 'none' | 'center' | 'left';
+  offsetTime?: number;
+  cameraShake?: number;
+  glitchAmount?: number;
 }
 
 export class VidiRenderer2D {
@@ -67,20 +89,31 @@ export class VidiRenderer2D {
     const adjustedTime = time;
 
     // 1. Background
-    ctx.fillStyle = toHex(backgroundColor);
+    ctx.fillStyle = this.options.backgroundImageBitmap ? '#000000' : toHex(backgroundColor);
     ctx.fillRect(0, 0, width, height);
 
     // 2. Background image
     if (this.options.backgroundImageBitmap) {
+        const src = this.options.backgroundImageBitmap;
+        const srcW = Math.max(1, src.width);
+        const srcH = Math.max(1, src.height);
+        const scale = Math.max(width / srcW, height / srcH);
+        const drawW = srcW * scale;
+        const drawH = srcH * scale;
+        const dx = (width - drawW) * 0.5;
+        const dy = (height - drawH) * 0.5;
         ctx.save();
-        ctx.globalAlpha = 0.2;
-        ctx.drawImage(this.options.backgroundImageBitmap, 0, 0, width, height);
+        ctx.globalAlpha = Math.max(0, Math.min(1, this.options.backgroundImageOpacity ?? 1));
+        ctx.drawImage(src, dx, dy, drawW, drawH);
         ctx.restore();
     }
 
     // 3. Piano Roll
     if (midiData && midiData.notes) {
-        const centerX   = 640;
+        const shake = Math.max(0, Math.min(1, this.options.cameraShake ?? 0));
+        const shakeX = Math.sin(adjustedTime * 19.1) * 6 * shake;
+        const shakeY = Math.cos(adjustedTime * 15.7) * 4 * shake;
+        const centerX   = width / 2 + shakeX;
         const scrollStep = 270 * scrollSpeed;
         const pMin = this.options.pitchMin ?? 0;
         const pMax = this.options.pitchMax ?? 127;
@@ -117,11 +150,13 @@ export class VidiRenderer2D {
         const MARKER_ATTACK = 0.02;
         const MARKER_RELEASE = 0.04;
 
-        type NoteRect = { noteX: number; noteY: number; noteW: number; noteH: number };
+        type NoteRect = { noteX: number; noteY: number; noteW: number; noteH: number; alpha: number };
         type MarkerInfo = { cy: number; dt: number; duration: number };
+        type ParticleInfo = { x: number; y: number; r: number; alpha: number };
         const inactiveByTrack = new Map<number, NoteRect[]>();
         const activeByTrack   = new Map<number, NoteRect[]>();
         const markersByTrack  = new Map<number, MarkerInfo[]>();
+        const particlesByTrack = new Map<number, ParticleInfo[]>();
 
         const mutedTracks = this.options.mutedTracks;
         const trackOrderMap = this.options.trackOrder;
@@ -133,7 +168,29 @@ export class VidiRenderer2D {
         const depthScaleFor  = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.65;
         const sizeScaleFor   = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.28;
         const scrollScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.35;
-        const centerY = height / 2;
+        const centerY = height / 2 + shakeY;
+        const particleMode = this.options.particleMode ?? 'none';
+        const particleAmount = Math.max(0, this.options.particleAmount ?? 0);
+        const particleDensity = Math.min(1, particleAmount / 100);
+        const particleSpawnCount = Math.min(4, Math.floor(particleAmount / 25));
+        const triggerX = particleMode === 'center' ? centerX : width * 0.1;
+        const particleWindow = particleMode === 'center' ? width * 0.45 : width * 0.22;
+
+        if (this.options.showPlayheadLine) {
+            ctx.save();
+            const playheadGlow = Math.max(0, Math.min(1, this.options.playheadGlow ?? 0));
+            if (playheadGlow > 0) {
+                ctx.fillStyle = `rgba(255,255,255,${0.08 + playheadGlow * 0.24})`;
+                ctx.fillRect(centerX - 10, 0, 20, height);
+            }
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(centerX, 0);
+            ctx.lineTo(centerX, height);
+            ctx.stroke();
+            ctx.restore();
+        }
 
         midiData.notes.forEach((note) => {
             const track = note.track ?? 0;
@@ -174,19 +231,52 @@ export class VidiRenderer2D {
             const compressedMid = centerY + (noteMid - centerY) * sizeScale;
             const noteY = compressedMid - noteH / 2;
 
+            const fadeMode = this.options.noteFadeMode ?? 'none';
+            const noteCenterX = noteX + noteW / 2;
+            let alpha = 1;
+            if (fadeMode === 'center') {
+                alpha = noteCenterX < centerX ? Math.max(0, noteCenterX / centerX) : 1;
+            } else if (fadeMode === 'left') {
+                const fadeZone = width * 0.22;
+                alpha = noteCenterX < fadeZone ? Math.max(0, noteCenterX / fadeZone) : 1;
+            }
+            if (alpha <= 0) return;
+
+            if (particleMode !== 'none' && particleSpawnCount > 0) {
+                const noteCenterX = noteX + noteW / 2;
+                const d = triggerX - noteCenterX;
+                if (d >= 0 && d <= particleWindow) {
+                    const p = Math.max(0, Math.min(1, d / particleWindow));
+                    const tKey = Math.floor(adjustedTime * 12);
+                    for (let i = 0; i < particleSpawnCount; i++) {
+                        const gate = hash01(track, note.time, note.pitch, i, tKey, 1);
+                        if (gate > particleDensity) continue;
+                        const jx = (hash01(track, note.time, note.pitch, i, tKey, 2) - 0.5) * 30;
+                        const jy = (hash01(track, note.time, note.pitch, i, tKey, 3) - 0.5) * 18;
+                        const r = 0.8 + hash01(track, note.time, note.pitch, i, tKey, 4) * 2.6;
+                        const a = (1 - p) * (0.18 + hash01(track, note.time, note.pitch, i, tKey, 5) * 0.42) * particleDensity * alpha;
+                        if (a <= 0.01) continue;
+                        const x = triggerX - p * 44 + jx;
+                        const y = noteY + noteH / 2 - p * 30 + jy;
+                        if (!particlesByTrack.has(track)) particlesByTrack.set(track, []);
+                        particlesByTrack.get(track)!.push({ x, y, r, alpha: a });
+                    }
+                }
+            }
+
             if (isActive) {
                 if (!activeByTrack.has(track)) activeByTrack.set(track, []);
-                activeByTrack.get(track)!.push({ noteX, noteY, noteW, noteH });
+                activeByTrack.get(track)!.push({ noteX, noteY, noteW, noteH, alpha });
                 if (!markersByTrack.has(track)) markersByTrack.set(track, []);
                 markersByTrack.get(track)!.push({ cy: noteY + noteH / 2, dt: dt, duration: note.duration });
             } else if (isJustReleased) {
                 if (!markersByTrack.has(track)) markersByTrack.set(track, []);
                 markersByTrack.get(track)!.push({ cy: noteY + noteH / 2, dt: dt, duration: note.duration });
                 if (!activeByTrack.has(track)) activeByTrack.set(track, []);
-                activeByTrack.get(track)!.push({ noteX, noteY, noteW, noteH });
+                activeByTrack.get(track)!.push({ noteX, noteY, noteW, noteH, alpha });
             } else {
                 if (!inactiveByTrack.has(track)) inactiveByTrack.set(track, []);
-                inactiveByTrack.get(track)!.push({ noteX, noteY, noteW, noteH });
+                inactiveByTrack.get(track)!.push({ noteX, noteY, noteW, noteH, alpha });
             }
         });
 
@@ -195,34 +285,108 @@ export class VidiRenderer2D {
         const allTracks = Array.from(new Set([
             ...inactiveByTrack.keys(),
             ...activeByTrack.keys(),
+            ...particlesByTrack.keys(),
         ])).sort((a, b) => orderOf(b) - orderOf(a));
 
         for (const track of allTracks) {
             const baseColor   = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
             const brightColor = lightenColor(baseColor);
+            const lineStyle = this.options.noteLineStyle ?? 'solid';
+            const roundness = Math.max(0, this.options.noteRoundness ?? 0);
+            const glow = Math.max(0, Math.min(1, this.options.noteGlow ?? 0));
+            const drawNote = (note: NoteRect, color: number, alphaMul = 1) => {
+                const finalAlpha = Math.max(0, Math.min(1, note.alpha * alphaMul));
+                if (finalAlpha <= 0) return;
+                const drawSegment = (x: number, w: number) => {
+                    if (w <= 0) return;
+                    ctx.save();
+                    ctx.globalAlpha = finalAlpha;
+                    ctx.fillStyle = toHex(color);
+                    if (roundness > 0) {
+                        const r = Math.min(roundness, note.noteH / 2, w / 2);
+                        ctx.beginPath();
+                        ctx.roundRect(x, note.noteY, w, note.noteH, r);
+                        ctx.fill();
+                    } else {
+                        ctx.fillRect(x, note.noteY, w, note.noteH);
+                    }
+                    ctx.restore();
+                };
+                if (lineStyle === 'dashed' && note.noteW > 8) {
+                    const dash = 14;
+                    const gap = 8;
+                    let x = note.noteX;
+                    const end = note.noteX + note.noteW;
+                    while (x < end) {
+                        const segW = Math.min(dash, end - x);
+                        drawSegment(x, segW);
+                        x += dash + gap;
+                    }
+                } else {
+                    drawSegment(note.noteX, note.noteW);
+                }
+            };
             // Inactive
             const inactive = inactiveByTrack.get(track);
             if (inactive?.length) {
-                ctx.fillStyle = toHex(baseColor);
-                for (const { noteX, noteY, noteW, noteH } of inactive) {
-                    ctx.fillRect(noteX, noteY, noteW, noteH);
+                for (const note of inactive) {
+                    drawNote(note, baseColor);
                 }
             }
 
             // Active (bright)
             const active = activeByTrack.get(track);
             if (active?.length) {
-                ctx.fillStyle = toHex(brightColor);
-                for (const { noteX, noteY, noteW, noteH } of active) {
-                    ctx.fillRect(noteX, noteY, noteW, noteH);
+                if (glow > 0) {
+                    for (const note of active) {
+                        const inflated: NoteRect = {
+                            ...note,
+                            noteX: note.noteX - 1.5,
+                            noteY: note.noteY - 1.5,
+                            noteW: note.noteW + 3,
+                            noteH: note.noteH + 3,
+                        };
+                        drawNote(inflated, brightColor, 0.18 + glow * 0.25);
+                    }
                 }
+                for (const note of active) {
+                    drawNote(note, brightColor);
+                }
+            }
+
+            const particles = particlesByTrack.get(track);
+            if (particles?.length) {
+                ctx.save();
+                ctx.fillStyle = toHex(brightColor);
+                for (const particle of particles) {
+                    ctx.globalAlpha = Math.max(0, Math.min(1, particle.alpha));
+                    ctx.beginPath();
+                    ctx.arc(particle.x, particle.y, particle.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            const glitch = Math.max(0, Math.min(1, this.options.glitchAmount ?? 0));
+            if (glitch > 0) {
+                const lines = Math.floor(glitch * 5);
+                ctx.save();
+                ctx.fillStyle = toHex(brightColor);
+                for (let i = 0; i < lines; i++) {
+                    const y = hash01(track, i, adjustedTime, 17) * height;
+                    const w = width * (0.2 + hash01(track, i, adjustedTime, 33) * 0.5);
+                    const x = hash01(track, i, adjustedTime, 51) * (width - w);
+                    ctx.globalAlpha = 0.05 + glitch * 0.15;
+                    ctx.fillRect(x, y, w, 1 + hash01(track, i, adjustedTime, 77) * 2);
+                }
+                ctx.restore();
             }
 
             // Markers (with scale animation + shape)
             const markers = markersByTrack.get(track);
             if (markers?.length) {
                 ctx.fillStyle = toHex(baseColor);
-                const shape = this.options.markerShape ?? 'diamond';
+                const shape = this.options.trackMarkerShapes?.[track] ?? this.options.defaultMarkerShape ?? this.options.markerShape ?? 'diamond';
                 if (shape === 'none') continue;
                 for (const { cy, dt: mDt, duration: mDur } of markers) {
                     let scale: number;

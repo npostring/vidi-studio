@@ -9,7 +9,7 @@ const TRACK_COLORS_UI = [
   0x06b6d4, 0xf97316, 0x8b5cf6, 0x22c55e,
   0xec4899, 0x3b82f6, 0xeab308, 0xef4444,
   0x14b8a6, 0xd946ef, 0x84cc16, 0xf43f5e,
-  0x0ea5e9, 0xa855f7, 0xfb923c, 0x64748b,
+  0x0ea5e9, 0xa855f7, 0xfb923c, 0xe11d48,
 ];
 
 const COLOR_PICKER_PALETTE = [
@@ -25,11 +25,285 @@ const BG_PALETTE = [
 ];
 
 const toHexColor = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+type MarkerShape = 'rect' | 'diamond' | 'heart' | 'none';
+type SettingsTab = 'global' | 'track' | 'fx' | 'io';
+type PresetId = 'classic' | 'space' | 'neon';
+type TrackSetting = {
+  color?: number;
+  markerShape?: MarkerShape;
+  useGlobalStyle?: boolean;
+};
+type UiLang = 'ja' | 'en';
+type InspectorSectionId =
+  | 'global_scene'
+  | 'global_appearance'
+  | 'track_override'
+  | 'fx_main'
+  | 'io_data';
+
+type ScrubPreview = {
+  introDelay?: number;
+  offsetTime?: number;
+  perspectiveAmount?: number;
+  noteRoundness?: number;
+  backgroundImageOpacity?: number;
+};
+
+const SETTINGS_STORAGE_KEY = 'vidi.settings.v1';
+const DEV_AUTO_LOAD_ASSETS =
+  import.meta.env.DEV && (import.meta.env.VITE_DEV_AUTO_LOAD_ASSETS ?? 'true') !== 'false';
+const DEV_AUDIO_ASSET_PATH = import.meta.env.VITE_DEV_AUDIO_PATH ?? '/audio.mp3';
+const DEV_MIDI_ASSET_PATH = import.meta.env.VITE_DEV_MIDI_PATH ?? '/midi.mid';
+
+type PersistedSettings = {
+  version: 1;
+  options: Omit<RenderOptions, 'backgroundImageBitmap'>;
+  defaultMarkerShape: MarkerShape;
+  trackSettings: Record<number, TrackSetting>;
+  scrollSlider: number;
+  pitchSlider: number;
+  volume: number;
+  isMuted: boolean;
+  repeatMode: boolean;
+  activeSettingsTab: SettingsTab;
+};
+
+const normalizeSettingsTab = (tab: string | undefined): SettingsTab => {
+  if (tab === 'basic') return 'global';
+  if (tab === 'marker') return 'fx';
+  if (tab === 'preset') return 'io';
+  if (tab === 'global' || tab === 'track' || tab === 'fx' || tab === 'io') return tab;
+  return 'global';
+};
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+type NumberScrubberProps = {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+  digits?: number;
+  defaultValue?: number;
+  disabled?: boolean;
+  compact?: boolean;
+  onPreview: (next: number) => void;
+  onCommit: (next: number) => void;
+};
+
+function NumberScrubber({
+  label,
+  value,
+  min,
+  max,
+  step,
+  unit = '',
+  digits = 2,
+  defaultValue,
+  disabled = false,
+  compact = false,
+  onPreview,
+  onCommit,
+}: NumberScrubberProps) {
+  const [editing, setEditing] = useState(false);
+  const [editingText, setEditingText] = useState('');
+  const dragRef = useRef<{
+    startX: number;
+    startValue: number;
+    latest: number;
+    dragWidth: number;
+    range: number;
+  } | null>(null);
+
+  const snap = (raw: number) => {
+    const clamped = clamp(raw, min, max);
+    const snapped = Math.round(clamped / step) * step;
+    return clamp(+snapped.toFixed(6), min, max);
+  };
+  const fillPct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  const gaugeStyle = {
+    '--gauge-fill': `${clamp(fillPct, 0, 100)}%`,
+  } as React.CSSProperties;
+
+  const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const resetValue = defaultValue ?? value;
+      onPreview(resetValue);
+      onCommit(resetValue);
+      return;
+    }
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const dragWidth = Math.max(e.currentTarget.getBoundingClientRect().width, 1);
+    dragRef.current = {
+      startX: e.clientX,
+      startValue: value,
+      latest: value,
+      dragWidth,
+      range: Math.max(max - min, step),
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragRef.current) return;
+      const deltaX = ev.clientX - dragRef.current.startX;
+      const mul = ev.shiftKey ? 10 : 1;
+      const delta = (deltaX / dragRef.current.dragWidth) * dragRef.current.range * mul;
+      const next = snap(dragRef.current.startValue + delta);
+      dragRef.current.latest = next;
+      onPreview(next);
+    };
+
+    const onUp = () => {
+      const latest = dragRef.current?.latest ?? value;
+      dragRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      onCommit(latest);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  };
+
+  const startEdit = () => {
+    if (disabled) return;
+    setEditingText(String(value));
+    setEditing(true);
+  };
+
+  const commitEdit = () => {
+    const parsed = Number.parseFloat(editingText);
+    const next = Number.isFinite(parsed) ? snap(parsed) : value;
+    onPreview(next);
+    onCommit(next);
+    setEditing(false);
+  };
+
+  return (
+    <div className={`inspector-field${compact ? ' inspector-field--row' : ''}`}>
+      <span className="inspector-label">{label}</span>
+      {editing ? (
+        <input
+          className="scrubber-input scrubber-gauge"
+          style={gaugeStyle}
+          disabled={disabled}
+          autoFocus
+          value={editingText}
+          onChange={e => setEditingText(e.target.value)}
+          onBlur={commitEdit}
+          onKeyDown={e => {
+            if (e.key === 'Enter') commitEdit();
+            if (e.key === 'Escape') setEditing(false);
+          }}
+        />
+      ) : (
+        <button
+          className="scrubber-display scrubber-gauge"
+          style={gaugeStyle}
+          disabled={disabled}
+          onPointerDown={startDrag}
+          onDoubleClick={startEdit}
+          title="Drag horizontally. Shift for x10."
+        >
+          {value.toFixed(digits)}{unit}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const detectUiLang = (): UiLang => (
+  typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ja')
+    ? 'ja'
+    : 'en'
+);
+
+const UI_TEXT = {
+  en: {
+    waitingInput: 'Waiting for input…',
+    startProject: 'START PROJECT',
+    gateSubtitle: 'Load both Audio and MIDI to unlock editing controls.',
+    tracksEmpty: 'Load MIDI',
+    tooltipUnmuteAll: 'Unmute all',
+    tooltipClearSolo: 'Clear all solo',
+    tooltipMute: 'Mute',
+    tooltipSolo: 'Solo',
+    tooltipRepeat: 'Repeat',
+    tooltipPlay: 'Play',
+    tooltipPause: 'Pause',
+    tooltipMuteAudio: 'Mute',
+    tooltipUnmuteAudio: 'Unmute',
+    fxHidden: 'FX parameters are hidden for now. Re-enable after redesign.',
+    statusInvalidAudio: 'Please drop/select a valid audio file',
+    statusInvalidMidi: 'Please drop/select a valid MIDI file (.mid/.midi)',
+    statusPlaybackBlocked: 'Playback blocked. Click again.',
+    statusMidiParseError: 'Error parsing MIDI',
+    statusExportNeedsInputs: 'Audio and MIDI required for export!',
+    statusDecodingAudio: 'Decoding audio…',
+    statusExportComplete: 'Export complete!',
+    statusSettingsExported: 'Settings exported',
+    statusSavedSettingsCleared: 'Saved settings cleared',
+    statusAppliedColorAll: 'Applied selected color to all tracks',
+    statusAppliedMarkerAll: 'Applied selected marker shape to all tracks',
+    statusBgLoadFailed: 'BG load failed',
+    statusAudioLoaded: (name: string) => `Audio: ${name}`,
+    statusMidiLoaded: (name: string, notes: number) => `MIDI: ${name} (${notes} notes)`,
+    statusBgLoaded: (name: string) => `BG: ${name}`,
+    statusExportError: (message: string) => `Export Error: ${message}`,
+    statusPreset: (name: string) => `Preset: ${name}`,
+    statusSettingsImported: (name: string) => `Settings imported: ${name}`,
+    statusSettingsImportError: (message: string) => `Settings import error: ${message}`,
+    statusSettingsExportError: (message: string) => `Settings export error: ${message}`,
+  },
+  ja: {
+    waitingInput: '入力待機中…',
+    startProject: 'プロジェクト開始',
+    gateSubtitle: '編集機能を有効にするには、Audio と MIDI の両方を読み込んでください。',
+    tracksEmpty: 'MIDIを読み込んでください',
+    tooltipUnmuteAll: '全ミュート解除',
+    tooltipClearSolo: '全ソロ解除',
+    tooltipMute: 'ミュート',
+    tooltipSolo: 'ソロ',
+    tooltipRepeat: 'リピート',
+    tooltipPlay: '再生',
+    tooltipPause: '一時停止',
+    tooltipMuteAudio: 'ミュート',
+    tooltipUnmuteAudio: 'ミュート解除',
+    fxHidden: 'FXパラメータは現在非表示です。再設計後に再有効化します。',
+    statusInvalidAudio: '有効な音声ファイルをドロップまたは選択してください',
+    statusInvalidMidi: '有効なMIDIファイル(.mid/.midi)をドロップまたは選択してください',
+    statusPlaybackBlocked: '再生がブロックされました。もう一度クリックしてください。',
+    statusMidiParseError: 'MIDIの解析に失敗しました',
+    statusExportNeedsInputs: '書き出しにはAudioとMIDIの両方が必要です',
+    statusDecodingAudio: '音声をデコード中…',
+    statusExportComplete: '書き出し完了',
+    statusSettingsExported: '設定をエクスポートしました',
+    statusSavedSettingsCleared: '保存済み設定をクリアしました',
+    statusAppliedColorAll: '選択中の色を全トラックに適用しました',
+    statusAppliedMarkerAll: '選択中のマーカー形状を全トラックに適用しました',
+    statusBgLoadFailed: '背景画像の読み込みに失敗しました',
+    statusAudioLoaded: (name: string) => `音声: ${name}`,
+    statusMidiLoaded: (name: string, notes: number) => `MIDI: ${name} (${notes}ノート)`,
+    statusBgLoaded: (name: string) => `背景: ${name}`,
+    statusExportError: (message: string) => `書き出しエラー: ${message}`,
+    statusPreset: (name: string) => `プリセット: ${name}`,
+    statusSettingsImported: (name: string) => `設定を読み込みました: ${name}`,
+    statusSettingsImportError: (message: string) => `設定読み込みエラー: ${message}`,
+    statusSettingsExportError: (message: string) => `設定エクスポートエラー: ${message}`,
+  },
+} as const;
 
 function App() {
+  const [uiLang] = useState<UiLang>(detectUiLang);
+  const text = UI_TEXT[uiLang];
   const [options, setOptions] = useState<RenderOptions>({
     width: 1280, height: 720, fps: 60,
     backgroundColor: 0x0c111d,
+    backgroundImageOpacity: 1,
     scrollSpeed: 1.0,
     particleAmount: 50,
     introDelay: 0,
@@ -38,11 +312,24 @@ function App() {
     perspectiveAmount: 0.5,
     pitchMin: 23,
     pitchMax: 105,
+    showPlayheadLine: false,
+    noteFadeMode: 'none',
+    noteLineStyle: 'solid',
+    noteRoundness: 0,
+    noteGlow: 0,
+    playheadGlow: 0,
+    particleMode: 'none',
+    offsetTime: 0,
+    cameraShake: 0,
+    glitchAmount: 0,
+    defaultMarkerShape: 'diamond',
+    trackMarkerShapes: {},
   });
 
   const [scrollSlider, setScrollSlider] = useState(0);
   const [pitchSlider, setPitchSlider] = useState(0.5);
   const [midiData, setMidiData] = useState<MidiData | null>(null);
+  const [midiFileName, setMidiFileName] = useState<string | null>(null);
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -51,14 +338,15 @@ function App() {
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const [isMuted, setIsMuted] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('Waiting for input…');
+  const [statusMessage, setStatusMessage] = useState<string>(() => UI_TEXT[detectUiLang()].waitingInput);
   const [colorPickerTrack, setColorPickerTrack] = useState<number | null>(null);
   const [colorPickerPos, setColorPickerPos] = useState<{ x: number; y: number } | null>(null);
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
+  const [trackSettings, setTrackSettings] = useState<Record<number, TrackSetting>>({});
   const [mutedTracks, setMutedTracks] = useState<Record<number, boolean>>({});
   const [soloTracks, setSoloTracks] = useState<Record<number, boolean>>({});
   const [expandedTracks, setExpandedTracks] = useState<Record<number, boolean>>({});
-  const [markerShape, setMarkerShape] = useState<'rect' | 'diamond' | 'heart' | 'none'>('diamond');
+  const [defaultMarkerShape, setDefaultMarkerShape] = useState<MarkerShape>('diamond');
   const [midiPitchCenter, setMidiPitchCenter] = useState(64);
   const [repeatMode, setRepeatMode] = useState(false);
   const [trackOrder, setTrackOrder] = useState<number[]>([]);
@@ -66,6 +354,26 @@ function App() {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [seekHint, setSeekHint] = useState<{ dir: 'fwd' | 'bwd'; amount: number; key: number } | null>(null);
   const [playHint, setPlayHint] = useState<{ playing: boolean; key: number } | null>(null);
+  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('global');
+  const [audioDropActive, setAudioDropActive] = useState(false);
+  const [midiDropActive, setMidiDropActive] = useState(false);
+  const [allTrackColorPickerOpen, setAllTrackColorPickerOpen] = useState(false);
+  const [selectedPreset, setSelectedPreset] = useState<PresetId>('classic');
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [leftPaneWidth, setLeftPaneWidth] = useState(228);
+  const [rightPaneWidth, setRightPaneWidth] = useState(330);
+  const [viewStartTime, setViewStartTime] = useState(0);
+  const [viewDuration, setViewDuration] = useState(1);
+  const [safeAreaSize, setSafeAreaSize] = useState({ width: 1, height: 1 });
+  const [sectionOpen, setSectionOpen] = useState<Record<InspectorSectionId, boolean>>({
+    global_scene: true,
+    global_appearance: true,
+    track_override: true,
+    fx_main: true,
+    io_data: true,
+  });
+  const [scrubPreview, setScrubPreview] = useState<ScrubPreview>({});
 
   const canvasRef      = useRef<HTMLCanvasElement>(null);
   const rendererRef    = useRef<VidiRenderer | null>(null);
@@ -75,7 +383,8 @@ function App() {
   const optionsRef     = useRef<RenderOptions>(options);
   const isInitializing = useRef(false);
   const rafIdRef       = useRef(0);
-  const seekbarRef     = useRef<HTMLDivElement>(null);
+  const playbackSeekRef = useRef<HTMLDivElement>(null);
+  const verticalRangeRef = useRef<HTMLDivElement>(null);
   const audioUrlRef    = useRef<string | null>(null);
   const introDelayRef  = useRef(0);
   const videoTimeRef   = useRef(0);
@@ -88,11 +397,295 @@ function App() {
   const playHintTimerRef = useRef<number | null>(null);
   const audioCtxRef    = useRef<AudioContext | null>(null);
   const previewRef     = useRef<HTMLDivElement>(null);
+  const centerPaneRef  = useRef<HTMLDivElement>(null);
+  const appShellRef = useRef<HTMLDivElement>(null);
+  const bgColorControlRef = useRef<HTMLDivElement>(null);
+  const allTrackColorControlRef = useRef<HTMLDivElement>(null);
+  const presetMenuRef = useRef<HTMLDivElement>(null);
   const selectedTrackRef = useRef<number | null>(null);
   const scrollSliderRef  = useRef(0);
   const midiPitchCenterRef = useRef(64);
   const pitchSliderRef   = useRef(0.5);
   const seekHintTimerRef = useRef<number | null>(null);
+  const settingsImportRef = useRef<HTMLInputElement>(null);
+  const hasLoadedPrefsRef = useRef(false);
+  const devAssetsBootstrappedRef = useRef(false);
+  const previewRafRef = useRef<number | null>(null);
+  const timelineBootstrappedRef = useRef(false);
+
+  const truncateFileName = (name: string, max = 28) => (
+    name.length <= max ? name : `${name.slice(0, max - 1)}…`
+  );
+
+  const isMidiFile = (file: File) => {
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.mid') || lowerName.endsWith('.midi')) return true;
+    const type = file.type.toLowerCase();
+    return type === 'audio/midi'
+      || type === 'audio/x-midi'
+      || type === 'application/midi'
+      || type === 'application/x-midi';
+  };
+
+  const getDroppedFile = (files: FileList, kind: 'audio' | 'midi') => {
+    const candidates = Array.from(files);
+    if (kind === 'audio') {
+      return candidates.find(file => file.type.startsWith('audio/')) ?? candidates[0] ?? null;
+    }
+    return candidates.find(isMidiFile) ?? candidates[0] ?? null;
+  };
+
+  const fetchPublicAssetAsFile = async (path: string, fallbackName: string, mimeType?: string) => {
+    const response = await fetch(path);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch ${path}: ${response.status}`);
+    }
+    const blob = await response.blob();
+    const fileName = path.split('/').pop() || fallbackName;
+    const type = mimeType ?? blob.type ?? '';
+    return new File([blob], fileName, type ? { type } : undefined);
+  };
+
+  const setTrackColor = (trackId: number, color: number) => {
+    setTrackSettings(prev => {
+      const current = prev[trackId];
+      return {
+        ...prev,
+        [trackId]: {
+          color,
+          markerShape: current?.markerShape,
+          useGlobalStyle: false,
+        },
+      };
+    });
+  };
+
+  const setTrackMarkerShape = (trackId: number, markerShape: MarkerShape) => {
+    setTrackSettings(prev => {
+      const current = prev[trackId];
+      return {
+        ...prev,
+        [trackId]: {
+          color: current?.color,
+          markerShape,
+          useGlobalStyle: false,
+        },
+      };
+    });
+  };
+
+  const setTrackUseGlobalStyle = (trackId: number, useGlobalStyle: boolean) => {
+    setTrackSettings(prev => {
+      const current = prev[trackId];
+      return {
+        ...prev,
+        [trackId]: {
+          color: current?.color,
+          markerShape: current?.markerShape,
+          useGlobalStyle,
+        },
+      };
+    });
+  };
+
+  const hsvToRgbHex = (h: number, s: number, v: number) => {
+    const c = v * s;
+    const hh = (h % 360) / 60;
+    const x = c * (1 - Math.abs((hh % 2) - 1));
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (hh >= 0 && hh < 1) { r = c; g = x; b = 0; }
+    else if (hh < 2) { r = x; g = c; b = 0; }
+    else if (hh < 3) { r = 0; g = c; b = x; }
+    else if (hh < 4) { r = 0; g = x; b = c; }
+    else if (hh < 5) { r = x; g = 0; b = c; }
+    else { r = c; g = 0; b = x; }
+    const m = v - c;
+    const rr = Math.round((r + m) * 255);
+    const gg = Math.round((g + m) * 255);
+    const bb = Math.round((b + m) * 255);
+    return (rr << 16) | (gg << 8) | bb;
+  };
+
+  const getWheelColorFromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const radius = rect.width / 2;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > radius) return null;
+    const hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+    const sat = Math.max(0, Math.min(1, dist / radius));
+    return hsvToRgbHex(hue, sat, 1);
+  };
+
+  const toggleSection = (id: InspectorSectionId) => {
+    setSectionOpen(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const H_MIN_RATIO = 0.01;
+  const H_ZOOM_BASE_WIDTH_MULTIPLIER = 10;
+  const DEFAULT_HORIZ_RATIO = clamp(1 / H_ZOOM_BASE_WIDTH_MULTIPLIER, H_MIN_RATIO, 1);
+  const PITCH_MIN_SPAN = 36;
+  const PITCH_MAX_SPAN = 127;
+  const V_MIN_RATIO = PITCH_MIN_SPAN / PITCH_MAX_SPAN;
+  const TOTAL_PITCH_RANGE = 127;
+
+  // Horizontal zoom parameter: 0.1..10 (log scale, center=1).
+  // Effective visible ratio uses an extra base-width multiplier to allow deeper zoom:
+  // visibleRatio = 1 / (H_ZOOM_BASE_WIDTH_MULTIPLIER * zoomParam)
+  // With multiplier=10, max zoom-in becomes ~10x deeper than the previous 0.1 min ratio behavior.
+  const horizZoomParamFromSlider = (slider: number) => Math.pow(10, clamp(slider, -1, 1));
+  const horizRatioFromSlider = (slider: number) => (
+    clamp(1 / (H_ZOOM_BASE_WIDTH_MULTIPLIER * horizZoomParamFromSlider(slider)), H_MIN_RATIO, 1)
+  );
+  const sliderFromHorizRatio = (ratio: number) => {
+    const r = clamp(ratio, H_MIN_RATIO, 1);
+    const zoomParam = 1 / (H_ZOOM_BASE_WIDTH_MULTIPLIER * r);
+    return clamp(Math.log10(zoomParam), -1, 1);
+  };
+  const sliderFromScrollSpeed = (speed: number) => (
+    clamp(Math.log10(clamp(speed, 0.1, 10)), -1, 1)
+  );
+
+  const pitchSliderFromVerticalRatio = useCallback((ratio: number) => (
+    clamp((clamp(ratio, V_MIN_RATIO, 1) * PITCH_MAX_SPAN - PITCH_MIN_SPAN) / (PITCH_MAX_SPAN - PITCH_MIN_SPAN), 0, 1)
+  ), [V_MIN_RATIO]);
+
+  const clampTimeWindow = useCallback((start: number, durationValue: number, total: number) => {
+    if (total <= 0) {
+      return { start: 0, duration: 1 };
+    }
+    const minDuration = Math.max(total * H_MIN_RATIO, 0.001);
+    const nextDuration = clamp(durationValue, minDuration, total);
+    const nextStart = clamp(start, 0, total - nextDuration);
+    return { start: nextStart, duration: nextDuration };
+  }, []);
+
+  const applyHorizontalViewport = useCallback((start: number, durationValue: number, totalOverride?: number) => {
+    const total = totalOverride ?? duration;
+    const next = clampTimeWindow(start, durationValue, total);
+    setViewStartTime(next.start);
+    setViewDuration(next.duration);
+    const ratio = total > 0 ? next.duration / total : 1;
+    const nextSlider = sliderFromHorizRatio(ratio);
+    setScrollSlider(nextSlider);
+    // Keep renderer zoom mathematically consistent with the timeline viewport:
+    // visibleSeconds = logicalWidth / (270 * scrollSpeed)
+    // => scrollSpeed = logicalWidth / (270 * visibleSeconds)
+    const logicalWidth = Math.max(1, optionsRef.current.width || 1280);
+    const nextScrollSpeed = Math.max(0.001, logicalWidth / (270 * Math.max(0.001, next.duration)));
+    setOptions(prev => (
+      Math.abs(prev.scrollSpeed - nextScrollSpeed) < 0.000001
+        ? prev
+        : { ...prev, scrollSpeed: nextScrollSpeed }
+    ));
+    return next;
+  }, [clampTimeWindow, duration]);
+
+  const applyPitchViewport = useCallback((start: number, durationValue: number) => {
+    const minSpan = Math.max(PITCH_MIN_SPAN, TOTAL_PITCH_RANGE * V_MIN_RATIO);
+    const nextDuration = clamp(durationValue, minSpan, TOTAL_PITCH_RANGE);
+    const nextStart = clamp(start, 0, TOTAL_PITCH_RANGE - nextDuration);
+    const nextEnd = Math.round(nextStart + nextDuration);
+    const nextMin = Math.round(nextStart);
+    const clampedMax = clamp(nextEnd, nextMin + PITCH_MIN_SPAN, 127);
+    const ratio = (clampedMax - nextMin) / TOTAL_PITCH_RANGE;
+    setOptions(prev => ({ ...prev, pitchMin: nextMin, pitchMax: clampedMax }));
+    setPitchSlider(pitchSliderFromVerticalRatio(ratio));
+    setMidiPitchCenter(Math.round(nextMin + (clampedMax - nextMin) / 2));
+  }, [pitchSliderFromVerticalRatio, V_MIN_RATIO]);
+
+  const fitPitchViewportToMidi = useCallback((data: MidiData) => {
+    if (!data.notes.length) return;
+    let minP = 127;
+    let maxP = 0;
+    for (const note of data.notes) {
+      if (note.pitch < minP) minP = note.pitch;
+      if (note.pitch > maxP) maxP = note.pitch;
+    }
+    const noteSpan = Math.max(1, maxP - minP);
+    // Keep a little headroom while adapting to dense/wide-register MIDI files.
+    const pad = clamp(Math.max(4, Math.ceil(noteSpan * 0.08)), 4, 12);
+    const start = minP - pad;
+    const durationValue = (maxP + pad) - start;
+    applyPitchViewport(start, durationValue);
+  }, [applyPitchViewport]);
+
+  const getDefaultTrackColor = useCallback((trackId: number, fallbackVisualIndex = 0) => {
+    const visualIndex = Math.max(0, trackOrder.indexOf(trackId));
+    const paletteIndex = visualIndex >= 0 ? visualIndex : fallbackVisualIndex;
+    return TRACK_COLORS_UI[paletteIndex % TRACK_COLORS_UI.length];
+  }, [trackOrder]);
+
+  const getResolvedTrackSetting = useCallback((trackId: number, fallbackVisualIndex = 0) => {
+    const setting = trackSettings[trackId];
+    const useGlobal = setting?.useGlobalStyle ?? false;
+    const defaultColor = getDefaultTrackColor(trackId, fallbackVisualIndex);
+    return {
+      useGlobalStyle: useGlobal,
+      color: useGlobal ? defaultColor : (setting?.color ?? defaultColor),
+      markerShape: useGlobal ? defaultMarkerShape : (setting?.markerShape ?? defaultMarkerShape),
+    };
+  }, [trackSettings, defaultMarkerShape, getDefaultTrackColor]);
+
+  const applyPreviewViewport = useCallback(() => {
+    const host = previewRef.current;
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    const maxW = Math.max(1, Math.round(rect.width));
+    const maxH = Math.max(1, Math.round(rect.height));
+    const aspect = Math.max(0.0001, optionsRef.current.width / optionsRef.current.height);
+    let w = maxW;
+    let h = Math.round(w / aspect);
+    if (h > maxH) {
+      h = maxH;
+      w = Math.round(h * aspect);
+    }
+    setSafeAreaSize(prev => {
+      if (Math.abs(prev.width - w) < 1 && Math.abs(prev.height - h) < 1) return prev;
+      return { width: w, height: h };
+    });
+    if (canvasRef.current) {
+      canvasRef.current.width = w;
+      canvasRef.current.height = h;
+      canvasRef.current.style.width = `${w}px`;
+      canvasRef.current.style.height = `${h}px`;
+    }
+    rendererRef.current?.setViewportSize(w, h);
+    if (previewRafRef.current !== null) {
+      window.cancelAnimationFrame(previewRafRef.current);
+    }
+    previewRafRef.current = window.requestAnimationFrame(() => {
+      previewRafRef.current = null;
+      rendererRef.current?.renderFrame(
+        videoTimeRef.current - introDelayRef.current + (optionsRef.current.offsetTime ?? 0),
+        midiDataRef.current
+      );
+    });
+  }, []);
+
+  const previewScrubOption = (patch: ScrubPreview) => {
+    setScrubPreview(prev => {
+      const next = { ...prev, ...patch };
+      const previewOptions = { ...options, ...next } as RenderOptions;
+      optionsRef.current = previewOptions;
+      rendererRef.current?.updateOptions(previewOptions);
+      return next;
+    });
+  };
+
+  const commitScrubOption = (patch: ScrubPreview) => {
+    setOptions(prev => ({ ...prev, ...patch }));
+    setScrubPreview(prev => {
+      const next = { ...prev };
+      (Object.keys(patch) as (keyof ScrubPreview)[]).forEach(k => delete next[k]);
+      return next;
+    });
+  };
 
   // Derive track list in user-specified visual order (closest first → farthest last)
   const trackList = useMemo(() => {
@@ -100,16 +693,29 @@ function App() {
     return trackOrder.map(i => ({
       index: i,
       name: (midiData.trackNames[i]?.trim()) ? midiData.trackNames[i].toUpperCase() : `TRACK ${i + 1}`,
-      color: options.trackColors?.[i] ?? TRACK_COLORS_UI[i % TRACK_COLORS_UI.length],
+      ...getResolvedTrackSetting(i),
     }));
-  }, [midiData, trackOrder, options.trackColors]);
+  }, [midiData, trackOrder, getResolvedTrackSetting]);
 
   // Sync trackOrder → options as a map (MIDI track id → visual order index)
   useEffect(() => {
     const map: Record<number, number> = {};
     trackOrder.forEach((id, idx) => { map[id] = idx; });
-    setOptions(prev => ({ ...prev, trackOrder: map }));
-  }, [trackOrder]);
+    const colors: Record<number, number> = {};
+    const markerShapes: Record<number, MarkerShape> = {};
+    trackOrder.forEach((id, idx) => {
+      const resolved = getResolvedTrackSetting(id, idx);
+      colors[id] = resolved.color;
+      markerShapes[id] = resolved.markerShape;
+    });
+    setOptions(prev => ({
+      ...prev,
+      trackOrder: map,
+      trackColors: colors,
+      trackMarkerShapes: markerShapes,
+      defaultMarkerShape,
+    }));
+  }, [trackOrder, defaultMarkerShape, getResolvedTrackSetting]);
 
   useEffect(() => { midiDataRef.current = midiData; }, [midiData]);
 
@@ -117,14 +723,79 @@ function App() {
     optionsRef.current = options;
     introDelayRef.current = options.introDelay;
     if (rendererRef.current) rendererRef.current.updateOptions(options);
+    applyPreviewViewport();
     // Duration display follows audio duration + intro delay
     if (audioDurationRef.current > 0) {
       setDuration(audioDurationRef.current + options.introDelay);
     }
-  }, [options]);
+  }, [options, applyPreviewViewport]);
 
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
   useEffect(() => { repeatModeRef.current = repeatMode; }, [repeatMode]);
+
+  // Restore persisted settings (without binary assets)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) {
+        hasLoadedPrefsRef.current = true;
+        return;
+      }
+      const parsed = JSON.parse(raw) as PersistedSettings;
+      if (parsed.version !== 1) {
+        hasLoadedPrefsRef.current = true;
+        return;
+      }
+      const restoredOptions = { ...parsed.options };
+      const restoredSpeed = typeof restoredOptions.scrollSpeed === 'number' ? restoredOptions.scrollSpeed : 1;
+      const restoredSliderRaw = typeof parsed.scrollSlider === 'number'
+        ? clamp(parsed.scrollSlider, -1, 1)
+        : sliderFromScrollSpeed(restoredSpeed);
+      const speedFromSlider = Math.pow(10, restoredSliderRaw);
+      const speedMismatch = Math.abs(speedFromSlider - restoredSpeed) > 0.2;
+      const resolvedSlider = speedMismatch ? sliderFromScrollSpeed(restoredSpeed) : restoredSliderRaw;
+      const resolvedSpeed = Math.pow(10, resolvedSlider);
+
+      restoredOptions.scrollSpeed = resolvedSpeed;
+      setOptions(prev => ({ ...prev, ...restoredOptions }));
+      setDefaultMarkerShape((parsed.defaultMarkerShape ?? (parsed as unknown as { markerShape?: MarkerShape }).markerShape) ?? 'diamond');
+      setTrackSettings(parsed.trackSettings ?? {});
+      setScrollSlider(resolvedSlider);
+      setPitchSlider(parsed.pitchSlider ?? 0.5);
+      setVolume(parsed.volume ?? 0.8);
+      setIsMuted(!!parsed.isMuted);
+      setRepeatMode(!!parsed.repeatMode);
+      setActiveSettingsTab(normalizeSettingsTab(parsed.activeSettingsTab));
+    } catch (err) {
+      console.warn('Failed to restore settings from localStorage:', err);
+    } finally {
+      hasLoadedPrefsRef.current = true;
+    }
+  }, []);
+
+  // Persist settings
+  useEffect(() => {
+    if (!hasLoadedPrefsRef.current) return;
+    try {
+      const serializableOptions = { ...options };
+      delete serializableOptions.backgroundImageBitmap;
+      const payload: PersistedSettings = {
+        version: 1,
+        options: serializableOptions,
+        defaultMarkerShape,
+        trackSettings,
+        scrollSlider,
+        pitchSlider,
+        volume,
+        isMuted,
+        repeatMode,
+        activeSettingsTab,
+      };
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+    } catch (err) {
+      console.warn('Failed to persist settings:', err);
+    }
+  }, [options, defaultMarkerShape, trackSettings, scrollSlider, pitchSlider, volume, isMuted, repeatMode, activeSettingsTab]);
 
   // Sync mutedTracks/soloTracks to options (solo wins if any track is soloed)
   useEffect(() => {
@@ -142,17 +813,56 @@ function App() {
     setOptions(prev => ({ ...prev, mutedTracks: effective }));
   }, [mutedTracks, soloTracks, trackList]);
 
-  // Sync markerShape to options
+  // Sync default marker shape to options
   useEffect(() => {
-    setOptions(prev => ({ ...prev, markerShape }));
-  }, [markerShape]);
+    setOptions(prev => ({ ...prev, defaultMarkerShape }));
+  }, [defaultMarkerShape]);
 
-  // Close popups on document click
+  // Close popups / menus when clicking outside their containers.
   useEffect(() => {
-    const close = () => { setColorPickerTrack(null); setColorPickerPos(null); setBgPickerOpen(false); };
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
-  }, []);
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Element | null;
+      if (!target) return;
+
+      if (bgPickerOpen && bgColorControlRef.current && !bgColorControlRef.current.contains(target)) {
+        setBgPickerOpen(false);
+      }
+
+      if (allTrackColorPickerOpen && allTrackColorControlRef.current && !allTrackColorControlRef.current.contains(target)) {
+        setAllTrackColorPickerOpen(false);
+      }
+
+      if (colorPickerTrack !== null) {
+        const inFloatingPopup = !!target.closest('.color-popup--floating');
+        const inTrackColorTrigger = !!target.closest('.track-color-circle');
+        if (!inFloatingPopup && !inTrackColorTrigger) {
+          setColorPickerTrack(null);
+          setColorPickerPos(null);
+        }
+      }
+
+      if (presetMenuOpen && presetMenuRef.current && !presetMenuRef.current.contains(target)) {
+        setPresetMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [bgPickerOpen, allTrackColorPickerOpen, colorPickerTrack, presetMenuOpen]);
+
+  useEffect(() => {
+    const host = previewRef.current;
+    if (!host) return;
+    const updateViewport = () => applyPreviewViewport();
+    updateViewport();
+    const ro = new ResizeObserver(updateViewport);
+    ro.observe(host);
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateViewport);
+    };
+  }, [applyPreviewViewport]);
 
   const startPreviewLoop = () => {
     const tick = () => {
@@ -180,7 +890,7 @@ function App() {
         }
 
         // Pass un-clamped song time so notes scroll in during the intro phase
-        rendererRef.current.renderFrame(videoTime - delay, midiDataRef.current);
+        rendererRef.current.renderFrame(videoTime - delay + (optionsRef.current.offsetTime ?? 0), midiDataRef.current);
       }
       rafIdRef.current = requestAnimationFrame(tick);
     };
@@ -193,10 +903,7 @@ function App() {
       const renderer = new VidiRenderer(optionsRef.current);
       renderer.init(canvasRef.current).then(() => {
         rendererRef.current = renderer;
-        if (canvasRef.current) {
-          canvasRef.current.style.width = '';
-          canvasRef.current.style.height = '';
-        }
+        applyPreviewViewport();
         startPreviewLoop();
       }).catch(err => {
         console.error('Renderer init failed:', err);
@@ -205,17 +912,41 @@ function App() {
     }
     return () => {
       cancelAnimationFrame(rafIdRef.current);
+      if (previewRafRef.current !== null) {
+        window.cancelAnimationFrame(previewRafRef.current);
+        previewRafRef.current = null;
+      }
+      if (playHintTimerRef.current) window.clearTimeout(playHintTimerRef.current);
+      if (seekHintTimerRef.current) window.clearTimeout(seekHintTimerRef.current);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.onended = null;
+        audioRef.current.onloadedmetadata = null;
+        audioRef.current.src = '';
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close();
+        audioCtxRef.current = null;
+      }
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = null;
+      }
+      optionsRef.current.backgroundImageBitmap?.close();
       if (rendererRef.current) {
         rendererRef.current.destroy();
         rendererRef.current = null;
         isInitializing.current = false;
       }
     };
-  }, []);
+  }, [applyPreviewViewport]);
 
-  const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const processAudioFile = (file: File) => {
     if (!file) return;
+    if (!file.type.startsWith('audio/')) {
+      setStatusMessage(text.statusInvalidAudio);
+      return;
+    }
     setAudioFile(file);
     if (audioRef.current) audioRef.current.pause();
     if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
@@ -236,6 +967,7 @@ function App() {
     analyzerRef.current = analyzer;
 
     audio.loop = false;
+    audio.preload = 'auto';
     audio.onended = () => {
       if (repeatModeRef.current) {
         // Loop: jump back to 0 and restart (re-plays intro as well)
@@ -260,11 +992,25 @@ function App() {
       }
     };
     audio.onloadedmetadata = () => {
+      const totalDuration = audio.duration + introDelayRef.current;
       audioDurationRef.current = audio.duration;
-      setDuration(audio.duration + introDelayRef.current);
+      setDuration(totalDuration);
+      if (midiDataRef.current) {
+        const defaultDuration = totalDuration * DEFAULT_HORIZ_RATIO;
+        applyHorizontalViewport(0, defaultDuration, totalDuration);
+        timelineBootstrappedRef.current = true;
+      }
     };
+    audio.load();
     audio.volume = isMuted ? 0 : volume;
-    setStatusMessage(`Audio: ${file.name}`);
+    setStatusMessage(text.statusAudioLoaded(file.name));
+  };
+
+  const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processAudioFile(file);
+    e.target.value = '';
   };
 
   const showPlayHint = (playing: boolean) => {
@@ -282,6 +1028,11 @@ function App() {
       setIsPlaying(false);
       showPlayHint(false);
     } else {
+      if (audioCtxRef.current?.state === 'suspended') {
+        audioCtxRef.current.resume().catch(err => {
+          console.error('AudioContext resume failed:', err);
+        });
+      }
       const delay = introDelayRef.current;
       const vt = videoTimeRef.current;
       if (vt < delay) {
@@ -295,13 +1046,13 @@ function App() {
         audio.currentTime = Math.min(audio.duration || 0, vt - delay);
         audio.play().catch(err => {
           console.error('Playback error:', err);
-          setStatusMessage('Playback blocked. Click again.');
+          setStatusMessage(text.statusPlaybackBlocked);
         });
       }
       setIsPlaying(true);
       showPlayHint(true);
     }
-  }, [isPlaying]);
+  }, [isPlaying, text.statusPlaybackBlocked]);
 
   useEffect(() => { togglePlayRef.current = togglePlay; }, [togglePlay]);
 
@@ -341,58 +1092,116 @@ function App() {
     }
   };
 
-  const seekByClientX = (clientX: number) => {
-    if (!seekbarRef.current || !duration) return;
-    const rect = seekbarRef.current.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    seekToVideoTime(pct * duration);
-  };
-
   const formatTime = (s: number) => {
     const m = Math.floor(s / 60);
     return `${m}:${Math.floor(s % 60).toString().padStart(2, '0')}`;
   };
 
-  const handleMidiUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const processMidiFile = async (file: File) => {
     if (!file) return;
+    if (!isMidiFile(file)) {
+      setStatusMessage(text.statusInvalidMidi);
+      return;
+    }
     try {
       const data = await MidiParser.parse(file);
       midiDataRef.current = data;
       setMidiData(data);
+      setMidiFileName(file.name);
 
-      // Auto-calculate pitch range to fit all notes with padding
-      if (data.notes.length > 0) {
-        let minP = 127, maxP = 0;
-        for (const n of data.notes) {
-          if (n.pitch < minP) minP = n.pitch;
-          if (n.pitch > maxP) maxP = n.pitch;
-        }
-        const pad = 4; // padding in semitones
-        const pMin = Math.max(0, minP - pad);
-        const pMax = Math.min(127, maxP + pad);
-        const center = Math.round((pMin + pMax) / 2);
-        const span = pMax - pMin;
-        setMidiPitchCenter(center);
-        // Linear slider position: span 36 → 0, span 127 → 1
-        const sliderVal = Math.max(0, Math.min(1, (span - 36) / (127 - 36)));
-        setPitchSlider(sliderVal);
-        setOptions(prev => ({ ...prev, pitchMin: pMin, pitchMax: pMax }));
-      }
+      fitPitchViewportToMidi(data);
 
       // Reset track order to natural MIDI track order
       const ids = [...new Set(data.notes.map(n => n.track))].sort((a, b) => a - b);
       setTrackOrder(ids);
+      setTrackSettings(prev => {
+        const next: Record<number, TrackSetting> = {};
+        ids.forEach((id) => {
+          next[id] = {
+            color: prev[id]?.color,
+            markerShape: prev[id]?.markerShape,
+            useGlobalStyle: prev[id]?.useGlobalStyle ?? false,
+          };
+        });
+        return next;
+      });
       setMutedTracks({});
       setSoloTracks({});
       setExpandedTracks({});
       setSelectedTrack(null);
-      setStatusMessage(`MIDI: ${file.name} (${data.notes.length} notes)`);
+      // Start new projects from the default horizontal zoom (1x parameter, slider center).
+      const audioTotal = Math.max(0, audioDurationRef.current + introDelayRef.current);
+      const midiTotal = Math.max(0, data.duration + introDelayRef.current);
+      const knownTotal = Math.max(duration, audioTotal, midiTotal);
+      if (knownTotal > 0) {
+        const defaultDuration = knownTotal * DEFAULT_HORIZ_RATIO;
+        applyHorizontalViewport(0, defaultDuration, knownTotal);
+        timelineBootstrappedRef.current = true;
+      } else {
+        timelineBootstrappedRef.current = false;
+        setScrollSlider(0);
+        setViewStartTime(0);
+        setViewDuration(1);
+      }
+      setStatusMessage(text.statusMidiLoaded(file.name, data.notes.length));
     } catch (err) {
       console.error('MIDI parse error:', err);
-      setStatusMessage('Error parsing MIDI');
+      setStatusMessage(text.statusMidiParseError);
     }
   };
+
+  const handleMidiUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processMidiFile(file);
+    e.target.value = '';
+  };
+
+  const handleGateDragOver = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handleAudioDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setAudioDropActive(false);
+    const file = getDroppedFile(e.dataTransfer.files, 'audio');
+    if (!file) return;
+    processAudioFile(file);
+  };
+
+  const handleMidiDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMidiDropActive(false);
+    const file = getDroppedFile(e.dataTransfer.files, 'midi');
+    if (!file) return;
+    void processMidiFile(file);
+  };
+
+  useEffect(() => {
+    if (!DEV_AUTO_LOAD_ASSETS) return;
+    if (devAssetsBootstrappedRef.current) return;
+    if (audioFile || midiData) return;
+    devAssetsBootstrappedRef.current = true;
+
+    const bootstrap = async () => {
+      try {
+        const [audio, midi] = await Promise.all([
+          fetchPublicAssetAsFile(DEV_AUDIO_ASSET_PATH, 'audio.mp3'),
+          fetchPublicAssetAsFile(DEV_MIDI_ASSET_PATH, 'midi.mid', 'audio/midi'),
+        ]);
+        processAudioFile(audio);
+        await processMidiFile(midi);
+      } catch (err) {
+        console.warn('Failed to bootstrap dev assets:', err);
+      }
+    };
+
+    void bootstrap();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioFile, midiData]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -403,10 +1212,10 @@ function App() {
         prev.backgroundImageBitmap?.close();
         return { ...prev, backgroundImageBitmap: bitmap };
       });
-      setStatusMessage(`BG: ${file.name}`);
+      setStatusMessage(text.statusBgLoaded(file.name));
     } catch (err) {
       console.error('BG load failed:', err);
-      setStatusMessage('BG load failed');
+      setStatusMessage(text.statusBgLoadFailed);
     }
   };
 
@@ -443,6 +1252,25 @@ function App() {
   useEffect(() => { scrollSliderRef.current = scrollSlider; }, [scrollSlider]);
   useEffect(() => { midiPitchCenterRef.current = midiPitchCenter; }, [midiPitchCenter]);
   useEffect(() => { pitchSliderRef.current = pitchSlider; }, [pitchSlider]);
+  useEffect(() => { timelineBootstrappedRef.current = false; }, [audioFile, midiData]);
+
+  useEffect(() => {
+    if (!duration) return;
+    if (timelineBootstrappedRef.current && viewDuration > 0 && viewDuration <= duration) return;
+    timelineBootstrappedRef.current = true;
+    const defaultDuration = duration * DEFAULT_HORIZ_RATIO;
+    applyHorizontalViewport(0, defaultDuration, duration);
+  }, [DEFAULT_HORIZ_RATIO, applyHorizontalViewport, duration, viewDuration]);
+
+  useEffect(() => {
+    if (!duration) return;
+    const centeredStart = currentTime - viewDuration / 2;
+    applyHorizontalViewport(centeredStart, viewDuration);
+  }, [applyHorizontalViewport, currentTime, duration, viewDuration]);
+
+  useEffect(() => {
+    if (options.backgroundImageBitmap && bgPickerOpen) setBgPickerOpen(false);
+  }, [options.backgroundImageBitmap, bgPickerOpen]);
 
   const seekBy = (delta: number) => {
     if (!audioRef.current) return;
@@ -460,30 +1288,42 @@ function App() {
     seekHintTimerRef.current = window.setTimeout(() => setSeekHint(null), 500);
   };
 
-  // Preview wheel handler (Ctrl=H zoom, Shift=H scrub, plain=V scroll)
+  const handleCenterPaneWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const accelKey = e.ctrlKey || e.metaKey;
+    if (accelKey && e.shiftKey) {
+      // V zoom (pitch range)
+      const delta = -Math.sign(e.deltaY) * 0.05;
+      handlePitchRange(pitchSliderRef.current + delta);
+      return;
+    }
+    if (accelKey) {
+      const delta = -Math.sign(e.deltaY) * 0.1;
+      handleHorizZoom(scrollSliderRef.current + delta);
+      return;
+    }
+    if (e.shiftKey) {
+      seekBy(Math.sign(e.deltaY) * 0.5);
+      return;
+    }
+    // Plain wheel → scroll pitch center vertically (up = higher pitch)
+    const step = 2;
+    handlePitchCenterScroll(midiPitchCenterRef.current + (e.deltaY < 0 ? step : -step));
+  };
+
   useEffect(() => {
-    const el = previewRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
+    const onWindowWheel = (e: WheelEvent) => {
+      const accelKey = e.ctrlKey || e.metaKey;
+      if (!accelKey) return;
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (!appShellRef.current?.contains(target)) return;
       e.preventDefault();
-      if (e.ctrlKey && e.shiftKey) {
-        // V zoom (pitch range)
-        const delta = -Math.sign(e.deltaY) * 0.05;
-        handlePitchRange(pitchSliderRef.current + delta);
-      } else if (e.ctrlKey) {
-        const delta = -Math.sign(e.deltaY) * 0.1;
-        handleHorizZoom(scrollSliderRef.current + delta);
-      } else if (e.shiftKey) {
-        seekBy(Math.sign(e.deltaY) * 0.5);
-      } else {
-        // Plain wheel → scroll pitch center vertically (up = higher pitch)
-        const step = 2;
-        handlePitchCenterScroll(midiPitchCenterRef.current + (e.deltaY < 0 ? step : -step));
-      }
     };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    window.addEventListener('wheel', onWindowWheel, { passive: false, capture: true });
+    return () => {
+      window.removeEventListener('wheel', onWindowWheel, { capture: true });
+    };
   }, []);
 
   // Global keyboard shortcuts
@@ -491,7 +1331,7 @@ function App() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       // Ignore text inputs / textareas / contentEditable
-      if (target && (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'text' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
       }
       if (e.code === 'Space') {
@@ -548,21 +1388,104 @@ function App() {
       }
     };
 
-  // H zoom: slider −1..1 → scrollSpeed 0.1..10 (log10), default 0 = 1.0
   const handleHorizZoom = (v: number) => {
     const clamped = Math.max(-1, Math.min(1, +v.toFixed(2)));
-    setScrollSlider(clamped);
-    setOptions(prev => ({ ...prev, scrollSpeed: Math.pow(10, clamped) }));
+    if (duration > 0) {
+      const centerTime = isPlayingRef.current ? currentTime : (viewStartTime + viewDuration / 2);
+      const nextDuration = duration * horizRatioFromSlider(clamped);
+      applyHorizontalViewport(centerTime - nextDuration / 2, nextDuration);
+    }
+  };
+
+  const startPlaybackSeekEdit = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!playbackSeekRef.current || !duration) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = playbackSeekRef.current.getBoundingClientRect();
+    const barWidth = Math.max(1, rect.width);
+
+    const applyFromClientX = (clientX: number) => {
+      const ratio = clamp((clientX - rect.left) / barWidth, 0, 1);
+      seekToVideoTime(ratio * duration);
+    };
+
+    applyFromClientX(e.clientX);
+
+    const onMove = (ev: PointerEvent) => {
+      applyFromClientX(ev.clientX);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+    window.addEventListener('pointercancel', onUp, { once: true });
+    window.addEventListener('blur', onUp, { once: true });
+  };
+
+  const startVerticalScrollEdit = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!verticalRangeRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = verticalRangeRef.current.getBoundingClientRect();
+    const barHeight = Math.max(1, rect.height);
+    const viewPitchStart = options.pitchMin ?? 0;
+    const viewPitchDuration = Math.max((options.pitchMax ?? 127) - (options.pitchMin ?? 0), PITCH_MIN_SPAN);
+    const thumbHeight = Math.max(16, (viewPitchDuration / TOTAL_PITCH_RANGE) * barHeight);
+    const maxThumbTop = Math.max(0, barHeight - thumbHeight);
+    const thumbTop = maxThumbTop > 0
+      ? (1 - (viewPitchStart / Math.max(0.001, TOTAL_PITCH_RANGE - viewPitchDuration))) * maxThumbTop
+      : 0;
+    const downY = e.clientY - rect.top;
+    const insideThumb = downY >= thumbTop && downY <= (thumbTop + thumbHeight);
+    const dragOffset = insideThumb ? (downY - thumbTop) : (thumbHeight / 2);
+
+    const onMove = (ev: PointerEvent) => {
+      const y = ev.clientY - rect.top;
+      const nextThumbTop = clamp(y - dragOffset, 0, maxThumbTop);
+      const nextStartPitch = maxThumbTop > 0
+        ? (1 - (nextThumbTop / maxThumbTop)) * Math.max(0, TOTAL_PITCH_RANGE - viewPitchDuration)
+        : 0;
+      applyPitchViewport(nextStartPitch, viewPitchDuration);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+    window.addEventListener('pointercancel', onUp, { once: true });
+    window.addEventListener('blur', onUp, { once: true });
+  };
+
+  const handleVerticalZoom = (v: number) => {
+    const clamped = clamp(v, 0, 1);
+    const minSpan = 36;
+    const maxSpan = 127;
+    const span = Math.round(minSpan + (maxSpan - minSpan) * clamped);
+    const currentStart = options.pitchMin ?? 0;
+    applyPitchViewport(currentStart, span);
   };
 
   const startExport = async (type: 'mp4' | 'webm') => {
     if (!midiDataRef.current || !audioFile) {
-      setStatusMessage('Audio and MIDI required for export!');
+      setStatusMessage(text.statusExportNeedsInputs);
       return;
     }
     setIsExporting(true);
     setProgress(0);
-    setStatusMessage('Decoding audio…');
+    setStatusMessage(text.statusDecodingAudio);
     try {
       const arrayBuffer = await audioFile.arrayBuffer();
       const audioCtx = new AudioContext();
@@ -591,9 +1514,9 @@ function App() {
           const url = URL.createObjectURL(e.data.blob);
           const a = document.createElement('a');
           a.href = url; a.download = `vidi-export-${Date.now()}.${type}`; a.click();
-          setIsExporting(false); setStatusMessage('Export complete!'); worker.terminate();
+          setIsExporting(false); setStatusMessage(text.statusExportComplete); worker.terminate();
         } else if (e.data.error) {
-          setStatusMessage(`Export Error: ${e.data.error}`);
+          setStatusMessage(text.statusExportError(e.data.error));
           setIsExporting(false); worker.terminate();
         }
       };
@@ -608,19 +1531,288 @@ function App() {
       worker.postMessage(workerData, transferables);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      setStatusMessage(`Export Error: ${message}`);
+      setStatusMessage(text.statusExportError(message));
       setIsExporting(false);
     }
   };
 
   const isExportReady = !!audioFile && !!midiData;
-  const seekPct = duration ? (currentTime / duration) * 100 : 0;
+  const hasRequiredInputs = !!audioFile && !!midiData;
+  const playbackSeekPct = duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0;
+  const liveIntroDelay = scrubPreview.introDelay ?? options.introDelay;
+  const liveOffset = scrubPreview.offsetTime ?? (options.offsetTime ?? 0);
+  const livePerspective = scrubPreview.perspectiveAmount ?? (options.perspectiveAmount ?? 0.5);
+  const liveRoundness = scrubPreview.noteRoundness ?? (options.noteRoundness ?? 0);
+  const liveBgImageOpacity = scrubPreview.backgroundImageOpacity ?? (options.backgroundImageOpacity ?? 1);
+  const selectedTrackId = selectedTrack !== null && trackOrder.includes(selectedTrack) ? selectedTrack : null;
+  const selectedTrackVisualIndex = selectedTrackId !== null ? Math.max(0, trackOrder.indexOf(selectedTrackId)) : 0;
+  const selectedTrackResolved = selectedTrackId !== null
+    ? getResolvedTrackSetting(selectedTrackId, selectedTrackVisualIndex)
+    : null;
+  const hasBackgroundImage = !!options.backgroundImageBitmap;
+  const pitchSpan = Math.max((options.pitchMax ?? 127) - (options.pitchMin ?? 0), PITCH_MIN_SPAN);
+  const verticalVisibleRatio = Math.max(pitchSpan / TOTAL_PITCH_RANGE, V_MIN_RATIO);
+  const maxPitchStart = Math.max(0, TOTAL_PITCH_RANGE - pitchSpan);
+  const verticalStartRatio = maxPitchStart > 0
+    ? clamp((options.pitchMin ?? 0) / maxPitchStart, 0, 1)
+    : 0;
+  const verticalTopPct = (1 - verticalStartRatio) * (1 - verticalVisibleRatio);
+
+  const applyPreset = (id: PresetId) => {
+    if (id === 'classic') {
+      setOptions(prev => ({
+        ...prev,
+        backgroundColor: 0x0c111d,
+        backgroundImageOpacity: 1,
+        introDelay: 0,
+        offsetTime: 0,
+        perspectiveAmount: 0.5,
+        showPlayheadLine: false,
+        noteFadeMode: 'none',
+        noteLineStyle: 'solid',
+        noteRoundness: 0,
+        noteGlow: 0,
+        playheadGlow: 0,
+        particleAmount: 0,
+        particleMode: 'none',
+      }));
+      setDefaultMarkerShape('diamond');
+      setSelectedPreset('classic');
+      handleHorizZoom(0);
+      setStatusMessage(text.statusPreset('Classic'));
+      return;
+    }
+    if (id === 'space') {
+      setOptions(prev => ({
+        ...prev,
+        backgroundColor: 0x000000,
+        backgroundImageOpacity: 1,
+        introDelay: 0,
+        offsetTime: 0,
+        perspectiveAmount: 1.0,
+        showPlayheadLine: true,
+        noteFadeMode: 'center',
+        noteLineStyle: 'solid',
+        noteRoundness: 3,
+        noteGlow: 0.45,
+        playheadGlow: 0.65,
+        particleAmount: 65,
+        particleMode: 'center',
+      }));
+      setDefaultMarkerShape('diamond');
+      setSelectedPreset('space');
+      handleHorizZoom(0.15);
+      setStatusMessage(text.statusPreset('Space'));
+      return;
+    }
+    setOptions(prev => ({
+      ...prev,
+      backgroundColor: 0x020617,
+      backgroundImageOpacity: 1,
+      introDelay: 0.2,
+      offsetTime: 0.15,
+      perspectiveAmount: 0.8,
+      showPlayheadLine: true,
+      noteFadeMode: 'left',
+      noteLineStyle: 'dashed',
+      noteRoundness: 6,
+      noteGlow: 0.3,
+      playheadGlow: 0.35,
+      particleAmount: 45,
+      particleMode: 'left',
+    }));
+    setDefaultMarkerShape('heart');
+    setSelectedPreset('neon');
+    handleHorizZoom(0.05);
+    setStatusMessage(text.statusPreset('Neon'));
+  };
+
+  const exportSettingsJson = () => {
+    try {
+      const serializableOptions = { ...options };
+      delete serializableOptions.backgroundImageBitmap;
+      const payload: PersistedSettings = {
+        version: 1,
+        options: serializableOptions,
+        defaultMarkerShape,
+        trackSettings,
+        scrollSlider,
+        pitchSlider,
+        volume,
+        isMuted,
+        repeatMode,
+        activeSettingsTab,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vidi-settings-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMessage(text.statusSettingsExported);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setStatusMessage(text.statusSettingsExportError(message));
+    }
+  };
+
+  const importSettingsJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const jsonText = await file.text();
+      const parsed = JSON.parse(jsonText) as PersistedSettings;
+      if (parsed.version !== 1) throw new Error('Unsupported settings version');
+      const restoredOptions = { ...parsed.options };
+      const restoredSpeed = typeof restoredOptions.scrollSpeed === 'number' ? restoredOptions.scrollSpeed : 1;
+      const restoredSliderRaw = typeof parsed.scrollSlider === 'number'
+        ? clamp(parsed.scrollSlider, -1, 1)
+        : sliderFromScrollSpeed(restoredSpeed);
+      const speedFromSlider = Math.pow(10, restoredSliderRaw);
+      const speedMismatch = Math.abs(speedFromSlider - restoredSpeed) > 0.2;
+      const resolvedSlider = speedMismatch ? sliderFromScrollSpeed(restoredSpeed) : restoredSliderRaw;
+      const resolvedSpeed = Math.pow(10, resolvedSlider);
+
+      restoredOptions.scrollSpeed = resolvedSpeed;
+      setOptions(prev => ({ ...prev, ...restoredOptions }));
+      setDefaultMarkerShape((parsed.defaultMarkerShape ?? (parsed as unknown as { markerShape?: MarkerShape }).markerShape) ?? 'diamond');
+      setTrackSettings(parsed.trackSettings ?? {});
+      setScrollSlider(resolvedSlider);
+      setPitchSlider(parsed.pitchSlider ?? 0.5);
+      setVolume(parsed.volume ?? 0.8);
+      setIsMuted(!!parsed.isMuted);
+      setRepeatMode(!!parsed.repeatMode);
+      setActiveSettingsTab(normalizeSettingsTab(parsed.activeSettingsTab));
+      setStatusMessage(text.statusSettingsImported(file.name));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setStatusMessage(text.statusSettingsImportError(message));
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const applyGlobalTrackColor = (forcedColor?: number) => {
+    if (trackOrder.length === 0) return;
+    const sourceTrack = selectedTrack !== null && trackOrder.includes(selectedTrack)
+      ? selectedTrack
+      : trackOrder[0];
+    const sourceIndex = Math.max(0, trackOrder.indexOf(sourceTrack));
+    const sourceColor = forcedColor ?? getResolvedTrackSetting(sourceTrack, sourceIndex).color;
+      setTrackSettings(prev => {
+        const next: Record<number, TrackSetting> = { ...prev };
+        trackOrder.forEach((id) => {
+          next[id] = {
+            color: sourceColor,
+            markerShape: prev[id]?.markerShape ?? defaultMarkerShape,
+            useGlobalStyle: false,
+          };
+        });
+        return next;
+      });
+    setStatusMessage(text.statusAppliedColorAll);
+  };
+
+  const applyGlobalTrackMarker = (forcedShape?: MarkerShape) => {
+    if (trackOrder.length === 0) return;
+    const sourceTrack = selectedTrack !== null && trackOrder.includes(selectedTrack)
+      ? selectedTrack
+      : trackOrder[0];
+    const sourceShape = forcedShape ?? getResolvedTrackSetting(sourceTrack).markerShape;
+    setTrackSettings(prev => {
+      const next: Record<number, TrackSetting> = { ...prev };
+      trackOrder.forEach((id, idx) => {
+        next[id] = {
+          color: prev[id]?.color ?? getDefaultTrackColor(id, idx),
+          markerShape: sourceShape,
+          useGlobalStyle: false,
+        };
+      });
+      return next;
+    });
+    setStatusMessage(text.statusAppliedMarkerAll);
+  };
+
+  const startPaneResize = (mode: 'left' | 'right') => (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startLeft = leftPaneWidth;
+    const startRight = rightPaneWidth;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      if (mode === 'left') {
+        const next = clamp(startLeft + dx, 188, 420);
+        setLeftPaneWidth(next);
+        return;
+      }
+      const next = clamp(startRight - dx, 280, 460);
+      setRightPaneWidth(next);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  };
+
+  const shellStyle = {
+    '--left-pane-width': `${leftPaneWidth}px`,
+    '--right-pane-width': inspectorCollapsed ? '0px' : `${rightPaneWidth}px`,
+    '--left-splitter-width': '1px',
+    '--right-splitter-width': inspectorCollapsed ? '0px' : '1px',
+  } as React.CSSProperties;
 
   return (
-    <div className="app-shell" onClick={() => { setColorPickerTrack(null); setColorPickerPos(null); setBgPickerOpen(false); }}>
+    <div className={`app-shell${inspectorCollapsed ? ' inspector-collapsed' : ''}`} ref={appShellRef} style={shellStyle} onClick={() => {
+      setColorPickerTrack(null);
+      setColorPickerPos(null);
+      setBgPickerOpen(false);
+      setAllTrackColorPickerOpen(false);
+      setPresetMenuOpen(false);
+    }}>
+      {!hasRequiredInputs && (
+        <div className="input-gate" onClick={e => e.stopPropagation()}>
+          <div className="input-gate-card">
+            <div className="input-gate-title">{text.startProject}</div>
+            <div className="input-gate-subtitle">{text.gateSubtitle}</div>
+            <div className="input-gate-grid">
+              <label
+                className={`input-gate-upload${audioFile ? ' done' : ''}${audioDropActive ? ' drag-over' : ''}`}
+                onDragOver={handleGateDragOver}
+                onDragEnter={() => setAudioDropActive(true)}
+                onDragLeave={() => setAudioDropActive(false)}
+                onDrop={handleAudioDrop}
+              >
+                <input type="file" hidden accept="audio/*" onChange={handleAudioUpload} />
+                <span className="input-gate-icon">{audioFile ? '✓' : '♪'}</span>
+                <span>{audioFile ? 'AUDIO LOADED' : 'LOAD AUDIO'}</span>
+                {audioFile && <span className="input-gate-file" title={audioFile.name}>{truncateFileName(audioFile.name)}</span>}
+              </label>
+              <label
+                className={`input-gate-upload${midiData ? ' done' : ''}${midiDropActive ? ' drag-over' : ''}`}
+                onDragOver={handleGateDragOver}
+                onDragEnter={() => setMidiDropActive(true)}
+                onDragLeave={() => setMidiDropActive(false)}
+                onDrop={handleMidiDrop}
+              >
+                <input type="file" hidden accept=".mid,.midi" onChange={handleMidiUpload} />
+                <span className="input-gate-icon">{midiData ? '✓' : '♩'}</span>
+                <span>{midiData ? 'MIDI LOADED' : 'LOAD MIDI'}</span>
+                {midiData && midiFileName && <span className="input-gate-file" title={midiFileName}>{truncateFileName(midiFileName)}</span>}
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Header ── */}
-      <header className="app-header">
+      <header className="app-header" onClick={e => e.stopPropagation()}>
         <h1 className="app-logo">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
             <circle cx="6" cy="6" r="4" fill="#06b6d4" />
@@ -629,31 +1821,80 @@ function App() {
           </svg>
           VIDI STUDIO
         </h1>
-        <span className="status-text">{statusMessage}</span>
+        <div className="header-preset-wrap" ref={presetMenuRef} onClick={e => e.stopPropagation()}>
+          <button
+            className={`header-preset-btn${presetMenuOpen ? ' open' : ''}`}
+            onClick={() => setPresetMenuOpen(v => !v)}
+            title="Project preset"
+          >
+            <span className="header-preset-label">PRESET</span>
+            <span className="header-preset-value">{selectedPreset.toUpperCase()}</span>
+            <svg className="header-preset-caret" width="10" height="10" viewBox="0 0 24 24" fill="none">
+              <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          {presetMenuOpen && (
+            <div className="header-preset-menu">
+              {([
+                ['classic', 'CLASSIC'],
+                ['space', 'SPACE'],
+                ['neon', 'NEON'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  className={`header-preset-item${selectedPreset === id ? ' active' : ''}`}
+                  onClick={() => {
+                    applyPreset(id);
+                    setPresetMenuOpen(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="header-tools">
+          <button
+            className="inspector-toggle-btn"
+            onClick={e => {
+              e.stopPropagation();
+              setInspectorCollapsed(v => !v);
+            }}
+            title={inspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
+          >
+            {inspectorCollapsed ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M16 4.5v15" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M9 12h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M16 4.5v15" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M9 9l3 3-3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+        </div>
       </header>
 
-      {/* ── Body: Sidebar + Preview + V slider ── */}
-      <div className="app-body">
-
-        {/* Tracks sidebar */}
-        <aside className="tracks-panel" onClick={e => e.stopPropagation()}>
+      <div className={`workspace-main${inspectorCollapsed ? ' inspector-collapsed' : ''}`}>
+        <aside
+          className="tracks-panel"
+          style={{ width: leftPaneWidth, flexBasis: leftPaneWidth }}
+          onClick={e => e.stopPropagation()}
+        >
           <div className="tracks-header">
             <span>TRACKS</span>
             <div className="track-ms-group tracks-header-ms">
-              <button
-                className="track-mute-btn"
-                onClick={() => setMutedTracks({})}
-                title="Unmute all"
-              >M</button>
-              <button
-                className="track-solo-btn"
-                onClick={() => setSoloTracks({})}
-                title="Clear all solo"
-              >S</button>
+              <button className="track-mute-btn" onClick={() => setMutedTracks({})} title={text.tooltipUnmuteAll}>M</button>
+              <button className="track-solo-btn" onClick={() => setSoloTracks({})} title={text.tooltipClearSolo}>S</button>
             </div>
           </div>
           {trackList.length === 0 ? (
-            <div className="tracks-empty">Load MIDI</div>
+            <div className="tracks-empty">{text.tracksEmpty}</div>
           ) : trackList.map((track, visualIdx) => {
             const hex = toHexColor(track.color);
             const r = (track.color >> 16) & 0xff;
@@ -662,59 +1903,54 @@ function App() {
             const isSelected = selectedTrack === track.index;
             const bgFaded = `rgba(${r},${g},${b},${isSelected ? 0.5 : 0.28})`;
             return (
-            <div
-              className={`track-item${isSelected ? ' selected' : ''}${dragIndex === visualIdx ? ' dragging' : ''}`}
-              key={track.index}
-              style={{ background: bgFaded }}
-              draggable
-              onDragStart={() => setDragIndex(visualIdx)}
-              onDragOver={e => {
-                e.preventDefault();
-                if (dragIndex === null || dragIndex === visualIdx) return;
-                setTrackOrder(prev => {
-                  const next = [...prev];
-                  const [moved] = next.splice(dragIndex, 1);
-                  next.splice(visualIdx, 0, moved);
-                  return next;
-                });
-                setDragIndex(visualIdx);
-              }}
-              onDragEnd={() => setDragIndex(null)}
-              onClick={() => setSelectedTrack(track.index)}
-            >
-              <div className="track-color-bar" style={{ background: hex }}>
-                <span className="track-number">{visualIdx + 1}</span>
-              </div>
-              <div className="track-content">
-                <div className="track-row">
-                  <div className="track-ms-group" onClick={e => e.stopPropagation()}>
-                    <button
-                      className={`track-mute-btn${mutedTracks[track.index] ? ' muted' : ''}`}
-                      onClick={() => {
-                        const next = !mutedTracks[track.index];
-                        setMutedTracks(prev => ({ ...prev, [track.index]: next }));
-                        if (next) setSoloTracks(prev => ({ ...prev, [track.index]: false }));
-                      }}
-                      title="Mute"
-                    >M</button>
-                    <button
-                      className={`track-solo-btn${soloTracks[track.index] ? ' soloed' : ''}`}
-                      onClick={() => {
-                        const next = !soloTracks[track.index];
-                        setSoloTracks(prev => ({ ...prev, [track.index]: next }));
-                        if (next) setMutedTracks(prev => ({ ...prev, [track.index]: false }));
-                      }}
-                      title="Solo"
-                    >S</button>
-                  </div>
-                  <span className="track-name">{track.name}</span>
-                  <button
-                    className={`track-expand-btn${expandedTracks[track.index] ? ' expanded' : ''}`}
-                    onClick={e => { e.stopPropagation(); setExpandedTracks(prev => ({ ...prev, [track.index]: !prev[track.index] })); }}
-                  >&#9661;</button>
+              <div
+                className={`track-item${isSelected ? ' selected' : ''}${dragIndex === visualIdx ? ' dragging' : ''}`}
+                key={track.index}
+                style={{ background: bgFaded }}
+                draggable
+                onDragStart={() => setDragIndex(visualIdx)}
+                onDragOver={e => {
+                  e.preventDefault();
+                  if (dragIndex === null || dragIndex === visualIdx) return;
+                  setTrackOrder(prev => {
+                    const next = [...prev];
+                    const [moved] = next.splice(dragIndex, 1);
+                    next.splice(visualIdx, 0, moved);
+                    return next;
+                  });
+                  setDragIndex(visualIdx);
+                }}
+                onDragEnd={() => setDragIndex(null)}
+                onClick={() => {
+                  setSelectedTrack(track.index);
+                  setActiveSettingsTab('track');
+                }}
+              >
+                <div className="track-color-bar" style={{ background: hex }}>
+                  <span className="track-number">{visualIdx + 1}</span>
                 </div>
-                {expandedTracks[track.index] && (
-                  <div className="track-details">
+                <div className="track-content">
+                  <div className="track-row">
+                    <div className="track-ms-group" onClick={e => e.stopPropagation()}>
+                      <button
+                        className={`track-mute-btn${mutedTracks[track.index] ? ' muted' : ''}`}
+                        onClick={() => {
+                          const next = !mutedTracks[track.index];
+                          setMutedTracks(prev => ({ ...prev, [track.index]: next }));
+                          if (next) setSoloTracks(prev => ({ ...prev, [track.index]: false }));
+                        }}
+                        title={text.tooltipMute}
+                      >M</button>
+                      <button
+                        className={`track-solo-btn${soloTracks[track.index] ? ' soloed' : ''}`}
+                        onClick={() => {
+                          const next = !soloTracks[track.index];
+                          setSoloTracks(prev => ({ ...prev, [track.index]: next }));
+                          if (next) setMutedTracks(prev => ({ ...prev, [track.index]: false }));
+                        }}
+                        title={text.tooltipSolo}
+                      >S</button>
+                    </div>
                     <button
                       className="track-color-circle"
                       style={{ background: toHexColor(track.color) }}
@@ -729,290 +1965,555 @@ function App() {
                           setColorPickerTrack(track.index);
                         }
                         setBgPickerOpen(false);
+                        setAllTrackColorPickerOpen(false);
                       }}
                     />
+                    <span className="track-name">{track.name}</span>
+                    <button
+                      className={`track-expand-btn${expandedTracks[track.index] ? ' expanded' : ''}`}
+                      onClick={e => { e.stopPropagation(); setExpandedTracks(prev => ({ ...prev, [track.index]: !prev[track.index] })); }}
+                    >&#9661;</button>
                   </div>
-                )}
+                  {expandedTracks[track.index] && (
+                    <div className="track-details">
+                      <div className="track-shape-group" onClick={e => e.stopPropagation()}>
+                        {([
+                          ['rect', '▮'],
+                          ['diamond', '◇'],
+                          ['heart', '♡'],
+                          ['none', '∅'],
+                        ] as const).map(([shape, icon]) => (
+                          <button
+                            key={shape}
+                            className={`track-shape-btn${track.markerShape === shape ? ' active' : ''}`}
+                            title={`Marker ${shape}`}
+                            onClick={() => setTrackMarkerShape(track.index, shape)}
+                          >{icon}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
             );
           })}
         </aside>
+        <div
+          className="pane-resizer pane-resizer--left"
+          role="separator"
+          aria-label="Resize tracks panel"
+          onPointerDown={startPaneResize('left')}
+        />
 
-        {/* Preview area (canvas + scrollbars + zoom sliders + transport) */}
-        <div className="preview-area">
-          {/* Main preview */}
-          <div
-            className="preview-section"
-            ref={previewRef}
-            onClick={() => { if (!isExporting) togglePlayRef.current?.(); }}
-            style={{ cursor: 'pointer' }}
-          >
-            <canvas ref={canvasRef} className="preview-canvas" />
-            {playHint && (
-              <div key={playHint.key} className="play-hint">
-                {playHint.playing
-                  ? <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
-                  : <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>}
-              </div>
-            )}
-            {seekHint && (
-              <div
-                key={seekHint.key}
-                className={`seek-hint seek-hint--${seekHint.dir}`}
-              >
-                {seekHint.dir === 'bwd'
-                  ? <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="11,5 4,12 11,19"/><polygon points="20,5 13,12 20,19"/></svg>
-                  : <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="4,5 11,12 4,19"/><polygon points="13,5 20,12 13,19"/></svg>}
-                <span>{seekHint.amount}s</span>
-              </div>
-            )}
-            {isExporting && (
-              <div className="overlay">
-                <div className="loader" />
-                <p>Exporting… {Math.round(progress * 100)}%</p>
-              </div>
-            )}
-          </div>
-
-          {/* V scroll + zoom column (right of preview) */}
-          <div className="v-slider-bar" onClick={e => e.stopPropagation()}>
-            {/* Pitch-center scrollbar (top = high pitch, DAW-style) */}
-            <div className="v-scroll-wrap">
-              {(() => {
-                const pMin = options.pitchMin ?? 0;
-                const pMax = options.pitchMax ?? 127;
-                const span = pMax - pMin;
-                const halfSpan = span / 2;
-                // Scrollbar value = distance from top (inverted).
-                // Restrict range so edges correspond to pMax=127 (top) / pMin=0 (bottom).
-                const scrollMin = halfSpan;
-                const scrollMax = 127 - halfSpan;
-                return (
-                  <input
-                    type="range" min={scrollMin} max={scrollMax} step="1"
-                    value={127 - midiPitchCenter}
-                    className="v-scroll"
-                    onChange={e => handlePitchCenterScroll(127 - parseFloat(e.target.value))}
-                  />
-                );
-              })()}
-            </div>
-            {/* V zoom slider (pitch range) — aligned to bottom */}
-            <div className="slider-with-labels slider-with-labels--v">
-              <span className="slider-label">−</span>
-              <div className="v-slider-track">
-                <input
-                  type="range" min="0" max="1" step="0.01" value={pitchSlider}
-                  className="v-slider"
-                  onClick={resetOnCtrlClick(() => handlePitchRange(0.5))}
-                  onChange={e => handlePitchRange(parseFloat(e.target.value))}
-                />
-              </div>
-              <span className="slider-label">+</span>
-            </div>
-          </div>
-
-          {/* H scroll + zoom row (below preview) */}
-          <div className="h-slider-bar" onClick={e => e.stopPropagation()}>
-            {/* Time scrollbar (seek) on the left */}
+        <div className="center-pane" ref={centerPaneRef} onWheel={handleCenterPaneWheel}>
+          <div className="preview-stage">
             <div
-              ref={seekbarRef}
-              className="h-scroll"
-              onPointerDown={e => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                seekByClientX(e.clientX);
-              }}
-              onPointerMove={e => {
-                // e.buttons & 1 = primary button still pressed
-                if ((e.buttons & 1) === 0) return;
-                seekByClientX(e.clientX);
-              }}
+              className="preview-section"
+              ref={previewRef}
+              onClick={() => { if (!isExporting) togglePlayRef.current?.(); }}
+              style={{ cursor: 'pointer' }}
             >
-              <div className="h-scroll-fill" style={{ width: `${seekPct}%` }}>
-                <div className="h-scroll-thumb" />
+              <div className="preview-safe-wrap">
+                <div
+                  className="preview-safe-area"
+                  style={{ width: `${safeAreaSize.width}px`, height: `${safeAreaSize.height}px` }}
+                >
+                  <canvas ref={canvasRef} className="preview-canvas" />
+                </div>
               </div>
+              {playHint && (
+                <div key={playHint.key} className="play-hint">
+                  {playHint.playing
+                    ? <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+                    : <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>}
+                </div>
+              )}
+              {seekHint && (
+                <div key={seekHint.key} className={`seek-hint seek-hint--${seekHint.dir}`}>
+                  {seekHint.dir === 'bwd'
+                    ? <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="11,5 4,12 11,19"/><polygon points="20,5 13,12 20,19"/></svg>
+                    : <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="4,5 11,12 4,19"/><polygon points="13,5 20,12 13,19"/></svg>}
+                  <span>{seekHint.amount}s</span>
+                </div>
+              )}
+              {isExporting && (
+                <div className="overlay">
+                  <div className="loader" />
+                  <p>Exporting… {Math.round(progress * 100)}%</p>
+                </div>
+              )}
             </div>
-            {/* H zoom slider on the right */}
-            <div className="slider-with-labels slider-with-labels--h">
-              <span className="slider-label">−</span>
-              <input
-                type="range" min="-1" max="1" step="0.1" value={scrollSlider}
-                className="h-slider"
-                onClick={resetOnCtrlClick(() => handleHorizZoom(0))}
-                onChange={e => handleHorizZoom(parseFloat(e.target.value))}
-              />
-              <span className="slider-label">+</span>
-            </div>
-          </div>
-
-          {/* DAW-style transport row */}
-          <div className="transport-bar" onClick={e => e.stopPropagation()}>
-            <button
-              className={`transport-btn${repeatMode ? ' active' : ''}`}
-              onClick={() => setRepeatMode(m => !m)}
-              title="Repeat"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-              </svg>
-            </button>
-            <button className="transport-btn transport-btn--play" onClick={togglePlay} title={isPlaying ? 'Pause' : 'Play'}>
-              {isPlaying
-                ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-                : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
-              }
-            </button>
-            <span className="time-display">{formatTime(currentTime)} / {formatTime(duration)}</span>
-            <div className="volume-group">
-              <button className="transport-btn" onClick={() => setIsMuted(!isMuted)} title={isMuted ? 'Unmute' : 'Mute'}>
-                {isMuted
-                  ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/><line x1="17" y1="9" x2="23" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/></svg>
-                  : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
-                }
-              </button>
-              <input
-                className="volume-slider" type="range" min="0" max="1" step="0.05"
-                value={isMuted ? 0 : volume}
-                onClick={resetOnCtrlClick(() => { setVolume(0.8); setIsMuted(false); })}
-                onChange={e => {
-                  const v = parseFloat(e.target.value);
-                  setVolume(v);
-                  // Sync mute icon with slider position
-                  if (v === 0) setIsMuted(true);
-                  else if (isMuted) setIsMuted(false);
-                }}
-              />
-            </div>
-            <div className="bpm-display">
-              <span className="bpm-label">BPM</span>
-              <span className="bpm-value">{midiData?.bpm ?? '—'}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Bottom Bar ── */}
-      <footer className="bottom-bar" onClick={e => e.stopPropagation()}>
-
-        {/* Assets */}
-        <div className="assets-zone">
-          <div className="settings-label">ASSETS</div>
-          <div className="upload-grid">
-            <label className="upload-item">
-              <input type="file" hidden accept="audio/*" onChange={handleAudioUpload} />
-              <span>♪</span><span>AUDIO</span>
-            </label>
-            <label className="upload-item">
-              <input type="file" hidden accept=".mid,.midi" onChange={handleMidiUpload} />
-              <span>♩</span><span>MIDI</span>
-            </label>
-            <label className="upload-item">
-              <input type="file" hidden accept="image/*" onChange={handleImageUpload} />
-              <span>⊞</span><span>BG</span>
-            </label>
-          </div>
-        </div>
-
-        {/* Global Settings */}
-        <div className="global-settings">
-          <div className="settings-label">GLOBAL SETTINGS</div>
-          <div className="settings-row">
-
-            {/* BG Color */}
-            <div className="setting-item">
-              <span className="setting-label">BG COLOR</span>
-              <div className="setting-ctrl">
-                <button
-                  className="bg-tile"
-                  style={{ background: toHexColor(options.backgroundColor) }}
-                  onClick={e => { e.stopPropagation(); setBgPickerOpen(o => !o); setColorPickerTrack(null); }}
+            <div className="timeline-v-controls">
+              <div
+                ref={verticalRangeRef}
+                className="timeline-vrangebar"
+                onPointerDown={startVerticalScrollEdit}
+              >
+                <div
+                  className="timeline-vrange-window"
+                  style={{
+                    top: `${verticalTopPct * 100}%`,
+                    height: `${verticalVisibleRatio * 100}%`,
+                  }}
                 />
-                {bgPickerOpen && (
-                  <div className="color-popup color-popup--up" onClick={e => e.stopPropagation()}>
-                    {BG_PALETTE.map(c => (
-                      <div
-                        key={c}
-                        className={`color-swatch${options.backgroundColor === c ? ' active' : ''}`}
-                        style={{ background: toHexColor(c) }}
-                        onClick={() => { setOptions(prev => ({ ...prev, backgroundColor: c })); setBgPickerOpen(false); }}
-                      />
-                    ))}
-                  </div>
-                )}
+              </div>
+              <div className="timeline-vzoom">
+                <button className="timeline-zoom-btn" onClick={() => handleVerticalZoom(pitchSlider - 0.05)}>−</button>
+                <input
+                  className="timeline-zoom-slider timeline-zoom-slider--v"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={pitchSlider}
+                  onChange={e => handleVerticalZoom(parseFloat(e.target.value))}
+                  onClick={resetOnCtrlClick(() => handleVerticalZoom(0.5))}
+                />
+                <button className="timeline-zoom-btn" onClick={() => handleVerticalZoom(pitchSlider + 0.05)}>+</button>
               </div>
             </div>
+          </div>
 
-            {/* Intro (leading silent pause before audio/MIDI start) */}
-            <div className="setting-item setting-item--slider">
-              <div className="setting-label-row">
-                <span className="setting-label">INTRO</span>
-                <span className="setting-value">{options.introDelay.toFixed(1)}s</span>
+          <div className="control-bar" onClick={e => e.stopPropagation()}>
+            <div className="control-top-row">
+              <div
+                ref={playbackSeekRef}
+                className="playback-seekbar"
+                onPointerDown={startPlaybackSeekEdit}
+              >
+                <div className="playback-seekbar-fill" style={{ width: `${playbackSeekPct}%` }}>
+                  <span className="playback-seekbar-thumb" />
+                </div>
               </div>
-              <input
-                type="range" min="0" max="5" step="0.1" value={options.introDelay}
-                onClick={resetOnCtrlClick(() => setOptions(prev => ({ ...prev, introDelay: 0 })))}
-                onChange={e => {
-                  const v = parseFloat(e.target.value);
-                  setOptions(prev => ({ ...prev, introDelay: v }));
-                }}
-              />
-            </div>
-
-            {/* Perspective */}
-            <div className="setting-item setting-item--slider">
-              <div className="setting-label-row">
-                <span className="setting-label">PERSPECTIVE</span>
-                <span className="setting-value">{(options.perspectiveAmount ?? 0.5).toFixed(2)}</span>
-              </div>
-              <input
-                type="range" min="0" max="1" step="0.01" value={options.perspectiveAmount ?? 0.5}
-                onClick={resetOnCtrlClick(() => setOptions(prev => ({ ...prev, perspectiveAmount: 0.5 })))}
-                onChange={e => {
-                  const v = parseFloat(e.target.value);
-                  setOptions(prev => ({ ...prev, perspectiveAmount: v }));
-                }}
-              />
-            </div>
-
-            {/* Marker Shape */}
-            <div className="setting-item">
-              <span className="setting-label">MARKER</span>
-              <div className="marker-shape-group">
-                {([
-                  ['rect', '▮'],
-                  ['diamond', '◇'],
-                  ['heart', '♡'],
-                  ['none', '∅'],
-                ] as const).map(([shape, icon]) => (
-                  <button
-                    key={shape}
-                    className={`marker-shape-btn${markerShape === shape ? ' active' : ''}`}
-                    onClick={() => setMarkerShape(shape)}
-                    title={shape}
-                  >{icon}</button>
-                ))}
+              <div className="timeline-hzoom">
+                <button className="timeline-zoom-btn" onClick={() => handleHorizZoom(scrollSlider - 0.05)}>−</button>
+                <input
+                  className="timeline-zoom-slider timeline-zoom-slider--h"
+                  type="range"
+                  min="-1"
+                  max="1"
+                  step="0.01"
+                  value={scrollSlider}
+                  onChange={e => handleHorizZoom(parseFloat(e.target.value))}
+                  onClick={resetOnCtrlClick(() => handleHorizZoom(0))}
+                />
+                <button className="timeline-zoom-btn" onClick={() => handleHorizZoom(scrollSlider + 0.05)}>+</button>
               </div>
             </div>
-
+            <div className="transport-bar">
+              <div className="transport-left">
+                <button className={`transport-btn${repeatMode ? ' active' : ''}`} onClick={() => setRepeatMode(m => !m)} title={text.tooltipRepeat}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                  </svg>
+                </button>
+                <button className="transport-btn transport-btn--play" onClick={togglePlay} title={isPlaying ? text.tooltipPause : text.tooltipPlay}>
+                  {isPlaying
+                    ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                    : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>}
+                </button>
+                <span className="time-display">{formatTime(currentTime)} / {formatTime(duration)}</span>
+                <div className="volume-group">
+                  <button className="transport-btn" onClick={() => setIsMuted(!isMuted)} title={isMuted ? text.tooltipUnmuteAudio : text.tooltipMuteAudio}>
+                    {isMuted
+                      ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/><line x1="17" y1="9" x2="23" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/></svg>
+                      : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>}
+                  </button>
+                  <input
+                    className="volume-slider" type="range" min="0" max="1" step="0.05"
+                    value={isMuted ? 0 : volume}
+                    onClick={resetOnCtrlClick(() => { setVolume(0.8); setIsMuted(false); })}
+                    onChange={e => {
+                      const v = parseFloat(e.target.value);
+                      setVolume(v);
+                      if (v === 0) setIsMuted(true);
+                      else if (isMuted) setIsMuted(false);
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="bpm-display">
+                <span className="bpm-label">BPM</span>
+                <span className="bpm-value">{midiData?.bpm ?? '—'}</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Export */}
-        <div className="export-zone">
-          <button
-            className="export-btn"
-            onClick={() => startExport('mp4')}
-            disabled={!isExportReady || isExporting}
+        {!inspectorCollapsed && (
+          <>
+          <div
+            className="pane-resizer pane-resizer--right"
+            role="separator"
+            aria-label="Resize inspector panel"
+            onPointerDown={startPaneResize('right')}
+          />
+          <aside
+            className="inspector-panel"
+            style={{ width: rightPaneWidth, flexBasis: rightPaneWidth }}
+            onClick={e => e.stopPropagation()}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style={{flexShrink:0}}>
-              <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
-            </svg>
-            Export MP4
-          </button>
-        </div>
+            <div className="inspector-tabs">
+              {([
+                ['global', 'GLOBAL'],
+                ['track', 'TRACK'],
+                ['fx', 'FX'],
+                ['io', 'I/O'],
+              ] as const).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  className={`inspector-tab-btn${activeSettingsTab === tab ? ' active' : ''}`}
+                  onClick={() => setActiveSettingsTab(tab)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
-      </footer>
+            <div className="inspector-scroll">
+              {activeSettingsTab === 'global' && (
+                <>
+                  <section className="inspector-section">
+                    <button className="inspector-section-head" onClick={() => toggleSection('global_scene')}>
+                      <span>SCENE</span><span>{sectionOpen.global_scene ? '−' : '+'}</span>
+                    </button>
+                    {sectionOpen.global_scene && (
+                      <div className="inspector-section-body">
+                        <div className="inspector-field inspector-field--row inspector-field--row-wrap">
+                          <span className="inspector-label">ASPECT</span>
+                          <div className="settings-pill-group">
+                            {([
+                              ['16:9', 1280, 720],
+                              ['4:3', 1280, 960],
+                              ['1:1', 1080, 1080],
+                              ['9:16', 1080, 1920],
+                            ] as const).map(([label, w, h]) => (
+                              <button
+                                key={label}
+                                className={`settings-pill-btn${(options.width / options.height).toFixed(3) === (w / h).toFixed(3) ? ' active' : ''}`}
+                                onClick={() => setOptions(prev => ({ ...prev, width: w, height: h }))}
+                              >{label}</button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="inspector-field inspector-field--row">
+                          <span className="inspector-label">BG COLOR</span>
+                          <div className="setting-ctrl" ref={bgColorControlRef}>
+                            <button
+                              className={`bg-tile${hasBackgroundImage ? ' disabled' : ''}`}
+                              style={{ background: toHexColor(options.backgroundColor) }}
+                              disabled={hasBackgroundImage}
+                              onClick={e => {
+                                e.stopPropagation();
+                                if (hasBackgroundImage) return;
+                                setBgPickerOpen(o => !o);
+                              }}
+                            />
+                            {bgPickerOpen && (
+                              <div className="color-popup color-popup--up" onClick={e => e.stopPropagation()}>
+                                <div className="color-popup-palette">
+                                  {BG_PALETTE.map(c => (
+                                    <button
+                                      key={c}
+                                      className={`color-swatch${options.backgroundColor === c ? ' active' : ''}`}
+                                      style={{ background: toHexColor(c) }}
+                                      onClick={() => { setOptions(prev => ({ ...prev, backgroundColor: c })); setBgPickerOpen(false); }}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="inspector-field inspector-field--row">
+                          <span className="inspector-label">BG IMAGE</span>
+                          <label className="settings-mini-btn">
+                            <input type="file" hidden accept="image/*" onChange={handleImageUpload} />
+                            UPLOAD
+                          </label>
+                        </div>
+                        <NumberScrubber
+                          label="BG IMAGE OPACITY"
+                          value={liveBgImageOpacity}
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          digits={2}
+                          defaultValue={1}
+                          disabled={!hasBackgroundImage}
+                          compact
+                          onPreview={next => previewScrubOption({ backgroundImageOpacity: next })}
+                          onCommit={next => commitScrubOption({ backgroundImageOpacity: next })}
+                        />
+                        <NumberScrubber
+                          label="INTRO"
+                          value={liveIntroDelay}
+                          min={0}
+                          max={5}
+                          step={0.1}
+                          unit="s"
+                          digits={1}
+                          defaultValue={0}
+                          compact
+                          onPreview={next => previewScrubOption({ introDelay: next })}
+                          onCommit={next => commitScrubOption({ introDelay: next })}
+                        />
+                        <NumberScrubber
+                          label="OFFSET"
+                          value={liveOffset}
+                          min={-2}
+                          max={2}
+                          step={0.05}
+                          unit="s"
+                          digits={2}
+                          defaultValue={0}
+                          compact
+                          onPreview={next => previewScrubOption({ offsetTime: next })}
+                          onCommit={next => commitScrubOption({ offsetTime: next })}
+                        />
+                        <NumberScrubber
+                          label="PERSPECTIVE"
+                          value={livePerspective}
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          digits={2}
+                          defaultValue={0.5}
+                          compact
+                          onPreview={next => previewScrubOption({ perspectiveAmount: next })}
+                          onCommit={next => commitScrubOption({ perspectiveAmount: next })}
+                        />
+                        <div className="inspector-field inspector-field--row">
+                          <span className="inspector-label">PLAYHEAD</span>
+                          <button
+                            className={`setting-toggle-btn${options.showPlayheadLine ? ' active' : ''}`}
+                            onClick={() => setOptions(prev => ({ ...prev, showPlayheadLine: !prev.showPlayheadLine }))}
+                          >
+                            {options.showPlayheadLine ? 'ON' : 'OFF'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="inspector-section">
+                    <button className="inspector-section-head" onClick={() => toggleSection('global_appearance')}>
+                      <span>APPEARANCE</span><span>{sectionOpen.global_appearance ? '−' : '+'}</span>
+                    </button>
+                    {sectionOpen.global_appearance && (
+                      <div className="inspector-section-body">
+                        <div className="inspector-field inspector-field--row inspector-field--row-wrap">
+                          <span className="inspector-label">LINE STYLE</span>
+                          <div className="settings-pill-group">
+                            {([
+                              ['solid', 'SOLID'],
+                              ['dashed', 'DASHED'],
+                            ] as const).map(([mode, label]) => (
+                              <button
+                                key={mode}
+                                className={`settings-pill-btn${(options.noteLineStyle ?? 'solid') === mode ? ' active' : ''}`}
+                                onClick={() => setOptions(prev => ({ ...prev, noteLineStyle: mode }))}
+                              >{label}</button>
+                            ))}
+                          </div>
+                        </div>
+                        <NumberScrubber
+                          label="ROUNDNESS"
+                          value={liveRoundness}
+                          min={0}
+                          max={12}
+                          step={1}
+                          digits={0}
+                          defaultValue={0}
+                          compact
+                          onPreview={next => previewScrubOption({ noteRoundness: next })}
+                          onCommit={next => commitScrubOption({ noteRoundness: next })}
+                        />
+                        <div className="inspector-field inspector-field--row">
+                          <span className="inspector-label">ALL TRACK COLOR</span>
+                          <div className="all-track-color-wrap" ref={allTrackColorControlRef}>
+                            <button
+                              className="track-color-circle"
+                              style={{ background: toHexColor(selectedTrackResolved?.color ?? TRACK_COLORS_UI[0]) }}
+                              onClick={() => setAllTrackColorPickerOpen(v => !v)}
+                              title="Open all-track color picker"
+                            />
+                            {allTrackColorPickerOpen && (
+                              <div className="all-track-color-popup">
+                                <div className="all-track-color-palette">
+                                  {COLOR_PICKER_PALETTE.map(c => (
+                                    <button
+                                      key={c}
+                                      className="settings-color-dot-btn"
+                                      style={{ background: toHexColor(c) }}
+                                      onClick={() => applyGlobalTrackColor(c)}
+                                    />
+                                  ))}
+                                </div>
+                                <div
+                                  className="all-track-color-wheel"
+                                  role="slider"
+                                  aria-label="All track color wheel"
+                                  onPointerDown={e => {
+                                    const color = getWheelColorFromPointer(e);
+                                    if (color !== null) applyGlobalTrackColor(color);
+                                  }}
+                                  onPointerMove={e => {
+                                    if ((e.buttons & 1) === 0) return;
+                                    const color = getWheelColorFromPointer(e);
+                                    if (color !== null) applyGlobalTrackColor(color);
+                                  }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="inspector-field inspector-field--row">
+                          <span className="inspector-label">ALL TRACK MARKER</span>
+                          <div className="marker-shape-group">
+                            {([
+                              ['rect', '▮'],
+                              ['diamond', '◇'],
+                              ['heart', '♡'],
+                              ['none', '∅'],
+                            ] as const).map(([shape, icon]) => (
+                              <button
+                                key={shape}
+                                className="marker-shape-btn"
+                                onClick={() => applyGlobalTrackMarker(shape)}
+                                title={shape}
+                              >{icon}</button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+
+              {activeSettingsTab === 'track' && (
+                <section className="inspector-section">
+                  <button className="inspector-section-head" onClick={() => toggleSection('track_override')}>
+                    <span>TRACK INSPECTOR</span><span>{sectionOpen.track_override ? '−' : '+'}</span>
+                  </button>
+                  {sectionOpen.track_override && (
+                    <div className="inspector-section-body">
+                      {selectedTrackId === null || !selectedTrackResolved ? (
+                        <span className="settings-placeholder">Select a track from the left list.</span>
+                      ) : (
+                        <>
+                          <div className="inspector-field">
+                            <span className="inspector-label">TRACK ID</span>
+                            <span className="inspector-static-value">#{selectedTrackId + 1}</span>
+                          </div>
+                          <div className="inspector-field">
+                            <label className="inspector-check">
+                              <input
+                                type="checkbox"
+                                checked={trackSettings[selectedTrackId]?.useGlobalStyle ?? false}
+                                onChange={e => setTrackUseGlobalStyle(selectedTrackId, e.target.checked)}
+                              />
+                              <span>USE GLOBAL STYLE</span>
+                            </label>
+                          </div>
+                          <div className="inspector-field">
+                            <span className="inspector-label">TRACK COLOR</span>
+                            <button
+                              className="track-color-circle"
+                              style={{ background: toHexColor(selectedTrackResolved.color) }}
+                              disabled={trackSettings[selectedTrackId]?.useGlobalStyle ?? false}
+                              onClick={e => {
+                                if (trackSettings[selectedTrackId]?.useGlobalStyle ?? false) return;
+                                e.stopPropagation();
+                                if (colorPickerTrack === selectedTrackId) {
+                                  setColorPickerTrack(null);
+                                  setColorPickerPos(null);
+                                } else {
+                                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                                  setColorPickerPos({ x: rect.right + 8, y: rect.top });
+                                  setColorPickerTrack(selectedTrackId);
+                                }
+                                setBgPickerOpen(false);
+                                setAllTrackColorPickerOpen(false);
+                              }}
+                            />
+                          </div>
+                          <div className="inspector-field">
+                            <span className="inspector-label">MARKER SHAPE</span>
+                            <div className="marker-shape-group">
+                              {([
+                                ['rect', '▮'],
+                                ['diamond', '◇'],
+                                ['heart', '♡'],
+                                ['none', '∅'],
+                              ] as const).map(([shape, icon]) => (
+                                <button
+                                  key={shape}
+                                  className={`marker-shape-btn${selectedTrackResolved.markerShape === shape ? ' active' : ''}`}
+                                  disabled={trackSettings[selectedTrackId]?.useGlobalStyle ?? false}
+                                  onClick={() => setTrackMarkerShape(selectedTrackId, shape)}
+                                  title={shape}
+                                >{icon}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {activeSettingsTab === 'fx' && (
+                <section className="inspector-section">
+                  <button className="inspector-section-head" onClick={() => toggleSection('fx_main')}>
+                    <span>FX</span><span>{sectionOpen.fx_main ? '−' : '+'}</span>
+                  </button>
+                  {sectionOpen.fx_main && (
+                    <div className="inspector-section-body">
+                      <span className="settings-placeholder">{text.fxHidden}</span>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {activeSettingsTab === 'io' && (
+                <section className="inspector-section">
+                  <button className="inspector-section-head" onClick={() => toggleSection('io_data')}>
+                    <span>DATA</span><span>{sectionOpen.io_data ? '−' : '+'}</span>
+                  </button>
+                  {sectionOpen.io_data && (
+                    <div className="inspector-section-body">
+                      <div className="settings-pill-group">
+                        <button className="settings-pill-btn" onClick={exportSettingsJson}>EXPORT JSON</button>
+                        <button className="settings-pill-btn" onClick={() => settingsImportRef.current?.click()}>IMPORT JSON</button>
+                        <button className="settings-pill-btn" onClick={() => {
+                          localStorage.removeItem(SETTINGS_STORAGE_KEY);
+                          setStatusMessage(text.statusSavedSettingsCleared);
+                        }}>CLEAR LS</button>
+                      </div>
+                      <input
+                        ref={settingsImportRef}
+                        type="file"
+                        hidden
+                        accept=".json,application/json"
+                        onChange={importSettingsJson}
+                      />
+                    </div>
+                  )}
+                </section>
+              )}
+            </div>
+            <div className="inspector-footer">
+              <button className="export-btn inspector-export-btn" onClick={() => startExport('mp4')} disabled={!isExportReady || isExporting}>
+                EXPORT MP4
+              </button>
+            </div>
+          </aside>
+          </>
+        )}
+      </div>
 
       {/* Floating track color picker (escapes tracks-panel overflow) */}
       {colorPickerTrack !== null && colorPickerPos && (
@@ -1021,20 +2522,37 @@ function App() {
           style={{ left: colorPickerPos.x, top: colorPickerPos.y }}
           onClick={e => e.stopPropagation()}
         >
-          {COLOR_PICKER_PALETTE.map(c => (
-            <div
-              key={c}
-              className={`color-swatch${options.trackColors?.[colorPickerTrack] === c ? ' active' : ''}`}
-              style={{ background: toHexColor(c) }}
-              onClick={() => {
-                setOptions(prev => ({ ...prev, trackColors: { ...prev.trackColors, [colorPickerTrack]: c } }));
-                setColorPickerTrack(null);
-                setColorPickerPos(null);
-              }}
-            />
-          ))}
+          <div className="color-popup-palette">
+            {COLOR_PICKER_PALETTE.map(c => (
+              <button
+                key={c}
+                className={`color-swatch${trackSettings[colorPickerTrack]?.color === c ? ' active' : ''}`}
+                style={{ background: toHexColor(c) }}
+                onClick={() => {
+                  setTrackColor(colorPickerTrack, c);
+                  setColorPickerTrack(null);
+                  setColorPickerPos(null);
+                }}
+              />
+            ))}
+          </div>
+          <div
+            className="color-popup-wheel"
+            role="slider"
+            aria-label="Track color wheel"
+            onPointerDown={e => {
+              const color = getWheelColorFromPointer(e);
+              if (color !== null) setTrackColor(colorPickerTrack, color);
+            }}
+            onPointerMove={e => {
+              if ((e.buttons & 1) === 0) return;
+              const color = getWheelColorFromPointer(e);
+              if (color !== null) setTrackColor(colorPickerTrack, color);
+            }}
+          />
         </div>
       )}
+      <span className="status-hidden" aria-live="polite">{statusMessage}</span>
     </div>
   );
 }

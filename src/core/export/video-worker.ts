@@ -8,6 +8,7 @@ interface WorkerOptions {
   fps: number;
   backgroundColor: number;
   scrollSpeed: number;
+  particleAmount: number;
   backgroundImageBitmap?: ImageBitmap | null;
   introDelay: number;
   trackColors?: Record<number, number>;
@@ -16,8 +17,20 @@ interface WorkerOptions {
   pitchMax?: number;
   mutedTracks?: Record<number, boolean>;
   markerShape?: 'rect' | 'diamond' | 'heart' | 'none';
+  defaultMarkerShape?: 'rect' | 'diamond' | 'heart' | 'none';
+  trackMarkerShapes?: Record<number, 'rect' | 'diamond' | 'heart' | 'none'>;
   perspectiveAmount?: number;
   trackOrder?: Record<number, number>;
+  showPlayheadLine?: boolean;
+  noteFadeMode?: 'none' | 'center' | 'left';
+  noteLineStyle?: 'solid' | 'dashed';
+  noteRoundness?: number;
+  noteGlow?: number;
+  playheadGlow?: number;
+  particleMode?: 'none' | 'center' | 'left';
+  offsetTime?: number;
+  cameraShake?: number;
+  glitchAmount?: number;
 }
 
 self.onmessage = async (e: MessageEvent) => {
@@ -38,6 +51,7 @@ self.onmessage = async (e: MessageEvent) => {
       height: options.height || 720,
       backgroundColor: options.backgroundColor,
       scrollSpeed: options.scrollSpeed,
+      particleAmount: options.particleAmount,
       backgroundImageBitmap: options.backgroundImageBitmap,
       introDelay: options.introDelay,
       trackColors: options.trackColors,
@@ -46,8 +60,20 @@ self.onmessage = async (e: MessageEvent) => {
       pitchMax: options.pitchMax,
       mutedTracks: options.mutedTracks,
       markerShape: options.markerShape,
+      defaultMarkerShape: options.defaultMarkerShape,
+      trackMarkerShapes: options.trackMarkerShapes,
       perspectiveAmount: options.perspectiveAmount,
       trackOrder: options.trackOrder,
+      showPlayheadLine: options.showPlayheadLine,
+      noteFadeMode: options.noteFadeMode,
+      noteLineStyle: options.noteLineStyle,
+      noteRoundness: options.noteRoundness,
+      noteGlow: options.noteGlow,
+      playheadGlow: options.playheadGlow,
+      particleMode: options.particleMode,
+      offsetTime: options.offsetTime,
+      cameraShake: options.cameraShake,
+      glitchAmount: options.glitchAmount,
     });
 
     const target = new BufferTarget();
@@ -152,7 +178,7 @@ self.onmessage = async (e: MessageEvent) => {
 
         const videoTime = i / fps;
         // Un-clamped so notes scroll in during the intro phase (matches preview)
-        renderer.renderFrame(ctx, videoTime - introDelay, midiData);
+        renderer.renderFrame(ctx, videoTime - introDelay + (options.offsetTime || 0), midiData);
 
         // Compute per-frame to avoid cumulative rounding error
         const timestamp = Math.round(i * 1_000_000 / fps);
