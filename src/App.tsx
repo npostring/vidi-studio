@@ -22,16 +22,18 @@ const COLOR_PICKER_PALETTE = [
 const BG_PALETTE = [
   0x0c111d, 0x000000, 0x1e293b, 0x0f172a,
   0x111827, 0x18181b, 0x27272a, 0x020617,
+  0x38bdf8, 0x22d3ee, 0x818cf8, 0xa78bfa,
+  0xf472b6, 0xfb7185, 0xfbbf24, 0x4ade80,
 ];
 
 const toHexColor = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 type MarkerShape = 'rect' | 'diamond' | 'heart' | 'none';
 type SettingsTab = 'global' | 'track' | 'fx' | 'io';
 type PresetId = 'classic' | 'space' | 'neon';
+type AspectPreset = '16:9' | '4:3' | '1:1' | '9:16';
 type TrackSetting = {
   color?: number;
   markerShape?: MarkerShape;
-  useGlobalStyle?: boolean;
 };
 type UiLang = 'ja' | 'en';
 type InspectorSectionId =
@@ -54,10 +56,23 @@ const DEV_AUTO_LOAD_ASSETS =
   import.meta.env.DEV && (import.meta.env.VITE_DEV_AUTO_LOAD_ASSETS ?? 'true') !== 'false';
 const DEV_AUDIO_ASSET_PATH = import.meta.env.VITE_DEV_AUDIO_PATH ?? '/audio.mp3';
 const DEV_MIDI_ASSET_PATH = import.meta.env.VITE_DEV_MIDI_PATH ?? '/midi.mid';
+const WORLD_WIDTH = 1280;
+const WORLD_HEIGHT = 720;
+const PREVIEW_BASE_ASPECT = 16 / 9;
+const MAX_CONTROL_HIDE_DELAY_MS = 2500;
+const PREVIEW_CLICK_DELAY_MS = 300;
+const DEFAULT_VOLUME = import.meta.env.DEV ? 0.2 : 0.8;
+const ASPECT_PRESETS: Record<AspectPreset, { ratio: number; width: number; height: number }> = {
+  '16:9': { ratio: 16 / 9, width: 1920, height: 1080 },
+  '4:3': { ratio: 4 / 3, width: 1440, height: 1080 },
+  '1:1': { ratio: 1, width: 1080, height: 1080 },
+  '9:16': { ratio: 9 / 16, width: 1080, height: 1920 },
+};
 
 type PersistedSettings = {
   version: 1;
   options: Omit<RenderOptions, 'backgroundImageBitmap'>;
+  aspectPreset?: AspectPreset;
   defaultMarkerShape: MarkerShape;
   trackSettings: Record<number, TrackSetting>;
   scrollSlider: number;
@@ -162,11 +177,23 @@ function NumberScrubber({
       dragRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onBlur);
       onCommit(latest);
+    };
+    const onCancel = () => {
+      console.warn('[listener cleanup anomaly] scrubber drag finalized via pointercancel');
+      onUp();
+    };
+    const onBlur = () => {
+      console.warn('[listener cleanup anomaly] scrubber drag finalized via blur');
+      onUp();
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp, { once: true });
+    window.addEventListener('pointercancel', onCancel, { once: true });
+    window.addEventListener('blur', onBlur, { once: true });
   };
 
   const startEdit = () => {
@@ -301,7 +328,7 @@ function App() {
   const [uiLang] = useState<UiLang>(detectUiLang);
   const text = UI_TEXT[uiLang];
   const [options, setOptions] = useState<RenderOptions>({
-    width: 1280, height: 720, fps: 60,
+    width: WORLD_WIDTH, height: WORLD_HEIGHT, fps: 60,
     backgroundColor: 0x0c111d,
     backgroundImageOpacity: 1,
     scrollSpeed: 1.0,
@@ -336,12 +363,13 @@ function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(0.8);
+  const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [isMuted, setIsMuted] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>(() => UI_TEXT[detectUiLang()].waitingInput);
   const [colorPickerTrack, setColorPickerTrack] = useState<number | null>(null);
   const [colorPickerPos, setColorPickerPos] = useState<{ x: number; y: number } | null>(null);
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
+  const [bgPickerAdvancedOpen, setBgPickerAdvancedOpen] = useState(false);
   const [trackSettings, setTrackSettings] = useState<Record<number, TrackSetting>>({});
   const [mutedTracks, setMutedTracks] = useState<Record<number, boolean>>({});
   const [soloTracks, setSoloTracks] = useState<Record<number, boolean>>({});
@@ -358,13 +386,18 @@ function App() {
   const [audioDropActive, setAudioDropActive] = useState(false);
   const [midiDropActive, setMidiDropActive] = useState(false);
   const [allTrackColorPickerOpen, setAllTrackColorPickerOpen] = useState(false);
+  const [allTrackColorAdvancedOpen, setAllTrackColorAdvancedOpen] = useState(false);
+  const [trackColorAdvancedOpen, setTrackColorAdvancedOpen] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState<PresetId>('classic');
+  const [aspectPreset, setAspectPreset] = useState<AspectPreset>('16:9');
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
+  const [isMaxControlBarVisible, setIsMaxControlBarVisible] = useState(true);
   const [leftPaneWidth, setLeftPaneWidth] = useState(228);
   const [rightPaneWidth, setRightPaneWidth] = useState(330);
   const [viewStartTime, setViewStartTime] = useState(0);
   const [viewDuration, setViewDuration] = useState(1);
+  const [previewCanvasSize, setPreviewCanvasSize] = useState({ width: 1, height: 1 });
   const [safeAreaSize, setSafeAreaSize] = useState({ width: 1, height: 1 });
   const [sectionOpen, setSectionOpen] = useState<Record<InspectorSectionId, boolean>>({
     global_scene: true,
@@ -375,43 +408,56 @@ function App() {
   });
   const [scrubPreview, setScrubPreview] = useState<ScrubPreview>({});
 
-  const canvasRef      = useRef<HTMLCanvasElement>(null);
-  const rendererRef    = useRef<VidiRenderer | null>(null);
-  const audioRef       = useRef<HTMLAudioElement | null>(null);
-  const analyzerRef    = useRef<AnalyserNode | null>(null);
-  const midiDataRef    = useRef<MidiData | null>(null);
-  const optionsRef     = useRef<RenderOptions>(options);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<VidiRenderer | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const analyzerRef = useRef<AnalyserNode | null>(null);
+  const midiDataRef = useRef<MidiData | null>(null);
+  const optionsRef = useRef<RenderOptions>(options);
   const isInitializing = useRef(false);
-  const rafIdRef       = useRef(0);
+  const rafIdRef = useRef(0);
   const playbackSeekRef = useRef<HTMLDivElement>(null);
   const verticalRangeRef = useRef<HTMLDivElement>(null);
-  const audioUrlRef    = useRef<string | null>(null);
-  const introDelayRef  = useRef(0);
-  const videoTimeRef   = useRef(0);
+  const audioUrlRef = useRef<string | null>(null);
+  const introDelayRef = useRef(0);
+  const videoTimeRef = useRef(0);
   const isIntroPhaseRef = useRef(false);
   const introStartWallRef = useRef(0);
-  const isPlayingRef   = useRef(false);
-  const repeatModeRef  = useRef(false);
+  const isPlayingRef = useRef(false);
+  const repeatModeRef = useRef(false);
   const audioDurationRef = useRef(0);
-  const togglePlayRef  = useRef<(() => void) | null>(null);
+  const togglePlayRef = useRef<(() => void) | null>(null);
   const playHintTimerRef = useRef<number | null>(null);
-  const audioCtxRef    = useRef<AudioContext | null>(null);
-  const previewRef     = useRef<HTMLDivElement>(null);
-  const centerPaneRef  = useRef<HTMLDivElement>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const centerPaneRef = useRef<HTMLDivElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
   const bgColorControlRef = useRef<HTMLDivElement>(null);
   const allTrackColorControlRef = useRef<HTMLDivElement>(null);
   const presetMenuRef = useRef<HTMLDivElement>(null);
   const selectedTrackRef = useRef<number | null>(null);
-  const scrollSliderRef  = useRef(0);
+  const scrollSliderRef = useRef(0);
   const midiPitchCenterRef = useRef(64);
-  const pitchSliderRef   = useRef(0.5);
+  const pitchSliderRef = useRef(0.5);
   const seekHintTimerRef = useRef<number | null>(null);
   const settingsImportRef = useRef<HTMLInputElement>(null);
   const hasLoadedPrefsRef = useRef(false);
   const devAssetsBootstrappedRef = useRef(false);
   const previewRafRef = useRef<number | null>(null);
   const timelineBootstrappedRef = useRef(false);
+  const previewResizeRafRef = useRef<number | null>(null);
+  const previewLayoutRef = useRef<{ canvasW: number; canvasH: number; safeW: number; safeH: number } | null>(null);
+  const applyPreviewViewportRef = useRef<() => void>(() => { });
+  const isMountedRef = useRef(true);
+  const isRecoveringRef = useRef(false);
+  const loopRunningRef = useRef(false);
+  const renderErrorStreakRef = useRef(0);
+  const renderRecoveryAttemptsRef = useRef(0);
+  const exportWorkerRef = useRef<Worker | null>(null);
+  const viewportSizeRef = useRef({ width: 0, height: 0 });
+  const maxControlBarHoverRef = useRef(false);
+  const maxHideTimerRef = useRef<number | null>(null);
+  const previewClickTimerRef = useRef<number | null>(null);
 
   const truncateFileName = (name: string, max = 28) => (
     name.length <= max ? name : `${name.slice(0, max - 1)}…`
@@ -446,6 +492,17 @@ function App() {
     return new File([blob], fileName, type ? { type } : undefined);
   };
 
+  const safeCloseAudioContext = async (ctx: AudioContext | null) => {
+    if (!ctx) return;
+    try {
+      if (ctx.state !== 'closed') {
+        await ctx.close();
+      }
+    } catch (err) {
+      console.warn('AudioContext close failed:', err);
+    }
+  };
+
   const setTrackColor = (trackId: number, color: number) => {
     setTrackSettings(prev => {
       const current = prev[trackId];
@@ -454,7 +511,6 @@ function App() {
         [trackId]: {
           color,
           markerShape: current?.markerShape,
-          useGlobalStyle: false,
         },
       };
     });
@@ -468,21 +524,6 @@ function App() {
         [trackId]: {
           color: current?.color,
           markerShape,
-          useGlobalStyle: false,
-        },
-      };
-    });
-  };
-
-  const setTrackUseGlobalStyle = (trackId: number, useGlobalStyle: boolean) => {
-    setTrackSettings(prev => {
-      const current = prev[trackId];
-      return {
-        ...prev,
-        [trackId]: {
-          color: current?.color,
-          markerShape: current?.markerShape,
-          useGlobalStyle,
         },
       };
     });
@@ -623,50 +664,90 @@ function App() {
 
   const getResolvedTrackSetting = useCallback((trackId: number, fallbackVisualIndex = 0) => {
     const setting = trackSettings[trackId];
-    const useGlobal = setting?.useGlobalStyle ?? false;
     const defaultColor = getDefaultTrackColor(trackId, fallbackVisualIndex);
     return {
-      useGlobalStyle: useGlobal,
-      color: useGlobal ? defaultColor : (setting?.color ?? defaultColor),
-      markerShape: useGlobal ? defaultMarkerShape : (setting?.markerShape ?? defaultMarkerShape),
+      color: setting?.color ?? defaultColor,
+      markerShape: setting?.markerShape ?? defaultMarkerShape,
     };
   }, [trackSettings, defaultMarkerShape, getDefaultTrackColor]);
 
-  const applyPreviewViewport = useCallback(() => {
+  const computePreviewLayout = useCallback(() => {
     const host = previewRef.current;
-    if (!host) return;
+    if (!host) return null;
     const rect = host.getBoundingClientRect();
     const maxW = Math.max(1, Math.round(rect.width));
     const maxH = Math.max(1, Math.round(rect.height));
-    const aspect = Math.max(0.0001, optionsRef.current.width / optionsRef.current.height);
+    // Preview world keeps a stable 16:9 coordinate space.
     let w = maxW;
-    let h = Math.round(w / aspect);
+    let h = Math.round(w / PREVIEW_BASE_ASPECT);
     if (h > maxH) {
       h = maxH;
-      w = Math.round(h * aspect);
+      w = Math.round(h * PREVIEW_BASE_ASPECT);
     }
-    setSafeAreaSize(prev => {
-      if (Math.abs(prev.width - w) < 1 && Math.abs(prev.height - h) < 1) return prev;
+
+    const preset = ASPECT_PRESETS[aspectPreset] ?? ASPECT_PRESETS['16:9'];
+    const safeRatio = Number.isFinite(preset.ratio) && preset.ratio > 0 ? preset.ratio : PREVIEW_BASE_ASPECT;
+    let safeW = w;
+    let safeH = Math.round(safeW / safeRatio);
+    if (safeH > h) {
+      safeH = h;
+      safeW = Math.round(safeH * safeRatio);
+    }
+    if (
+      !Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(safeW) || !Number.isFinite(safeH) ||
+      w <= 0 || h <= 0 || safeW <= 0 || safeH <= 0
+    ) {
+      console.warn('[layout guard] non-finite preview layout detected; falling back to world aspect');
+      return {
+        canvasW: Math.max(1, WORLD_WIDTH),
+        canvasH: Math.max(1, WORLD_HEIGHT),
+        safeW: Math.max(1, WORLD_WIDTH),
+        safeH: Math.max(1, WORLD_HEIGHT),
+      };
+    }
+    return { canvasW: w, canvasH: h, safeW, safeH };
+  }, [aspectPreset]);
+
+  const applyPreviewViewport = useCallback(() => {
+    const layout = computePreviewLayout();
+    if (!layout) return;
+    const { canvasW: w, canvasH: h, safeW, safeH } = layout;
+    const prevLayout = previewLayoutRef.current;
+    const layoutStable =
+      !!prevLayout &&
+      Math.abs(prevLayout.canvasW - w) < 2 &&
+      Math.abs(prevLayout.canvasH - h) < 2 &&
+      Math.abs(prevLayout.safeW - safeW) < 2 &&
+      Math.abs(prevLayout.safeH - safeH) < 2;
+    if (layoutStable) return;
+    previewLayoutRef.current = { canvasW: w, canvasH: h, safeW, safeH };
+
+    setPreviewCanvasSize(prev => {
+      if (Math.abs(prev.width - w) < 2 && Math.abs(prev.height - h) < 2) return prev;
       return { width: w, height: h };
     });
+    setSafeAreaSize(prev => {
+      if (Math.abs(prev.width - safeW) < 2 && Math.abs(prev.height - safeH) < 2) return prev;
+      return { width: safeW, height: safeH };
+    });
     if (canvasRef.current) {
-      canvasRef.current.width = w;
-      canvasRef.current.height = h;
       canvasRef.current.style.width = `${w}px`;
       canvasRef.current.style.height = `${h}px`;
+      // Avoid resetting the underlying WebGL canvas buffer after renderer init.
+      if (!rendererRef.current && (canvasRef.current.width !== w || canvasRef.current.height !== h)) {
+        canvasRef.current.width = w;
+        canvasRef.current.height = h;
+      }
     }
-    rendererRef.current?.setViewportSize(w, h);
-    if (previewRafRef.current !== null) {
-      window.cancelAnimationFrame(previewRafRef.current);
+    if (rendererRef.current && (viewportSizeRef.current.width !== w || viewportSizeRef.current.height !== h)) {
+      viewportSizeRef.current = { width: w, height: h };
+      rendererRef.current.setViewportSize(w, h);
     }
-    previewRafRef.current = window.requestAnimationFrame(() => {
-      previewRafRef.current = null;
-      rendererRef.current?.renderFrame(
-        videoTimeRef.current - introDelayRef.current + (optionsRef.current.offsetTime ?? 0),
-        midiDataRef.current
-      );
-    });
-  }, []);
+  }, [computePreviewLayout]);
+
+  useEffect(() => {
+    applyPreviewViewportRef.current = applyPreviewViewport;
+  }, [applyPreviewViewport]);
 
   const previewScrubOption = (patch: ScrubPreview) => {
     setScrubPreview(prev => {
@@ -757,15 +838,19 @@ function App() {
       const resolvedSpeed = Math.pow(10, resolvedSlider);
 
       restoredOptions.scrollSpeed = resolvedSpeed;
+      // Keep world-coordinate canvas stable; aspect is handled by aspectPreset/safe-area only.
+      restoredOptions.width = WORLD_WIDTH;
+      restoredOptions.height = WORLD_HEIGHT;
       setOptions(prev => ({ ...prev, ...restoredOptions }));
       setDefaultMarkerShape((parsed.defaultMarkerShape ?? (parsed as unknown as { markerShape?: MarkerShape }).markerShape) ?? 'diamond');
       setTrackSettings(parsed.trackSettings ?? {});
       setScrollSlider(resolvedSlider);
       setPitchSlider(parsed.pitchSlider ?? 0.5);
-      setVolume(parsed.volume ?? 0.8);
+      setVolume(parsed.volume ?? DEFAULT_VOLUME);
       setIsMuted(!!parsed.isMuted);
       setRepeatMode(!!parsed.repeatMode);
       setActiveSettingsTab(normalizeSettingsTab(parsed.activeSettingsTab));
+      setAspectPreset(parsed.aspectPreset ?? '16:9');
     } catch (err) {
       console.warn('Failed to restore settings from localStorage:', err);
     } finally {
@@ -782,6 +867,7 @@ function App() {
       const payload: PersistedSettings = {
         version: 1,
         options: serializableOptions,
+        aspectPreset,
         defaultMarkerShape,
         trackSettings,
         scrollSlider,
@@ -795,7 +881,7 @@ function App() {
     } catch (err) {
       console.warn('Failed to persist settings:', err);
     }
-  }, [options, defaultMarkerShape, trackSettings, scrollSlider, pitchSlider, volume, isMuted, repeatMode, activeSettingsTab]);
+  }, [options, aspectPreset, defaultMarkerShape, trackSettings, scrollSlider, pitchSlider, volume, isMuted, repeatMode, activeSettingsTab]);
 
   // Sync mutedTracks/soloTracks to options (solo wins if any track is soloed)
   useEffect(() => {
@@ -826,10 +912,12 @@ function App() {
 
       if (bgPickerOpen && bgColorControlRef.current && !bgColorControlRef.current.contains(target)) {
         setBgPickerOpen(false);
+        setBgPickerAdvancedOpen(false);
       }
 
       if (allTrackColorPickerOpen && allTrackColorControlRef.current && !allTrackColorControlRef.current.contains(target)) {
         setAllTrackColorPickerOpen(false);
+        setAllTrackColorAdvancedOpen(false);
       }
 
       if (colorPickerTrack !== null) {
@@ -838,6 +926,7 @@ function App() {
         if (!inFloatingPopup && !inTrackColorTrigger) {
           setColorPickerTrack(null);
           setColorPickerPos(null);
+          setTrackColorAdvancedOpen(false);
         }
       }
 
@@ -850,74 +939,220 @@ function App() {
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [bgPickerOpen, allTrackColorPickerOpen, colorPickerTrack, presetMenuOpen]);
 
+  const clearMaxHideTimer = useCallback(() => {
+    if (maxHideTimerRef.current !== null) {
+      window.clearTimeout(maxHideTimerRef.current);
+      maxHideTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleMaxControlsHide = useCallback(() => {
+    clearMaxHideTimer();
+    maxHideTimerRef.current = window.setTimeout(() => {
+      if (!maxControlBarHoverRef.current) {
+        setIsMaxControlBarVisible(false);
+      }
+    }, MAX_CONTROL_HIDE_DELAY_MS);
+  }, [clearMaxHideTimer]);
+
+  const showMaxControls = useCallback(() => {
+    setIsMaxControlBarVisible(true);
+    scheduleMaxControlsHide();
+  }, [scheduleMaxControlsHide]);
+
+  const togglePreviewMaximize = useCallback(() => {
+    setIsPreviewMaximized(prev => !prev);
+  }, []);
+
+  const clearPreviewClickTimer = useCallback(() => {
+    if (previewClickTimerRef.current !== null) {
+      window.clearTimeout(previewClickTimerRef.current);
+      previewClickTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isPreviewMaximized) {
+      clearMaxHideTimer();
+      setIsMaxControlBarVisible(true);
+      return;
+    }
+    showMaxControls();
+    const onMouseMove = () => {
+      showMaxControls();
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      clearMaxHideTimer();
+    };
+  }, [clearMaxHideTimer, isPreviewMaximized, showMaxControls]);
+
+  useEffect(() => {
+    if (!isPreviewMaximized) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsPreviewMaximized(false);
+      }
+    };
+    document.addEventListener('keydown', onEsc);
+    return () => document.removeEventListener('keydown', onEsc);
+  }, [isPreviewMaximized]);
+
   useEffect(() => {
     const host = previewRef.current;
     if (!host) return;
-    const updateViewport = () => applyPreviewViewport();
-    updateViewport();
-    const ro = new ResizeObserver(updateViewport);
+    const scheduleViewportApply = () => {
+      if (previewResizeRafRef.current !== null) return;
+      previewResizeRafRef.current = window.requestAnimationFrame(() => {
+        previewResizeRafRef.current = null;
+        applyPreviewViewport();
+      });
+    };
+    scheduleViewportApply();
+    const ro = new ResizeObserver(scheduleViewportApply);
     ro.observe(host);
-    window.addEventListener('resize', updateViewport);
+    window.addEventListener('resize', scheduleViewportApply);
     return () => {
       ro.disconnect();
-      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('resize', scheduleViewportApply);
+      if (previewResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(previewResizeRafRef.current);
+        previewResizeRafRef.current = null;
+      }
     };
   }, [applyPreviewViewport]);
 
-  const startPreviewLoop = () => {
+  const stopPreviewLoop = useCallback(() => {
+    loopRunningRef.current = false;
+    cancelAnimationFrame(rafIdRef.current);
+    if (previewRafRef.current !== null) {
+      window.cancelAnimationFrame(previewRafRef.current);
+      previewRafRef.current = null;
+    }
+    if (previewResizeRafRef.current !== null) {
+      window.cancelAnimationFrame(previewResizeRafRef.current);
+      previewResizeRafRef.current = null;
+    }
+  }, []);
+
+  const startPreviewLoop = useCallback(() => {
+    if (loopRunningRef.current) return;
+    loopRunningRef.current = true;
     const tick = () => {
-      if (rendererRef.current) {
-        const delay = introDelayRef.current;
-        let videoTime = videoTimeRef.current;
+      if (!loopRunningRef.current || !isMountedRef.current) return;
+      try {
+        if (rendererRef.current) {
+          const delay = introDelayRef.current;
+          let videoTime = videoTimeRef.current;
 
-        if (isPlayingRef.current) {
-          if (isIntroPhaseRef.current) {
-            videoTime = (performance.now() - introStartWallRef.current) / 1000;
-            if (videoTime >= delay) {
-              // Transition into audio phase
-              isIntroPhaseRef.current = false;
-              if (audioRef.current) {
-                audioRef.current.currentTime = 0;
-                audioRef.current.play().catch(() => {});
+          if (isPlayingRef.current) {
+            if (isIntroPhaseRef.current) {
+              videoTime = (performance.now() - introStartWallRef.current) / 1000;
+              if (videoTime >= delay) {
+                // Transition into audio phase
+                isIntroPhaseRef.current = false;
+                if (audioRef.current) {
+                  audioRef.current.currentTime = 0;
+                  audioRef.current.play().catch(() => { });
+                }
+                videoTime = delay + (audioRef.current?.currentTime ?? 0);
               }
-              videoTime = delay + (audioRef.current?.currentTime ?? 0);
+            } else if (audioRef.current && !audioRef.current.paused) {
+              videoTime = delay + audioRef.current.currentTime;
             }
-          } else if (audioRef.current && !audioRef.current.paused) {
-            videoTime = delay + audioRef.current.currentTime;
+            videoTimeRef.current = videoTime;
+            setCurrentTime(videoTime);
           }
-          videoTimeRef.current = videoTime;
-          setCurrentTime(videoTime);
-        }
 
-        // Pass un-clamped song time so notes scroll in during the intro phase
-        rendererRef.current.renderFrame(videoTime - delay + (optionsRef.current.offsetTime ?? 0), midiDataRef.current);
+          // Pass un-clamped song time so notes scroll in during the intro phase
+          rendererRef.current.renderFrame(videoTime - delay + (optionsRef.current.offsetTime ?? 0), midiDataRef.current);
+          renderErrorStreakRef.current = 0;
+        }
+      } catch (err) {
+        renderErrorStreakRef.current += 1;
+        console.error('[render exception]', err);
+        if (renderErrorStreakRef.current >= 3 && !isRecoveringRef.current) {
+          void (async () => {
+            if (!isMountedRef.current || isRecoveringRef.current) return;
+            isRecoveringRef.current = true;
+            renderRecoveryAttemptsRef.current += 1;
+            console.warn(`[recovery start] attempt=${renderRecoveryAttemptsRef.current}`);
+            try {
+              stopPreviewLoop();
+              if (rendererRef.current) {
+                rendererRef.current.destroy();
+                rendererRef.current = null;
+              }
+              const canvas = canvasRef.current;
+              if (!canvas) return;
+              const renderer = new VidiRenderer(optionsRef.current);
+              await renderer.init(canvas);
+              if (!isMountedRef.current) {
+                renderer.destroy();
+                return;
+              }
+              rendererRef.current = renderer;
+              viewportSizeRef.current = { width: 0, height: 0 };
+              renderErrorStreakRef.current = 0;
+              applyPreviewViewportRef.current();
+              startPreviewLoop();
+              console.warn('[recovery end] renderer reinitialized');
+            } catch (recoveryErr) {
+              console.error('[recovery end] failed to reinitialize renderer', recoveryErr);
+            } finally {
+              isRecoveringRef.current = false;
+            }
+          })();
+        }
       }
       rafIdRef.current = requestAnimationFrame(tick);
     };
     rafIdRef.current = requestAnimationFrame(tick);
-  };
+  }, [stopPreviewLoop]);
 
   useEffect(() => {
-    if (canvasRef.current && !rendererRef.current && !isInitializing.current) {
+    isMountedRef.current = true;
+    const bootRenderer = async () => {
+      const canvas = canvasRef.current;
+      if (!canvas || rendererRef.current || isInitializing.current) return;
       isInitializing.current = true;
-      const renderer = new VidiRenderer(optionsRef.current);
-      renderer.init(canvasRef.current).then(() => {
+      try {
+        const renderer = new VidiRenderer(optionsRef.current);
+        await renderer.init(canvas);
+        if (!isMountedRef.current) {
+          renderer.destroy();
+          return;
+        }
         rendererRef.current = renderer;
-        applyPreviewViewport();
+        viewportSizeRef.current = { width: 0, height: 0 };
+        applyPreviewViewportRef.current();
         startPreviewLoop();
-      }).catch(err => {
+      } catch (err) {
         console.error('Renderer init failed:', err);
+      } finally {
         isInitializing.current = false;
-      });
-    }
-    return () => {
-      cancelAnimationFrame(rafIdRef.current);
-      if (previewRafRef.current !== null) {
-        window.cancelAnimationFrame(previewRafRef.current);
-        previewRafRef.current = null;
       }
+    };
+    void bootRenderer();
+    return () => {
+      isMountedRef.current = false;
+      stopPreviewLoop();
       if (playHintTimerRef.current) window.clearTimeout(playHintTimerRef.current);
       if (seekHintTimerRef.current) window.clearTimeout(seekHintTimerRef.current);
+      if (maxHideTimerRef.current !== null) {
+        window.clearTimeout(maxHideTimerRef.current);
+        maxHideTimerRef.current = null;
+      }
+      if (previewClickTimerRef.current !== null) {
+        window.clearTimeout(previewClickTimerRef.current);
+        previewClickTimerRef.current = null;
+      }
+      if (exportWorkerRef.current) {
+        console.warn('[worker forced terminate] unmount cleanup');
+        exportWorkerRef.current.terminate();
+        exportWorkerRef.current = null;
+      }
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.onended = null;
@@ -925,7 +1160,7 @@ function App() {
         audioRef.current.src = '';
       }
       if (audioCtxRef.current) {
-        audioCtxRef.current.close();
+        void safeCloseAudioContext(audioCtxRef.current);
         audioCtxRef.current = null;
       }
       if (audioUrlRef.current) {
@@ -936,10 +1171,12 @@ function App() {
       if (rendererRef.current) {
         rendererRef.current.destroy();
         rendererRef.current = null;
-        isInitializing.current = false;
       }
+      isInitializing.current = false;
     };
-  }, [applyPreviewViewport]);
+    // This lifecycle effect must run only on mount/unmount; callback refs provide latest handlers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const processAudioFile = (file: File) => {
     if (!file) return;
@@ -950,7 +1187,10 @@ function App() {
     setAudioFile(file);
     if (audioRef.current) audioRef.current.pause();
     if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-    if (audioCtxRef.current) audioCtxRef.current.close();
+    if (audioCtxRef.current) {
+      void safeCloseAudioContext(audioCtxRef.current);
+      audioCtxRef.current = null;
+    }
 
     const url = URL.createObjectURL(file);
     audioUrlRef.current = url;
@@ -982,7 +1222,7 @@ function App() {
         } else {
           isIntroPhaseRef.current = false;
           audio.currentTime = 0;
-          audio.play().catch(() => {});
+          audio.play().catch(() => { });
         }
       } else {
         const endTime = audioDurationRef.current + introDelayRef.current;
@@ -1019,14 +1259,14 @@ function App() {
     playHintTimerRef.current = window.setTimeout(() => setPlayHint(null), 600);
   };
 
-  const togglePlay = useCallback(() => {
+  const togglePlayInternal = useCallback((suppressHint = false) => {
     if (!audioRef.current) return;
     const audio = audioRef.current;
     if (isPlaying) {
       audio.pause();
       isIntroPhaseRef.current = false;
       setIsPlaying(false);
-      showPlayHint(false);
+      if (!suppressHint) showPlayHint(false);
     } else {
       if (audioCtxRef.current?.state === 'suspended') {
         audioCtxRef.current.resume().catch(err => {
@@ -1050,11 +1290,35 @@ function App() {
         });
       }
       setIsPlaying(true);
-      showPlayHint(true);
+      if (!suppressHint) showPlayHint(true);
     }
   }, [isPlaying, text.statusPlaybackBlocked]);
 
+  const togglePlay = useCallback(() => {
+    togglePlayInternal(false);
+  }, [togglePlayInternal]);
+
   useEffect(() => { togglePlayRef.current = togglePlay; }, [togglePlay]);
+
+  const handlePreviewClick = useCallback(() => {
+    if (isExporting) return;
+    clearPreviewClickTimer();
+    showPlayHint(!isPlayingRef.current);
+    previewClickTimerRef.current = window.setTimeout(() => {
+      previewClickTimerRef.current = null;
+      togglePlayInternal(true);
+    }, PREVIEW_CLICK_DELAY_MS);
+  }, [clearPreviewClickTimer, isExporting, togglePlayInternal]);
+
+  const handlePreviewDoubleClick = useCallback(() => {
+    clearPreviewClickTimer();
+    if (playHintTimerRef.current) {
+      window.clearTimeout(playHintTimerRef.current);
+      playHintTimerRef.current = null;
+    }
+    setPlayHint(null);
+    togglePreviewMaximize();
+  }, [clearPreviewClickTimer, togglePreviewMaximize]);
 
   // Sync audio element volume with volume slider and mute state
   useEffect(() => {
@@ -1088,7 +1352,7 @@ function App() {
       // immediately fire 'ended' (which would stop playback mid-drag)
       const audioTarget = Math.max(0, Math.min(liveAudioDur - 0.01, t - delay));
       audio.currentTime = audioTarget;
-      if (isPlayingRef.current) audio.play().catch(() => {});
+      if (isPlayingRef.current) audio.play().catch(() => { });
     }
   };
 
@@ -1120,7 +1384,6 @@ function App() {
           next[id] = {
             color: prev[id]?.color,
             markerShape: prev[id]?.markerShape,
-            useGlobalStyle: prev[id]?.useGlobalStyle ?? false,
           };
         });
         return next;
@@ -1200,7 +1463,7 @@ function App() {
     };
 
     void bootstrap();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioFile, midiData]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1269,7 +1532,10 @@ function App() {
   }, [applyHorizontalViewport, currentTime, duration, viewDuration]);
 
   useEffect(() => {
-    if (options.backgroundImageBitmap && bgPickerOpen) setBgPickerOpen(false);
+    if (options.backgroundImageBitmap && bgPickerOpen) {
+      setBgPickerOpen(false);
+      setBgPickerAdvancedOpen(false);
+    }
   }, [options.backgroundImageBitmap, bgPickerOpen]);
 
   const seekBy = (delta: number) => {
@@ -1289,7 +1555,6 @@ function App() {
   };
 
   const handleCenterPaneWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
     const accelKey = e.ctrlKey || e.metaKey;
     if (accelKey && e.shiftKey) {
       // V zoom (pitch range)
@@ -1324,6 +1589,18 @@ function App() {
     return () => {
       window.removeEventListener('wheel', onWindowWheel, { capture: true });
     };
+  }, []);
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      if (exportWorkerRef.current) {
+        console.warn('[worker forced terminate] pagehide cleanup');
+        exportWorkerRef.current.terminate();
+        exportWorkerRef.current = null;
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
   }, []);
 
   // Global keyboard shortcuts
@@ -1374,9 +1651,14 @@ function App() {
 
   const handlePitchRange = (v: number) => {
     // v: 0 = min range (3 octaves = 36 semitones), 1 = max range (full 127)
-    const clamped = Math.max(0, Math.min(1, v));
+    // Keep zoom anchored to the current viewport center to avoid directional drift.
+    const clamped = clamp(v, 0, 1);
+    const span = Math.round(PITCH_MIN_SPAN + (PITCH_MAX_SPAN - PITCH_MIN_SPAN) * clamped);
+    const currentMin = options.pitchMin ?? 0;
+    const currentMax = options.pitchMax ?? 127;
+    const currentCenter = (currentMin + currentMax) / 2;
     setPitchSlider(clamped);
-    applyPitchWindow(midiPitchCenterRef.current, clamped);
+    applyPitchViewport(currentCenter - span / 2, span);
   };
 
   // Ctrl/Cmd + Click on any slider to reset to its default value
@@ -1397,6 +1679,30 @@ function App() {
     }
   };
 
+  const bindGlobalPointerDrag = (
+    onMove: (ev: PointerEvent) => void,
+    onFinalize: (reason: 'pointerup' | 'pointercancel' | 'blur') => void
+  ) => {
+    const finalize = (reason: 'pointerup' | 'pointercancel' | 'blur') => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('blur', onBlur);
+      if (reason !== 'pointerup') {
+        console.warn(`[listener cleanup anomaly] drag finalized via ${reason}`);
+      }
+      onFinalize(reason);
+    };
+    const onPointerUp = () => finalize('pointerup');
+    const onPointerCancel = () => finalize('pointercancel');
+    const onBlur = () => finalize('blur');
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onPointerUp, { once: true });
+    window.addEventListener('pointercancel', onPointerCancel, { once: true });
+    window.addEventListener('blur', onBlur, { once: true });
+  };
+
   const startPlaybackSeekEdit = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!playbackSeekRef.current || !duration) return;
     e.preventDefault();
@@ -1415,18 +1721,7 @@ function App() {
     const onMove = (ev: PointerEvent) => {
       applyFromClientX(ev.clientX);
     };
-
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      window.removeEventListener('blur', onUp);
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp, { once: true });
-    window.addEventListener('pointercancel', onUp, { once: true });
-    window.addEventListener('blur', onUp, { once: true });
+    bindGlobalPointerDrag(onMove, () => { });
   };
 
   const startVerticalScrollEdit = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1455,27 +1750,13 @@ function App() {
         : 0;
       applyPitchViewport(nextStartPitch, viewPitchDuration);
     };
-
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      window.removeEventListener('blur', onUp);
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp, { once: true });
-    window.addEventListener('pointercancel', onUp, { once: true });
-    window.addEventListener('blur', onUp, { once: true });
+    bindGlobalPointerDrag(onMove, () => { });
   };
 
   const handleVerticalZoom = (v: number) => {
-    const clamped = clamp(v, 0, 1);
-    const minSpan = 36;
-    const maxSpan = 127;
-    const span = Math.round(minSpan + (maxSpan - minSpan) * clamped);
-    const currentStart = options.pitchMin ?? 0;
-    applyPitchViewport(currentStart, span);
+    // Keep vertical slider behavior identical to Ctrl/Shift+wheel zoom path.
+    // This avoids desync between two different zoom math implementations.
+    handlePitchRange(v);
   };
 
   const startExport = async (type: 'mp4' | 'webm') => {
@@ -1489,8 +1770,12 @@ function App() {
     try {
       const arrayBuffer = await audioFile.arrayBuffer();
       const audioCtx = new AudioContext();
-      const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      await audioCtx.close();
+      let audioBuffer: AudioBuffer;
+      try {
+        audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+      } finally {
+        await safeCloseAudioContext(audioCtx);
+      }
       const channels: Float32Array[] = [];
       for (let i = 0; i < audioBuffer.numberOfChannels; i++) channels.push(audioBuffer.getChannelData(i));
       const audioSamples = { sampleRate: audioBuffer.sampleRate, channels };
@@ -1506,23 +1791,48 @@ function App() {
         cc1: Object.fromEntries(midiDataRef.current.cc1 || []),
       };
 
+      if (exportWorkerRef.current) {
+        console.warn('[worker forced terminate] replacing active worker');
+        exportWorkerRef.current.terminate();
+        exportWorkerRef.current = null;
+      }
       const worker = new Worker(new URL('./core/export/video-worker.ts', import.meta.url), { type: 'module' });
+      exportWorkerRef.current = worker;
+      worker.onerror = (e) => {
+        if (!isMountedRef.current) return;
+        setStatusMessage(text.statusExportError(e.message || 'Worker runtime error'));
+        setIsExporting(false);
+        worker.terminate();
+        if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+      };
       worker.onmessage = (e) => {
+        if (!isMountedRef.current) return;
         if (e.data.progress !== undefined) {
           setProgress(e.data.progress);
         } else if (e.data.status === 'complete') {
           const url = URL.createObjectURL(e.data.blob);
           const a = document.createElement('a');
           a.href = url; a.download = `vidi-export-${Date.now()}.${type}`; a.click();
-          setIsExporting(false); setStatusMessage(text.statusExportComplete); worker.terminate();
+          window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+          setIsExporting(false);
+          setStatusMessage(text.statusExportComplete);
+          worker.terminate();
+          if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
         } else if (e.data.error) {
           setStatusMessage(text.statusExportError(e.data.error));
-          setIsExporting(false); worker.terminate();
+          setIsExporting(false);
+          worker.terminate();
+          if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
         }
       };
 
       const workerData = {
-        options: { ...optionsRef.current, backgroundImageBitmap: bgBitmap },
+        options: {
+          ...optionsRef.current,
+          backgroundImageBitmap: bgBitmap,
+          exportWidth: ASPECT_PRESETS[aspectPreset].width,
+          exportHeight: ASPECT_PRESETS[aspectPreset].height,
+        },
         midiData: sanitizedMidi, audioData: audioSamples, type,
       };
       const transferables: Transferable[] = [];
@@ -1533,6 +1843,11 @@ function App() {
       const message = err instanceof Error ? err.message : String(err);
       setStatusMessage(text.statusExportError(message));
       setIsExporting(false);
+      if (exportWorkerRef.current) {
+        console.warn('[worker forced terminate] export exception');
+        exportWorkerRef.current.terminate();
+        exportWorkerRef.current = null;
+      }
     }
   };
 
@@ -1557,6 +1872,8 @@ function App() {
     ? clamp((options.pitchMin ?? 0) / maxPitchStart, 0, 1)
     : 0;
   const verticalTopPct = (1 - verticalStartRatio) * (1 - verticalVisibleRatio);
+  const cropPadX = Math.max(0, Math.round((previewCanvasSize.width - safeAreaSize.width) / 2));
+  const cropPadY = Math.max(0, Math.round((previewCanvasSize.height - safeAreaSize.height) / 2));
 
   const applyPreset = (id: PresetId) => {
     if (id === 'classic') {
@@ -1634,6 +1951,7 @@ function App() {
       const payload: PersistedSettings = {
         version: 1,
         options: serializableOptions,
+        aspectPreset,
         defaultMarkerShape,
         trackSettings,
         scrollSlider,
@@ -1675,15 +1993,19 @@ function App() {
       const resolvedSpeed = Math.pow(10, resolvedSlider);
 
       restoredOptions.scrollSpeed = resolvedSpeed;
+      // Keep world-coordinate canvas stable; aspect is handled by aspectPreset/safe-area only.
+      restoredOptions.width = WORLD_WIDTH;
+      restoredOptions.height = WORLD_HEIGHT;
       setOptions(prev => ({ ...prev, ...restoredOptions }));
       setDefaultMarkerShape((parsed.defaultMarkerShape ?? (parsed as unknown as { markerShape?: MarkerShape }).markerShape) ?? 'diamond');
       setTrackSettings(parsed.trackSettings ?? {});
       setScrollSlider(resolvedSlider);
       setPitchSlider(parsed.pitchSlider ?? 0.5);
-      setVolume(parsed.volume ?? 0.8);
+      setVolume(parsed.volume ?? DEFAULT_VOLUME);
       setIsMuted(!!parsed.isMuted);
       setRepeatMode(!!parsed.repeatMode);
       setActiveSettingsTab(normalizeSettingsTab(parsed.activeSettingsTab));
+      setAspectPreset(parsed.aspectPreset ?? '16:9');
       setStatusMessage(text.statusSettingsImported(file.name));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -1700,17 +2022,16 @@ function App() {
       : trackOrder[0];
     const sourceIndex = Math.max(0, trackOrder.indexOf(sourceTrack));
     const sourceColor = forcedColor ?? getResolvedTrackSetting(sourceTrack, sourceIndex).color;
-      setTrackSettings(prev => {
-        const next: Record<number, TrackSetting> = { ...prev };
-        trackOrder.forEach((id) => {
-          next[id] = {
-            color: sourceColor,
-            markerShape: prev[id]?.markerShape ?? defaultMarkerShape,
-            useGlobalStyle: false,
-          };
-        });
-        return next;
+    setTrackSettings(prev => {
+      const next: Record<number, TrackSetting> = { ...prev };
+      trackOrder.forEach((id) => {
+        next[id] = {
+          color: sourceColor,
+          markerShape: prev[id]?.markerShape ?? defaultMarkerShape,
+        };
       });
+      return next;
+    });
     setStatusMessage(text.statusAppliedColorAll);
   };
 
@@ -1726,7 +2047,6 @@ function App() {
         next[id] = {
           color: prev[id]?.color ?? getDefaultTrackColor(id, idx),
           markerShape: sourceShape,
-          useGlobalStyle: false,
         };
       });
       return next;
@@ -1752,28 +2072,25 @@ function App() {
       setRightPaneWidth(next);
     };
 
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp, { once: true });
+    bindGlobalPointerDrag(onMove, () => { });
   };
 
   const shellStyle = {
     '--left-pane-width': `${leftPaneWidth}px`,
-    '--right-pane-width': inspectorCollapsed ? '0px' : `${rightPaneWidth}px`,
+    '--right-pane-width': `${rightPaneWidth}px`,
     '--left-splitter-width': '1px',
-    '--right-splitter-width': inspectorCollapsed ? '0px' : '1px',
+    '--right-splitter-width': '1px',
   } as React.CSSProperties;
 
   return (
-    <div className={`app-shell${inspectorCollapsed ? ' inspector-collapsed' : ''}`} ref={appShellRef} style={shellStyle} onClick={() => {
+    <div className={`app-shell${isPreviewMaximized ? ' preview-maximized' : ''}`} ref={appShellRef} style={shellStyle} onClick={() => {
       setColorPickerTrack(null);
       setColorPickerPos(null);
+      setTrackColorAdvancedOpen(false);
       setBgPickerOpen(false);
+      setBgPickerAdvancedOpen(false);
       setAllTrackColorPickerOpen(false);
+      setAllTrackColorAdvancedOpen(false);
       setPresetMenuOpen(false);
     }}>
       {!hasRequiredInputs && (
@@ -1811,228 +2128,228 @@ function App() {
         </div>
       )}
 
-      {/* ── Header ── */}
-      <header className="app-header" onClick={e => e.stopPropagation()}>
-        <h1 className="app-logo">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <circle cx="6" cy="6" r="4" fill="#06b6d4" />
-            <circle cx="18" cy="6" r="3" fill="#22d3ee" />
-            <circle cx="12" cy="18" r="5" fill="#0891b2" />
-          </svg>
-          VIDI STUDIO
-        </h1>
-        <div className="header-preset-wrap" ref={presetMenuRef} onClick={e => e.stopPropagation()}>
-          <button
-            className={`header-preset-btn${presetMenuOpen ? ' open' : ''}`}
-            onClick={() => setPresetMenuOpen(v => !v)}
-            title="Project preset"
-          >
-            <span className="header-preset-label">PRESET</span>
-            <span className="header-preset-value">{selectedPreset.toUpperCase()}</span>
-            <svg className="header-preset-caret" width="10" height="10" viewBox="0 0 24 24" fill="none">
-              <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      {!isPreviewMaximized && (
+        <header className="app-header" onClick={e => e.stopPropagation()}>
+          <h1 className="app-logo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="6" cy="6" r="4" fill="#06b6d4" />
+              <circle cx="18" cy="6" r="3" fill="#22d3ee" />
+              <circle cx="12" cy="18" r="5" fill="#0891b2" />
             </svg>
-          </button>
-          {presetMenuOpen && (
-            <div className="header-preset-menu">
-              {([
-                ['classic', 'CLASSIC'],
-                ['space', 'SPACE'],
-                ['neon', 'NEON'],
-              ] as const).map(([id, label]) => (
-                <button
-                  key={id}
-                  className={`header-preset-item${selectedPreset === id ? ' active' : ''}`}
+            VIDI STUDIO
+          </h1>
+          <div className="header-preset-wrap" ref={presetMenuRef} onClick={e => e.stopPropagation()}>
+            <button
+              className={`header-preset-btn${presetMenuOpen ? ' open' : ''}`}
+              onClick={() => setPresetMenuOpen(v => !v)}
+              title="Project preset"
+            >
+              <span className="header-preset-label">PRESET</span>
+              <span className="header-preset-value">{selectedPreset.toUpperCase()}</span>
+              <svg className="header-preset-caret" width="10" height="10" viewBox="0 0 24 24" fill="none">
+                <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            {presetMenuOpen && (
+              <div className="header-preset-menu">
+                {([
+                  ['classic', 'CLASSIC'],
+                  ['space', 'SPACE'],
+                  ['neon', 'NEON'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    className={`header-preset-item${selectedPreset === id ? ' active' : ''}`}
+                    onClick={() => {
+                      applyPreset(id);
+                      setPresetMenuOpen(false);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </header>
+      )}
+
+      <div className="workspace-main">
+        {!isPreviewMaximized && (
+          <aside
+            className="tracks-panel"
+            style={{ width: leftPaneWidth, flexBasis: leftPaneWidth }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="tracks-header">
+              <span>TRACKS</span>
+              <div className="track-ms-group tracks-header-ms">
+                <button className="track-mute-btn" onClick={() => setMutedTracks({})} title={text.tooltipUnmuteAll}>M</button>
+                <button className="track-solo-btn" onClick={() => setSoloTracks({})} title={text.tooltipClearSolo}>S</button>
+              </div>
+            </div>
+            {trackList.length === 0 ? (
+              <div className="tracks-empty">{text.tracksEmpty}</div>
+            ) : trackList.map((track, visualIdx) => {
+              const hex = toHexColor(track.color);
+              const r = (track.color >> 16) & 0xff;
+              const g = (track.color >> 8) & 0xff;
+              const b = track.color & 0xff;
+              const isSelected = selectedTrack === track.index;
+              const bgFaded = `rgba(${r},${g},${b},${isSelected ? 0.5 : 0.28})`;
+              return (
+                <div
+                  className={`track-item${isSelected ? ' selected' : ''}${dragIndex === visualIdx ? ' dragging' : ''}`}
+                  key={track.index}
+                  style={{ background: bgFaded }}
+                  draggable
+                  onDragStart={() => setDragIndex(visualIdx)}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    if (dragIndex === null || dragIndex === visualIdx) return;
+                    setTrackOrder(prev => {
+                      const next = [...prev];
+                      const [moved] = next.splice(dragIndex, 1);
+                      next.splice(visualIdx, 0, moved);
+                      return next;
+                    });
+                    setDragIndex(visualIdx);
+                  }}
+                  onDragEnd={() => setDragIndex(null)}
                   onClick={() => {
-                    applyPreset(id);
-                    setPresetMenuOpen(false);
+                    setSelectedTrack(track.index);
+                    setActiveSettingsTab('track');
                   }}
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="header-tools">
-          <button
-            className="inspector-toggle-btn"
-            onClick={e => {
-              e.stopPropagation();
-              setInspectorCollapsed(v => !v);
-            }}
-            title={inspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
-          >
-            {inspectorCollapsed ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M16 4.5v15" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M9 12h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M16 4.5v15" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M9 9l3 3-3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            )}
-          </button>
-        </div>
-      </header>
-
-      <div className={`workspace-main${inspectorCollapsed ? ' inspector-collapsed' : ''}`}>
-        <aside
-          className="tracks-panel"
-          style={{ width: leftPaneWidth, flexBasis: leftPaneWidth }}
-          onClick={e => e.stopPropagation()}
-        >
-          <div className="tracks-header">
-            <span>TRACKS</span>
-            <div className="track-ms-group tracks-header-ms">
-              <button className="track-mute-btn" onClick={() => setMutedTracks({})} title={text.tooltipUnmuteAll}>M</button>
-              <button className="track-solo-btn" onClick={() => setSoloTracks({})} title={text.tooltipClearSolo}>S</button>
-            </div>
-          </div>
-          {trackList.length === 0 ? (
-            <div className="tracks-empty">{text.tracksEmpty}</div>
-          ) : trackList.map((track, visualIdx) => {
-            const hex = toHexColor(track.color);
-            const r = (track.color >> 16) & 0xff;
-            const g = (track.color >> 8) & 0xff;
-            const b = track.color & 0xff;
-            const isSelected = selectedTrack === track.index;
-            const bgFaded = `rgba(${r},${g},${b},${isSelected ? 0.5 : 0.28})`;
-            return (
-              <div
-                className={`track-item${isSelected ? ' selected' : ''}${dragIndex === visualIdx ? ' dragging' : ''}`}
-                key={track.index}
-                style={{ background: bgFaded }}
-                draggable
-                onDragStart={() => setDragIndex(visualIdx)}
-                onDragOver={e => {
-                  e.preventDefault();
-                  if (dragIndex === null || dragIndex === visualIdx) return;
-                  setTrackOrder(prev => {
-                    const next = [...prev];
-                    const [moved] = next.splice(dragIndex, 1);
-                    next.splice(visualIdx, 0, moved);
-                    return next;
-                  });
-                  setDragIndex(visualIdx);
-                }}
-                onDragEnd={() => setDragIndex(null)}
-                onClick={() => {
-                  setSelectedTrack(track.index);
-                  setActiveSettingsTab('track');
-                }}
-              >
-                <div className="track-color-bar" style={{ background: hex }}>
-                  <span className="track-number">{visualIdx + 1}</span>
-                </div>
-                <div className="track-content">
-                  <div className="track-row">
-                    <div className="track-ms-group" onClick={e => e.stopPropagation()}>
+                  <div className="track-color-bar" style={{ background: hex }}>
+                    <span className="track-number">{visualIdx + 1}</span>
+                  </div>
+                  <div className="track-content">
+                    <div className="track-row">
+                      <div className="track-ms-group" onClick={e => e.stopPropagation()}>
+                        <button
+                          className={`track-mute-btn${mutedTracks[track.index] ? ' muted' : ''}`}
+                          onClick={() => {
+                            const next = !mutedTracks[track.index];
+                            setMutedTracks(prev => ({ ...prev, [track.index]: next }));
+                            if (next) setSoloTracks(prev => ({ ...prev, [track.index]: false }));
+                          }}
+                          title={text.tooltipMute}
+                        >M</button>
+                        <button
+                          className={`track-solo-btn${soloTracks[track.index] ? ' soloed' : ''}`}
+                          onClick={() => {
+                            const next = !soloTracks[track.index];
+                            setSoloTracks(prev => ({ ...prev, [track.index]: next }));
+                            if (next) setMutedTracks(prev => ({ ...prev, [track.index]: false }));
+                          }}
+                          title={text.tooltipSolo}
+                        >S</button>
+                      </div>
                       <button
-                        className={`track-mute-btn${mutedTracks[track.index] ? ' muted' : ''}`}
-                        onClick={() => {
-                          const next = !mutedTracks[track.index];
-                          setMutedTracks(prev => ({ ...prev, [track.index]: next }));
-                          if (next) setSoloTracks(prev => ({ ...prev, [track.index]: false }));
-                        }}
-                        title={text.tooltipMute}
-                      >M</button>
-                      <button
-                        className={`track-solo-btn${soloTracks[track.index] ? ' soloed' : ''}`}
-                        onClick={() => {
-                          const next = !soloTracks[track.index];
-                          setSoloTracks(prev => ({ ...prev, [track.index]: next }));
-                          if (next) setMutedTracks(prev => ({ ...prev, [track.index]: false }));
-                        }}
-                        title={text.tooltipSolo}
-                      >S</button>
-                    </div>
-                    <button
-                      className="track-color-circle"
-                      style={{ background: toHexColor(track.color) }}
-                      onClick={e => {
-                        e.stopPropagation();
+                        className="track-color-circle"
+                        style={{ background: toHexColor(track.color) }}
+                        onClick={e => {
+                          e.stopPropagation();
                         if (colorPickerTrack === track.index) {
                           setColorPickerTrack(null);
                           setColorPickerPos(null);
+                          setTrackColorAdvancedOpen(false);
                         } else {
                           const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                           setColorPickerPos({ x: rect.right + 8, y: rect.top });
                           setColorPickerTrack(track.index);
+                          setTrackColorAdvancedOpen(false);
                         }
                         setBgPickerOpen(false);
+                        setBgPickerAdvancedOpen(false);
                         setAllTrackColorPickerOpen(false);
+                        setAllTrackColorAdvancedOpen(false);
                       }}
                     />
-                    <span className="track-name">{track.name}</span>
-                    <button
-                      className={`track-expand-btn${expandedTracks[track.index] ? ' expanded' : ''}`}
-                      onClick={e => { e.stopPropagation(); setExpandedTracks(prev => ({ ...prev, [track.index]: !prev[track.index] })); }}
-                    >&#9661;</button>
-                  </div>
-                  {expandedTracks[track.index] && (
-                    <div className="track-details">
-                      <div className="track-shape-group" onClick={e => e.stopPropagation()}>
-                        {([
-                          ['rect', '▮'],
-                          ['diamond', '◇'],
-                          ['heart', '♡'],
-                          ['none', '∅'],
-                        ] as const).map(([shape, icon]) => (
-                          <button
-                            key={shape}
-                            className={`track-shape-btn${track.markerShape === shape ? ' active' : ''}`}
-                            title={`Marker ${shape}`}
-                            onClick={() => setTrackMarkerShape(track.index, shape)}
-                          >{icon}</button>
-                        ))}
-                      </div>
+                      <span className="track-name">{track.name}</span>
+                      <button
+                        className={`track-expand-btn${expandedTracks[track.index] ? ' expanded' : ''}`}
+                        onClick={e => { e.stopPropagation(); setExpandedTracks(prev => ({ ...prev, [track.index]: !prev[track.index] })); }}
+                      >&#9661;</button>
                     </div>
-                  )}
+                    {expandedTracks[track.index] && (
+                      <div className="track-details">
+                        <div className="track-shape-group" onClick={e => e.stopPropagation()}>
+                          {([
+                            ['rect', '▮'],
+                            ['diamond', '◇'],
+                            ['heart', '♡'],
+                            ['none', '∅'],
+                          ] as const).map(([shape, icon]) => (
+                            <button
+                              key={shape}
+                              className={`track-shape-btn${track.markerShape === shape ? ' active' : ''}`}
+                              title={`Marker ${shape}`}
+                              onClick={() => setTrackMarkerShape(track.index, shape)}
+                            >{icon}</button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </aside>
-        <div
-          className="pane-resizer pane-resizer--left"
-          role="separator"
-          aria-label="Resize tracks panel"
-          onPointerDown={startPaneResize('left')}
-        />
+              );
+            })}
+          </aside>
+        )}
+        {!isPreviewMaximized && (
+          <div
+            className="pane-resizer pane-resizer--left"
+            role="separator"
+            aria-label="Resize tracks panel"
+            onPointerDown={startPaneResize('left')}
+          />
+        )}
 
         <div className="center-pane" ref={centerPaneRef} onWheel={handleCenterPaneWheel}>
           <div className="preview-stage">
             <div
               className="preview-section"
               ref={previewRef}
-              onClick={() => { if (!isExporting) togglePlayRef.current?.(); }}
+              onClick={handlePreviewClick}
+              onDoubleClick={handlePreviewDoubleClick}
               style={{ cursor: 'pointer' }}
             >
               <div className="preview-safe-wrap">
                 <div
                   className="preview-safe-area"
-                  style={{ width: `${safeAreaSize.width}px`, height: `${safeAreaSize.height}px` }}
+                  style={{ width: `${previewCanvasSize.width}px`, height: `${previewCanvasSize.height}px` }}
                 >
                   <canvas ref={canvasRef} className="preview-canvas" />
+                  <div className="preview-crop-mask preview-crop-mask--top" style={{ height: `${cropPadY}px` }} />
+                  <div className="preview-crop-mask preview-crop-mask--bottom" style={{ height: `${cropPadY}px` }} />
+                  <div
+                    className="preview-crop-mask preview-crop-mask--left"
+                    style={{ width: `${cropPadX}px`, top: `${cropPadY}px`, bottom: `${cropPadY}px` }}
+                  />
+                  <div
+                    className="preview-crop-mask preview-crop-mask--right"
+                    style={{ width: `${cropPadX}px`, top: `${cropPadY}px`, bottom: `${cropPadY}px` }}
+                  />
+                  <div
+                    className="preview-crop-overlay"
+                    style={{ width: `${safeAreaSize.width}px`, height: `${safeAreaSize.height}px` }}
+                  />
                 </div>
               </div>
               {playHint && (
                 <div key={playHint.key} className="play-hint">
                   {playHint.playing
-                    ? <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
-                    : <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>}
+                    ? <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21" /></svg>
+                    : <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>}
                 </div>
               )}
               {seekHint && (
                 <div key={seekHint.key} className={`seek-hint seek-hint--${seekHint.dir}`}>
                   {seekHint.dir === 'bwd'
-                    ? <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="11,5 4,12 11,19"/><polygon points="20,5 13,12 20,19"/></svg>
-                    : <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="4,5 11,12 4,19"/><polygon points="13,5 20,12 13,19"/></svg>}
+                    ? <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="11,5 4,12 11,19" /><polygon points="20,5 13,12 20,19" /></svg>
+                    : <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="4,5 11,12 4,19" /><polygon points="13,5 20,12 13,19" /></svg>}
                   <span>{seekHint.amount}s</span>
                 </div>
               )}
@@ -2074,7 +2391,22 @@ function App() {
             </div>
           </div>
 
-          <div className="control-bar" onClick={e => e.stopPropagation()}>
+          <div
+            className={`control-bar${isPreviewMaximized ? ' control-bar--overlay' : ''}${isPreviewMaximized && !isMaxControlBarVisible ? ' control-bar--hidden' : ''}`}
+            onClick={e => e.stopPropagation()}
+            onMouseEnter={() => {
+              maxControlBarHoverRef.current = true;
+              if (isPreviewMaximized) {
+                setIsMaxControlBarVisible(true);
+              }
+            }}
+            onMouseLeave={() => {
+              maxControlBarHoverRef.current = false;
+              if (isPreviewMaximized) {
+                scheduleMaxControlsHide();
+              }
+            }}
+          >
             <div className="control-top-row">
               <div
                 ref={playbackSeekRef}
@@ -2104,25 +2436,25 @@ function App() {
               <div className="transport-left">
                 <button className={`transport-btn${repeatMode ? ' active' : ''}`} onClick={() => setRepeatMode(m => !m)} title={text.tooltipRepeat}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                    <polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
                   </svg>
                 </button>
                 <button className="transport-btn transport-btn--play" onClick={togglePlay} title={isPlaying ? text.tooltipPause : text.tooltipPlay}>
                   {isPlaying
-                    ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-                    : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>}
+                    ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>
+                    : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21" /></svg>}
                 </button>
                 <span className="time-display">{formatTime(currentTime)} / {formatTime(duration)}</span>
                 <div className="volume-group">
                   <button className="transport-btn" onClick={() => setIsMuted(!isMuted)} title={isMuted ? text.tooltipUnmuteAudio : text.tooltipMuteAudio}>
                     {isMuted
-                      ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/><line x1="17" y1="9" x2="23" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/></svg>
-                      : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>}
+                      ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z" /><line x1="23" y1="9" x2="17" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /><line x1="17" y1="9" x2="23" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg>
+                      : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>}
                   </button>
                   <input
                     className="volume-slider" type="range" min="0" max="1" step="0.05"
                     value={isMuted ? 0 : volume}
-                    onClick={resetOnCtrlClick(() => { setVolume(0.8); setIsMuted(false); })}
+                    onClick={resetOnCtrlClick(() => { setVolume(DEFAULT_VOLUME); setIsMuted(false); })}
                     onChange={e => {
                       const v = parseFloat(e.target.value);
                       setVolume(v);
@@ -2132,315 +2464,305 @@ function App() {
                   />
                 </div>
               </div>
-              <div className="bpm-display">
-                <span className="bpm-label">BPM</span>
-                <span className="bpm-value">{midiData?.bpm ?? '—'}</span>
+              <div className="transport-right">
+                <div className="bpm-display">
+                  <span className="bpm-label">BPM</span>
+                  <span className="bpm-value">{midiData?.bpm ?? '—'}</span>
+                </div>
+                <button
+                  className="transport-btn"
+                  onClick={togglePreviewMaximize}
+                  title={isPreviewMaximized ? 'Exit maximized preview' : 'Maximize preview'}
+                >
+                  {isPreviewMaximized ? (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M9 15H4v5M15 9h5V4M20 15v5h-5M4 9V4h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  ) : (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M9 4H4v5M15 20h5v-5M20 9V4h-5M4 15v5h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </button>
               </div>
             </div>
           </div>
         </div>
 
-        {!inspectorCollapsed && (
+        {!isPreviewMaximized && (
           <>
-          <div
-            className="pane-resizer pane-resizer--right"
-            role="separator"
-            aria-label="Resize inspector panel"
-            onPointerDown={startPaneResize('right')}
-          />
-          <aside
-            className="inspector-panel"
-            style={{ width: rightPaneWidth, flexBasis: rightPaneWidth }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="inspector-tabs">
-              {([
-                ['global', 'GLOBAL'],
-                ['track', 'TRACK'],
-                ['fx', 'FX'],
-                ['io', 'I/O'],
-              ] as const).map(([tab, label]) => (
-                <button
-                  key={tab}
-                  className={`inspector-tab-btn${activeSettingsTab === tab ? ' active' : ''}`}
-                  onClick={() => setActiveSettingsTab(tab)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="inspector-scroll">
-              {activeSettingsTab === 'global' && (
-                <>
-                  <section className="inspector-section">
-                    <button className="inspector-section-head" onClick={() => toggleSection('global_scene')}>
-                      <span>SCENE</span><span>{sectionOpen.global_scene ? '−' : '+'}</span>
-                    </button>
-                    {sectionOpen.global_scene && (
-                      <div className="inspector-section-body">
-                        <div className="inspector-field inspector-field--row inspector-field--row-wrap">
-                          <span className="inspector-label">ASPECT</span>
-                          <div className="settings-pill-group">
-                            {([
-                              ['16:9', 1280, 720],
-                              ['4:3', 1280, 960],
-                              ['1:1', 1080, 1080],
-                              ['9:16', 1080, 1920],
-                            ] as const).map(([label, w, h]) => (
-                              <button
-                                key={label}
-                                className={`settings-pill-btn${(options.width / options.height).toFixed(3) === (w / h).toFixed(3) ? ' active' : ''}`}
-                                onClick={() => setOptions(prev => ({ ...prev, width: w, height: h }))}
-                              >{label}</button>
-                            ))}
-                          </div>
-                        </div>
-                        <div className="inspector-field inspector-field--row">
-                          <span className="inspector-label">BG COLOR</span>
-                          <div className="setting-ctrl" ref={bgColorControlRef}>
-                            <button
-                              className={`bg-tile${hasBackgroundImage ? ' disabled' : ''}`}
-                              style={{ background: toHexColor(options.backgroundColor) }}
-                              disabled={hasBackgroundImage}
-                              onClick={e => {
-                                e.stopPropagation();
-                                if (hasBackgroundImage) return;
-                                setBgPickerOpen(o => !o);
-                              }}
-                            />
-                            {bgPickerOpen && (
-                              <div className="color-popup color-popup--up" onClick={e => e.stopPropagation()}>
-                                <div className="color-popup-palette">
-                                  {BG_PALETTE.map(c => (
-                                    <button
-                                      key={c}
-                                      className={`color-swatch${options.backgroundColor === c ? ' active' : ''}`}
-                                      style={{ background: toHexColor(c) }}
-                                      onClick={() => { setOptions(prev => ({ ...prev, backgroundColor: c })); setBgPickerOpen(false); }}
-                                    />
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        <div className="inspector-field inspector-field--row">
-                          <span className="inspector-label">BG IMAGE</span>
-                          <label className="settings-mini-btn">
-                            <input type="file" hidden accept="image/*" onChange={handleImageUpload} />
-                            UPLOAD
-                          </label>
-                        </div>
-                        <NumberScrubber
-                          label="BG IMAGE OPACITY"
-                          value={liveBgImageOpacity}
-                          min={0}
-                          max={1}
-                          step={0.01}
-                          digits={2}
-                          defaultValue={1}
-                          disabled={!hasBackgroundImage}
-                          compact
-                          onPreview={next => previewScrubOption({ backgroundImageOpacity: next })}
-                          onCommit={next => commitScrubOption({ backgroundImageOpacity: next })}
-                        />
-                        <NumberScrubber
-                          label="INTRO"
-                          value={liveIntroDelay}
-                          min={0}
-                          max={5}
-                          step={0.1}
-                          unit="s"
-                          digits={1}
-                          defaultValue={0}
-                          compact
-                          onPreview={next => previewScrubOption({ introDelay: next })}
-                          onCommit={next => commitScrubOption({ introDelay: next })}
-                        />
-                        <NumberScrubber
-                          label="OFFSET"
-                          value={liveOffset}
-                          min={-2}
-                          max={2}
-                          step={0.05}
-                          unit="s"
-                          digits={2}
-                          defaultValue={0}
-                          compact
-                          onPreview={next => previewScrubOption({ offsetTime: next })}
-                          onCommit={next => commitScrubOption({ offsetTime: next })}
-                        />
-                        <NumberScrubber
-                          label="PERSPECTIVE"
-                          value={livePerspective}
-                          min={0}
-                          max={1}
-                          step={0.01}
-                          digits={2}
-                          defaultValue={0.5}
-                          compact
-                          onPreview={next => previewScrubOption({ perspectiveAmount: next })}
-                          onCommit={next => commitScrubOption({ perspectiveAmount: next })}
-                        />
-                        <div className="inspector-field inspector-field--row">
-                          <span className="inspector-label">PLAYHEAD</span>
-                          <button
-                            className={`setting-toggle-btn${options.showPlayheadLine ? ' active' : ''}`}
-                            onClick={() => setOptions(prev => ({ ...prev, showPlayheadLine: !prev.showPlayheadLine }))}
-                          >
-                            {options.showPlayheadLine ? 'ON' : 'OFF'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </section>
-
-                  <section className="inspector-section">
-                    <button className="inspector-section-head" onClick={() => toggleSection('global_appearance')}>
-                      <span>APPEARANCE</span><span>{sectionOpen.global_appearance ? '−' : '+'}</span>
-                    </button>
-                    {sectionOpen.global_appearance && (
-                      <div className="inspector-section-body">
-                        <div className="inspector-field inspector-field--row inspector-field--row-wrap">
-                          <span className="inspector-label">LINE STYLE</span>
-                          <div className="settings-pill-group">
-                            {([
-                              ['solid', 'SOLID'],
-                              ['dashed', 'DASHED'],
-                            ] as const).map(([mode, label]) => (
-                              <button
-                                key={mode}
-                                className={`settings-pill-btn${(options.noteLineStyle ?? 'solid') === mode ? ' active' : ''}`}
-                                onClick={() => setOptions(prev => ({ ...prev, noteLineStyle: mode }))}
-                              >{label}</button>
-                            ))}
-                          </div>
-                        </div>
-                        <NumberScrubber
-                          label="ROUNDNESS"
-                          value={liveRoundness}
-                          min={0}
-                          max={12}
-                          step={1}
-                          digits={0}
-                          defaultValue={0}
-                          compact
-                          onPreview={next => previewScrubOption({ noteRoundness: next })}
-                          onCommit={next => commitScrubOption({ noteRoundness: next })}
-                        />
-                        <div className="inspector-field inspector-field--row">
-                          <span className="inspector-label">ALL TRACK COLOR</span>
-                          <div className="all-track-color-wrap" ref={allTrackColorControlRef}>
-                            <button
-                              className="track-color-circle"
-                              style={{ background: toHexColor(selectedTrackResolved?.color ?? TRACK_COLORS_UI[0]) }}
-                              onClick={() => setAllTrackColorPickerOpen(v => !v)}
-                              title="Open all-track color picker"
-                            />
-                            {allTrackColorPickerOpen && (
-                              <div className="all-track-color-popup">
-                                <div className="all-track-color-palette">
-                                  {COLOR_PICKER_PALETTE.map(c => (
-                                    <button
-                                      key={c}
-                                      className="settings-color-dot-btn"
-                                      style={{ background: toHexColor(c) }}
-                                      onClick={() => applyGlobalTrackColor(c)}
-                                    />
-                                  ))}
-                                </div>
-                                <div
-                                  className="all-track-color-wheel"
-                                  role="slider"
-                                  aria-label="All track color wheel"
-                                  onPointerDown={e => {
-                                    const color = getWheelColorFromPointer(e);
-                                    if (color !== null) applyGlobalTrackColor(color);
-                                  }}
-                                  onPointerMove={e => {
-                                    if ((e.buttons & 1) === 0) return;
-                                    const color = getWheelColorFromPointer(e);
-                                    if (color !== null) applyGlobalTrackColor(color);
-                                  }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        <div className="inspector-field inspector-field--row">
-                          <span className="inspector-label">ALL TRACK MARKER</span>
-                          <div className="marker-shape-group">
-                            {([
-                              ['rect', '▮'],
-                              ['diamond', '◇'],
-                              ['heart', '♡'],
-                              ['none', '∅'],
-                            ] as const).map(([shape, icon]) => (
-                              <button
-                                key={shape}
-                                className="marker-shape-btn"
-                                onClick={() => applyGlobalTrackMarker(shape)}
-                                title={shape}
-                              >{icon}</button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </section>
-                </>
-              )}
-
-              {activeSettingsTab === 'track' && (
-                <section className="inspector-section">
-                  <button className="inspector-section-head" onClick={() => toggleSection('track_override')}>
-                    <span>TRACK INSPECTOR</span><span>{sectionOpen.track_override ? '−' : '+'}</span>
+            <div
+              className="pane-resizer pane-resizer--right"
+              role="separator"
+              aria-label="Resize inspector panel"
+              onPointerDown={startPaneResize('right')}
+            />
+            <aside
+              className="inspector-panel"
+              style={{ width: rightPaneWidth, flexBasis: rightPaneWidth }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="inspector-tabs">
+                {([
+                  ['global', 'GLOBAL'],
+                  ['track', 'TRACK'],
+                  ['fx', 'FX'],
+                  ['io', 'I/O'],
+                ] as const).map(([tab, label]) => (
+                  <button
+                    key={tab}
+                    className={`inspector-tab-btn${activeSettingsTab === tab ? ' active' : ''}`}
+                    onClick={() => setActiveSettingsTab(tab)}
+                  >
+                    {label}
                   </button>
-                  {sectionOpen.track_override && (
-                    <div className="inspector-section-body">
-                      {selectedTrackId === null || !selectedTrackResolved ? (
-                        <span className="settings-placeholder">Select a track from the left list.</span>
-                      ) : (
-                        <>
-                          <div className="inspector-field">
-                            <span className="inspector-label">TRACK ID</span>
-                            <span className="inspector-static-value">#{selectedTrackId + 1}</span>
+                ))}
+              </div>
+
+              <div className="inspector-scroll">
+                {activeSettingsTab === 'global' && (
+                  <>
+                    <section className="inspector-section">
+                      <button className="inspector-section-head" onClick={() => toggleSection('global_scene')}>
+                        <span>SCENE</span><span>{sectionOpen.global_scene ? '−' : '+'}</span>
+                      </button>
+                      {sectionOpen.global_scene && (
+                        <div className="inspector-section-body">
+                          <div className="inspector-field inspector-field--row inspector-field--row-wrap">
+                            <span className="inspector-label">ASPECT</span>
+                            <div className="settings-pill-group">
+                              {([
+                                '16:9',
+                                '4:3',
+                                '1:1',
+                                '9:16',
+                              ] as const).map((label) => (
+                                <button
+                                  key={label}
+                                  className={`settings-pill-btn${aspectPreset === label ? ' active' : ''}`}
+                                  onClick={() => setAspectPreset(label)}
+                                >{label}</button>
+                              ))}
+                            </div>
                           </div>
-                          <div className="inspector-field">
-                            <label className="inspector-check">
-                              <input
-                                type="checkbox"
-                                checked={trackSettings[selectedTrackId]?.useGlobalStyle ?? false}
-                                onChange={e => setTrackUseGlobalStyle(selectedTrackId, e.target.checked)}
+                          <div className="inspector-field inspector-field--row">
+                            <span className="inspector-label">BG COLOR</span>
+                            <div className="setting-ctrl" ref={bgColorControlRef}>
+                              <button
+                                className={`bg-tile${hasBackgroundImage ? ' disabled' : ''}`}
+                                style={{ background: toHexColor(options.backgroundColor) }}
+                                disabled={hasBackgroundImage}
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  if (hasBackgroundImage) return;
+                                  setBgPickerOpen(o => {
+                                    const next = !o;
+                                    if (!next) setBgPickerAdvancedOpen(false);
+                                    return next;
+                                  });
+                                }}
                               />
-                              <span>USE GLOBAL STYLE</span>
+                              {bgPickerOpen && (
+                                <div className="color-popup color-popup--down-out-left" onClick={e => e.stopPropagation()}>
+                                  <div className="color-popup-palette">
+                                    {BG_PALETTE.map(c => (
+                                      <button
+                                        key={c}
+                                        className={`color-swatch${options.backgroundColor === c ? ' active' : ''}`}
+                                        style={{ background: toHexColor(c) }}
+                                        onClick={() => { setOptions(prev => ({ ...prev, backgroundColor: c })); }}
+                                      />
+                                    ))}
+                                  </div>
+                                  <button
+                                    className={`color-popup-toggle${bgPickerAdvancedOpen ? ' open' : ''}`}
+                                    onClick={() => setBgPickerAdvancedOpen(v => !v)}
+                                  >
+                                    <span>{bgPickerAdvancedOpen ? '−' : '+'}</span>
+                                    <span>CUSTOM COLOR</span>
+                                  </button>
+                                  {bgPickerAdvancedOpen && (
+                                    <div className="color-popup-advanced">
+                                      <div
+                                        className="color-popup-wheel"
+                                        role="slider"
+                                        aria-label="Background color wheel"
+                                        onPointerDown={e => {
+                                          const color = getWheelColorFromPointer(e);
+                                          if (color !== null) setOptions(prev => ({ ...prev, backgroundColor: color }));
+                                        }}
+                                        onPointerMove={e => {
+                                          if ((e.buttons & 1) === 0) return;
+                                          const color = getWheelColorFromPointer(e);
+                                          if (color !== null) setOptions(prev => ({ ...prev, backgroundColor: color }));
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="inspector-field inspector-field--row">
+                            <span className="inspector-label">BG IMAGE</span>
+                            <label className="settings-mini-btn">
+                              <input type="file" hidden accept="image/*" onChange={handleImageUpload} />
+                              UPLOAD
                             </label>
                           </div>
-                          <div className="inspector-field">
-                            <span className="inspector-label">TRACK COLOR</span>
+                          <NumberScrubber
+                            label="BG IMAGE OPACITY"
+                            value={liveBgImageOpacity}
+                            min={0}
+                            max={1}
+                            step={0.01}
+                            digits={2}
+                            defaultValue={1}
+                            disabled={!hasBackgroundImage}
+                            compact
+                            onPreview={next => previewScrubOption({ backgroundImageOpacity: next })}
+                            onCommit={next => commitScrubOption({ backgroundImageOpacity: next })}
+                          />
+                          <NumberScrubber
+                            label="INTRO"
+                            value={liveIntroDelay}
+                            min={0}
+                            max={5}
+                            step={0.1}
+                            unit="s"
+                            digits={1}
+                            defaultValue={0}
+                            compact
+                            onPreview={next => previewScrubOption({ introDelay: next })}
+                            onCommit={next => commitScrubOption({ introDelay: next })}
+                          />
+                          <NumberScrubber
+                            label="OFFSET"
+                            value={liveOffset}
+                            min={-2}
+                            max={2}
+                            step={0.05}
+                            unit="s"
+                            digits={2}
+                            defaultValue={0}
+                            compact
+                            onPreview={next => previewScrubOption({ offsetTime: next })}
+                            onCommit={next => commitScrubOption({ offsetTime: next })}
+                          />
+                          <NumberScrubber
+                            label="PERSPECTIVE"
+                            value={livePerspective}
+                            min={0}
+                            max={1}
+                            step={0.01}
+                            digits={2}
+                            defaultValue={0.5}
+                            compact
+                            onPreview={next => previewScrubOption({ perspectiveAmount: next })}
+                            onCommit={next => commitScrubOption({ perspectiveAmount: next })}
+                          />
+                          <div className="inspector-field inspector-field--row">
+                            <span className="inspector-label">PLAYHEAD</span>
                             <button
-                              className="track-color-circle"
-                              style={{ background: toHexColor(selectedTrackResolved.color) }}
-                              disabled={trackSettings[selectedTrackId]?.useGlobalStyle ?? false}
-                              onClick={e => {
-                                if (trackSettings[selectedTrackId]?.useGlobalStyle ?? false) return;
-                                e.stopPropagation();
-                                if (colorPickerTrack === selectedTrackId) {
-                                  setColorPickerTrack(null);
-                                  setColorPickerPos(null);
-                                } else {
-                                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                                  setColorPickerPos({ x: rect.right + 8, y: rect.top });
-                                  setColorPickerTrack(selectedTrackId);
-                                }
-                                setBgPickerOpen(false);
-                                setAllTrackColorPickerOpen(false);
-                              }}
-                            />
+                              className={`setting-toggle-btn${options.showPlayheadLine ? ' active' : ''}`}
+                              onClick={() => setOptions(prev => ({ ...prev, showPlayheadLine: !prev.showPlayheadLine }))}
+                            >
+                              {options.showPlayheadLine ? 'ON' : 'OFF'}
+                            </button>
                           </div>
-                          <div className="inspector-field">
-                            <span className="inspector-label">MARKER SHAPE</span>
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="inspector-section">
+                      <button className="inspector-section-head" onClick={() => toggleSection('global_appearance')}>
+                        <span>APPEARANCE</span><span>{sectionOpen.global_appearance ? '−' : '+'}</span>
+                      </button>
+                      {sectionOpen.global_appearance && (
+                        <div className="inspector-section-body">
+                          <div className="inspector-field inspector-field--row inspector-field--row-wrap">
+                            <span className="inspector-label">LINE STYLE</span>
+                            <div className="settings-pill-group">
+                              {([
+                                ['solid', 'SOLID'],
+                                ['dashed', 'DASHED'],
+                              ] as const).map(([mode, label]) => (
+                                <button
+                                  key={mode}
+                                  className={`settings-pill-btn${(options.noteLineStyle ?? 'solid') === mode ? ' active' : ''}`}
+                                  onClick={() => setOptions(prev => ({ ...prev, noteLineStyle: mode }))}
+                                >{label}</button>
+                              ))}
+                            </div>
+                          </div>
+                          <NumberScrubber
+                            label="ROUNDNESS"
+                            value={liveRoundness}
+                            min={0}
+                            max={12}
+                            step={1}
+                            digits={0}
+                            defaultValue={0}
+                            compact
+                            onPreview={next => previewScrubOption({ noteRoundness: next })}
+                            onCommit={next => commitScrubOption({ noteRoundness: next })}
+                          />
+                          <div className="inspector-field inspector-field--row">
+                            <span className="inspector-label">ALL TRACK COLOR</span>
+                            <div className="all-track-color-wrap" ref={allTrackColorControlRef}>
+                              <button
+                                className="track-color-circle"
+                                style={{ background: toHexColor(selectedTrackResolved?.color ?? TRACK_COLORS_UI[0]) }}
+                                onClick={() => setAllTrackColorPickerOpen(v => {
+                                  const next = !v;
+                                  if (!next) setAllTrackColorAdvancedOpen(false);
+                                  return next;
+                                })}
+                                title="Open all-track color picker"
+                              />
+                              {allTrackColorPickerOpen && (
+                                <div className="all-track-color-popup">
+                                  <div className="all-track-color-palette">
+                                    {COLOR_PICKER_PALETTE.map(c => (
+                                      <button
+                                        key={c}
+                                        className="color-swatch"
+                                        style={{ background: toHexColor(c) }}
+                                        onClick={() => applyGlobalTrackColor(c)}
+                                      />
+                                    ))}
+                                  </div>
+                                  <button
+                                    className={`color-popup-toggle${allTrackColorAdvancedOpen ? ' open' : ''}`}
+                                    onClick={() => setAllTrackColorAdvancedOpen(v => !v)}
+                                  >
+                                    <span>{allTrackColorAdvancedOpen ? '−' : '+'}</span>
+                                    <span>CUSTOM COLOR</span>
+                                  </button>
+                                  {allTrackColorAdvancedOpen && (
+                                    <div className="color-popup-advanced">
+                                      <div
+                                        className="all-track-color-wheel"
+                                        role="slider"
+                                        aria-label="All track color wheel"
+                                        onPointerDown={e => {
+                                          const color = getWheelColorFromPointer(e);
+                                          if (color !== null) applyGlobalTrackColor(color);
+                                        }}
+                                        onPointerMove={e => {
+                                          if ((e.buttons & 1) === 0) return;
+                                          const color = getWheelColorFromPointer(e);
+                                          if (color !== null) applyGlobalTrackColor(color);
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="inspector-field inspector-field--row">
+                            <span className="inspector-label">ALL TRACK MARKER</span>
                             <div className="marker-shape-group">
                               {([
                                 ['rect', '▮'],
@@ -2450,67 +2772,129 @@ function App() {
                               ] as const).map(([shape, icon]) => (
                                 <button
                                   key={shape}
-                                  className={`marker-shape-btn${selectedTrackResolved.markerShape === shape ? ' active' : ''}`}
-                                  disabled={trackSettings[selectedTrackId]?.useGlobalStyle ?? false}
-                                  onClick={() => setTrackMarkerShape(selectedTrackId, shape)}
+                                  className="marker-shape-btn"
+                                  onClick={() => applyGlobalTrackMarker(shape)}
                                   title={shape}
                                 >{icon}</button>
                               ))}
                             </div>
                           </div>
-                        </>
+                        </div>
                       )}
-                    </div>
-                  )}
-                </section>
-              )}
+                    </section>
+                  </>
+                )}
 
-              {activeSettingsTab === 'fx' && (
-                <section className="inspector-section">
-                  <button className="inspector-section-head" onClick={() => toggleSection('fx_main')}>
-                    <span>FX</span><span>{sectionOpen.fx_main ? '−' : '+'}</span>
-                  </button>
-                  {sectionOpen.fx_main && (
-                    <div className="inspector-section-body">
-                      <span className="settings-placeholder">{text.fxHidden}</span>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {activeSettingsTab === 'io' && (
-                <section className="inspector-section">
-                  <button className="inspector-section-head" onClick={() => toggleSection('io_data')}>
-                    <span>DATA</span><span>{sectionOpen.io_data ? '−' : '+'}</span>
-                  </button>
-                  {sectionOpen.io_data && (
-                    <div className="inspector-section-body">
-                      <div className="settings-pill-group">
-                        <button className="settings-pill-btn" onClick={exportSettingsJson}>EXPORT JSON</button>
-                        <button className="settings-pill-btn" onClick={() => settingsImportRef.current?.click()}>IMPORT JSON</button>
-                        <button className="settings-pill-btn" onClick={() => {
-                          localStorage.removeItem(SETTINGS_STORAGE_KEY);
-                          setStatusMessage(text.statusSavedSettingsCleared);
-                        }}>CLEAR LS</button>
+                {activeSettingsTab === 'track' && (
+                  <section className="inspector-section">
+                    <button className="inspector-section-head" onClick={() => toggleSection('track_override')}>
+                      <span>TRACK INSPECTOR</span><span>{sectionOpen.track_override ? '−' : '+'}</span>
+                    </button>
+                    {sectionOpen.track_override && (
+                      <div className="inspector-section-body inspector-section-body--compact">
+                        {selectedTrackId === null || !selectedTrackResolved ? (
+                          <span className="settings-placeholder">Select a track from the left list.</span>
+                        ) : (
+                          <>
+                            <div className="inspector-field inspector-field--row">
+                              <span className="inspector-label">TRACK ID</span>
+                              <span className="inspector-static-value">#{selectedTrackId + 1}</span>
+                            </div>
+                            <div className="inspector-field inspector-field--row">
+                              <span className="inspector-label">TRACK COLOR</span>
+                              <button
+                                className="track-color-circle"
+                                style={{ background: toHexColor(selectedTrackResolved.color) }}
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  if (colorPickerTrack === selectedTrackId) {
+                                    setColorPickerTrack(null);
+                                    setColorPickerPos(null);
+                                    setTrackColorAdvancedOpen(false);
+                                  } else {
+                                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                                    setColorPickerPos({ x: rect.right + 8, y: rect.top });
+                                    setColorPickerTrack(selectedTrackId);
+                                    setTrackColorAdvancedOpen(false);
+                                  }
+                                  setBgPickerOpen(false);
+                                  setBgPickerAdvancedOpen(false);
+                                  setAllTrackColorPickerOpen(false);
+                                  setAllTrackColorAdvancedOpen(false);
+                                }}
+                              />
+                            </div>
+                            <div className="inspector-field inspector-field--row">
+                              <span className="inspector-label">MARKER SHAPE</span>
+                              <div className="marker-shape-group">
+                                {([
+                                  ['rect', '▮'],
+                                  ['diamond', '◇'],
+                                  ['heart', '♡'],
+                                  ['none', '∅'],
+                                ] as const).map(([shape, icon]) => (
+                                  <button
+                                    key={shape}
+                                    className={`marker-shape-btn${selectedTrackResolved.markerShape === shape ? ' active' : ''}`}
+                                    onClick={() => setTrackMarkerShape(selectedTrackId, shape)}
+                                    title={shape}
+                                  >{icon}</button>
+                                ))}
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
-                      <input
-                        ref={settingsImportRef}
-                        type="file"
-                        hidden
-                        accept=".json,application/json"
-                        onChange={importSettingsJson}
-                      />
-                    </div>
-                  )}
-                </section>
-              )}
-            </div>
-            <div className="inspector-footer">
-              <button className="export-btn inspector-export-btn" onClick={() => startExport('mp4')} disabled={!isExportReady || isExporting}>
-                EXPORT MP4
-              </button>
-            </div>
-          </aside>
+                    )}
+                  </section>
+                )}
+
+                {activeSettingsTab === 'fx' && (
+                  <section className="inspector-section">
+                    <button className="inspector-section-head" onClick={() => toggleSection('fx_main')}>
+                      <span>FX</span><span>{sectionOpen.fx_main ? '−' : '+'}</span>
+                    </button>
+                    {sectionOpen.fx_main && (
+                      <div className="inspector-section-body">
+                        <span className="settings-placeholder">{text.fxHidden}</span>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {activeSettingsTab === 'io' && (
+                  <section className="inspector-section">
+                    <button className="inspector-section-head" onClick={() => toggleSection('io_data')}>
+                      <span>DATA</span><span>{sectionOpen.io_data ? '−' : '+'}</span>
+                    </button>
+                    {sectionOpen.io_data && (
+                      <div className="inspector-section-body">
+                        <div className="settings-pill-group">
+                          <button className="settings-pill-btn" onClick={exportSettingsJson}>EXPORT JSON</button>
+                          <button className="settings-pill-btn" onClick={() => settingsImportRef.current?.click()}>IMPORT JSON</button>
+                          <button className="settings-pill-btn" onClick={() => {
+                            localStorage.removeItem(SETTINGS_STORAGE_KEY);
+                            setStatusMessage(text.statusSavedSettingsCleared);
+                          }}>CLEAR LS</button>
+                        </div>
+                        <input
+                          ref={settingsImportRef}
+                          type="file"
+                          hidden
+                          accept=".json,application/json"
+                          onChange={importSettingsJson}
+                        />
+                      </div>
+                    )}
+                  </section>
+                )}
+              </div>
+              <div className="inspector-footer">
+                <button className="export-btn inspector-export-btn" onClick={() => startExport('mp4')} disabled={!isExportReady || isExporting}>
+                  EXPORT MP4
+                </button>
+              </div>
+            </aside>
           </>
         )}
       </div>
@@ -2532,24 +2916,36 @@ function App() {
                   setTrackColor(colorPickerTrack, c);
                   setColorPickerTrack(null);
                   setColorPickerPos(null);
+                  setTrackColorAdvancedOpen(false);
                 }}
               />
             ))}
           </div>
-          <div
-            className="color-popup-wheel"
-            role="slider"
-            aria-label="Track color wheel"
-            onPointerDown={e => {
-              const color = getWheelColorFromPointer(e);
-              if (color !== null) setTrackColor(colorPickerTrack, color);
-            }}
-            onPointerMove={e => {
-              if ((e.buttons & 1) === 0) return;
-              const color = getWheelColorFromPointer(e);
-              if (color !== null) setTrackColor(colorPickerTrack, color);
-            }}
-          />
+          <button
+            className={`color-popup-toggle${trackColorAdvancedOpen ? ' open' : ''}`}
+            onClick={() => setTrackColorAdvancedOpen(v => !v)}
+          >
+            <span>{trackColorAdvancedOpen ? '−' : '+'}</span>
+            <span>CUSTOM COLOR</span>
+          </button>
+          {trackColorAdvancedOpen && (
+            <div className="color-popup-advanced">
+              <div
+                className="color-popup-wheel"
+                role="slider"
+                aria-label="Track color wheel"
+                onPointerDown={e => {
+                  const color = getWheelColorFromPointer(e);
+                  if (color !== null) setTrackColor(colorPickerTrack, color);
+                }}
+                onPointerMove={e => {
+                  if ((e.buttons & 1) === 0) return;
+                  const color = getWheelColorFromPointer(e);
+                  if (color !== null) setTrackColor(colorPickerTrack, color);
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
       <span className="status-hidden" aria-live="polite">{statusMessage}</span>

@@ -5,6 +5,8 @@ import type { MidiRenderData } from '../engine/VidiRenderer2D';
 interface WorkerOptions {
   width: number;
   height: number;
+  exportWidth?: number;
+  exportHeight?: number;
   fps: number;
   backgroundColor: number;
   scrollSpeed: number;
@@ -42,13 +44,20 @@ self.onmessage = async (e: MessageEvent) => {
   };
 
   try {
-    const canvas = new OffscreenCanvas(options.width || 1280, options.height || 720);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error("Failed to get 2D context");
+    const worldWidth = options.width || 1280;
+    const worldHeight = options.height || 720;
+    const outputWidth = options.exportWidth || worldWidth;
+    const outputHeight = options.exportHeight || worldHeight;
+    const worldCanvas = new OffscreenCanvas(worldWidth, worldHeight);
+    const worldCtx = worldCanvas.getContext('2d');
+    if (!worldCtx) throw new Error("Failed to get world 2D context");
+    const outputCanvas = new OffscreenCanvas(outputWidth, outputHeight);
+    const outputCtx = outputCanvas.getContext('2d');
+    if (!outputCtx) throw new Error("Failed to get output 2D context");
 
     const renderer = new VidiRenderer2D({
-      width: options.width || 1280,
-      height: options.height || 720,
+      width: worldWidth,
+      height: worldHeight,
       backgroundColor: options.backgroundColor,
       scrollSpeed: options.scrollSpeed,
       particleAmount: options.particleAmount,
@@ -125,8 +134,8 @@ self.onmessage = async (e: MessageEvent) => {
 
     videoEncoder.configure({
       codec: type === 'mp4' ? 'avc1.640029' : 'vp09.00.10.08',
-      width: options.width || 1280,
-      height: options.height || 720,
+      width: outputWidth,
+      height: outputHeight,
       bitrate: 8000000,
       framerate: fps,
     });
@@ -170,6 +179,20 @@ self.onmessage = async (e: MessageEvent) => {
     }
 
     // 5. Render Video frames
+    const worldAspect = worldWidth / worldHeight;
+    const outputAspect = outputWidth / outputHeight;
+    let cropW = worldWidth;
+    let cropH = worldHeight;
+    if (worldAspect > outputAspect) {
+      cropW = worldHeight * outputAspect;
+      cropH = worldHeight;
+    } else if (worldAspect < outputAspect) {
+      cropW = worldWidth;
+      cropH = worldWidth / outputAspect;
+    }
+    const cropX = (worldWidth - cropW) * 0.5;
+    const cropY = (worldHeight - cropH) * 0.5;
+
     for (let i = 0; i < totalFrames; i++) {
         // Backpressure: yield if encoder queue is backed up
         while (videoEncoder.encodeQueueSize > 10) {
@@ -178,13 +201,19 @@ self.onmessage = async (e: MessageEvent) => {
 
         const videoTime = i / fps;
         // Un-clamped so notes scroll in during the intro phase (matches preview)
-        renderer.renderFrame(ctx, videoTime - introDelay + (options.offsetTime || 0), midiData);
+        renderer.renderFrame(worldCtx, videoTime - introDelay + (options.offsetTime || 0), midiData);
+        outputCtx.clearRect(0, 0, outputWidth, outputHeight);
+        outputCtx.drawImage(
+          worldCanvas,
+          cropX, cropY, cropW, cropH,
+          0, 0, outputWidth, outputHeight
+        );
 
         // Compute per-frame to avoid cumulative rounding error
         const timestamp = Math.round(i * 1_000_000 / fps);
         const nextTimestamp = Math.round((i + 1) * 1_000_000 / fps);
         const duration = nextTimestamp - timestamp;
-        const frame = new VideoFrame(canvas, { timestamp, duration });
+        const frame = new VideoFrame(outputCanvas, { timestamp, duration });
         videoEncoder.encode(frame);
         frame.close();
 

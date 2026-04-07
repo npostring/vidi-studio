@@ -124,8 +124,11 @@ export class VidiRenderer {
   }
 
   public setViewportSize(width: number, height: number) {
-    this.viewportWidth = Math.max(1, width);
-    this.viewportHeight = Math.max(1, height);
+    const nextWidth = Math.max(1, width);
+    const nextHeight = Math.max(1, height);
+    if (this.viewportWidth === nextWidth && this.viewportHeight === nextHeight) return;
+    this.viewportWidth = nextWidth;
+    this.viewportHeight = nextHeight;
     this.applyViewportTransform();
   }
 
