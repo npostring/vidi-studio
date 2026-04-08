@@ -7,10 +7,12 @@ interface WorkerOptions {
   height: number;
   exportWidth?: number;
   exportHeight?: number;
+  exportBitrateMbps?: number;
   fps: number;
   backgroundColor: number;
+  backgroundImageOpacity?: number;
+  backgroundFrameAspect?: number;
   scrollSpeed: number;
-  particleAmount: number;
   backgroundImageBitmap?: ImageBitmap | null;
   introDelay: number;
   trackColors?: Record<number, number>;
@@ -21,18 +23,29 @@ interface WorkerOptions {
   markerShape?: 'rect' | 'diamond' | 'heart' | 'none';
   defaultMarkerShape?: 'rect' | 'diamond' | 'heart' | 'none';
   trackMarkerShapes?: Record<number, 'rect' | 'diamond' | 'heart' | 'none'>;
+  trackLineStyles?: Record<number, 'solid' | 'outline' | 'gradient' | 'dashed'>;
   perspectiveAmount?: number;
   trackOrder?: Record<number, number>;
   showPlayheadLine?: boolean;
-  noteFadeMode?: 'none' | 'center' | 'left';
-  noteLineStyle?: 'solid' | 'dashed';
+  noteLineStyle?: 'solid' | 'outline' | 'gradient' | 'dashed';
   noteRoundness?: number;
-  noteGlow?: number;
-  playheadGlow?: number;
-  particleMode?: 'none' | 'center' | 'left';
+  noteRippleStyle?: 'none' | 'ring' | 'spark' | 'flare';
+  ambientEnabled?: boolean;
+  ambientParticleAmount?: number;
+  ambientParticleSize?: number;
+  ambientDriftSpeed?: number;
+  ambientOpacity?: number;
+  ambientDirection?: 'top_down' | 'right_left';
+  bloomEnabled?: boolean;
+  bloomIntensity?: number;
+  bloomRadius?: number;
   offsetTime?: number;
-  cameraShake?: number;
-  glitchAmount?: number;
+  cameraReactionEnabled?: boolean;
+  cameraReactionPunch?: number;
+  cameraReactionShake?: number;
+  cameraReactionDecay?: number;
+  cameraReactionSourceTrack?: number | null;
+  cameraReactionPeriodic?: 'off' | 'quarter' | 'bar';
 }
 
 self.onmessage = async (e: MessageEvent) => {
@@ -59,8 +72,9 @@ self.onmessage = async (e: MessageEvent) => {
       width: worldWidth,
       height: worldHeight,
       backgroundColor: options.backgroundColor,
+      backgroundImageOpacity: options.backgroundImageOpacity,
+      backgroundFrameAspect: options.backgroundFrameAspect,
       scrollSpeed: options.scrollSpeed,
-      particleAmount: options.particleAmount,
       backgroundImageBitmap: options.backgroundImageBitmap,
       introDelay: options.introDelay,
       trackColors: options.trackColors,
@@ -71,18 +85,29 @@ self.onmessage = async (e: MessageEvent) => {
       markerShape: options.markerShape,
       defaultMarkerShape: options.defaultMarkerShape,
       trackMarkerShapes: options.trackMarkerShapes,
+      trackLineStyles: options.trackLineStyles,
       perspectiveAmount: options.perspectiveAmount,
       trackOrder: options.trackOrder,
       showPlayheadLine: options.showPlayheadLine,
-      noteFadeMode: options.noteFadeMode,
       noteLineStyle: options.noteLineStyle,
       noteRoundness: options.noteRoundness,
-      noteGlow: options.noteGlow,
-      playheadGlow: options.playheadGlow,
-      particleMode: options.particleMode,
+      noteRippleStyle: options.noteRippleStyle,
+      ambientEnabled: options.ambientEnabled,
+      ambientParticleAmount: options.ambientParticleAmount,
+      ambientParticleSize: options.ambientParticleSize,
+      ambientDriftSpeed: options.ambientDriftSpeed,
+      ambientOpacity: options.ambientOpacity,
+      ambientDirection: options.ambientDirection,
+      bloomEnabled: options.bloomEnabled,
+      bloomIntensity: options.bloomIntensity,
+      bloomRadius: options.bloomRadius,
       offsetTime: options.offsetTime,
-      cameraShake: options.cameraShake,
-      glitchAmount: options.glitchAmount,
+      cameraReactionEnabled: options.cameraReactionEnabled,
+      cameraReactionPunch: options.cameraReactionPunch,
+      cameraReactionShake: options.cameraReactionShake,
+      cameraReactionDecay: options.cameraReactionDecay,
+      cameraReactionSourceTrack: options.cameraReactionSourceTrack,
+      cameraReactionPeriodic: options.cameraReactionPeriodic,
     });
 
     const target = new BufferTarget();
@@ -131,12 +156,13 @@ self.onmessage = async (e: MessageEvent) => {
     });
 
     const fps = options.fps || 30;
+    const exportBitrate = Math.round(Math.max(2, Math.min(80, options.exportBitrateMbps ?? 8)) * 1_000_000);
 
     videoEncoder.configure({
       codec: type === 'mp4' ? 'avc1.640029' : 'vp09.00.10.08',
       width: outputWidth,
       height: outputHeight,
-      bitrate: 8000000,
+      bitrate: exportBitrate,
       framerate: fps,
     });
 
