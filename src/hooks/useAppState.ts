@@ -49,7 +49,7 @@ export function useAppState() {
   const [markerEmojiPickerPos, setMarkerEmojiPickerPos] = useState<{ x: number; y: number } | null>(null);
   const [aspectPreset, setAspectPreset] = useState<AspectPreset>('16:9');
   const [shortEdgeResolution, setShortEdgeResolution] = useState<ShortEdgeResolution>(1080);
-  const [exportBitrateMbps, setExportBitrateMbps] = useState<number>(20);
+  const [exportBitrateMbps, setExportBitrateMbps] = useState<number>(24);
   const [exportFps, setExportFps] = useState<ExportFps>(60);
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
   const [isMaxControlBarVisible, setIsMaxControlBarVisible] = useState(true);

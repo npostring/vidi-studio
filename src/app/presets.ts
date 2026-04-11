@@ -27,12 +27,12 @@ export const ASPECT_PRESETS: Record<AspectPreset, { ratio: number; width: number
 };
 
 export const SHORT_EDGE_PRESETS: ShortEdgeResolution[] = [480, 720, 1080];
-export const EXPORT_BITRATE_PRESETS = [8, 14, 20] as const;
+export const EXPORT_BITRATE_PRESETS = [8, 16, 24] as const;
 export const EXPORT_FPS_PRESETS: ExportFps[] = [30, 60];
 export const EXPORT_QUALITY_LABELS = {
   8: 'LOW',
-  14: 'MIDDLE',
-  20: 'HIGH',
+  16: 'MIDDLE',
+  24: 'HIGH',
 } as const;
 
 export type PresetKey =

@@ -83,6 +83,10 @@ export interface MidiRenderData {
 
 export class VidiRenderer2D {
     private options: ExportRenderOptions;
+    private sceneCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
+    private sceneCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
+    private sceneW = 0;
+    private sceneH = 0;
     private bloomCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
     private bloomCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
     private bloomW = 0;
@@ -329,12 +333,34 @@ export class VidiRenderer2D {
             ctx.restore();
         }
 
-        ctx.save();
-        ctx.translate(width / 2 + camera.offsetX, height / 2 + camera.offsetY);
-        ctx.scale(camera.scale, camera.scale);
-        ctx.translate(-width / 2, -height / 2);
+        if (!this.sceneCanvas || !this.sceneCtx || this.sceneW !== width || this.sceneH !== height) {
+            this.sceneW = width;
+            this.sceneH = height;
+            if (typeof OffscreenCanvas !== 'undefined') {
+                this.sceneCanvas = new OffscreenCanvas(width, height);
+            } else {
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                this.sceneCanvas = canvas;
+            }
+            this.sceneCtx = this.sceneCanvas.getContext('2d');
+        }
+        const sceneCtx = this.sceneCtx;
+        if (!sceneCtx || !this.sceneCanvas) return;
+        sceneCtx.save();
+        sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
+        sceneCtx.clearRect(0, 0, width, height);
+        sceneCtx.restore();
 
-        this.renderAmbientParticles(ctx, adjustedTime, width, height);
+        {
+            const ctx = sceneCtx;
+            ctx.save();
+            ctx.translate(width / 2 + camera.offsetX, height / 2 + camera.offsetY);
+            ctx.scale(camera.scale, camera.scale);
+            ctx.translate(-width / 2, -height / 2);
+
+            this.renderAmbientParticles(ctx, adjustedTime, width, height);
 
         // 3. Piano Roll
         if (midiData && midiData.notes) {
@@ -803,8 +829,12 @@ export class VidiRenderer2D {
                 ctx.restore();
             }
             this.lastRippleTime = adjustedTime;
+            }
+            ctx.restore();
         }
-        ctx.restore();
+
+        // Composite camera-affected layer over background.
+        ctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, width, height);
 
         // 4. Global bloom (downsampled blur + additive composite)
         const bloomEnabled = !!this.options.bloomEnabled;
@@ -836,7 +866,7 @@ export class VidiRenderer2D {
                 bctx.clearRect(0, 0, bw, bh);
                 bctx.imageSmoothingEnabled = true;
                 bctx.filter = `blur(${Math.max(0.5, bloomRadius * scale).toFixed(2)}px)`;
-                bctx.drawImage(ctx.canvas as CanvasImageSource, 0, 0, bw, bh);
+                bctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, bw, bh);
                 bctx.filter = 'none';
                 bctx.restore();
 

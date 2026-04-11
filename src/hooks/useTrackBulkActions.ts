@@ -59,10 +59,7 @@ export const useTrackBulkActions = ({
     });
     setOptions(prev => ({
       ...prev,
-      trackColors: {
-        ...(prev.trackColors ?? {}),
-        ...nextTrackColors,
-      },
+      trackColors: nextTrackColors,
     }));
     setStatusMessage(text.statusAppliedColorAll);
   }, [defaultMarkerShape, getDefaultTrackColor, getResolvedTrackSetting, selectedTrack, setOptions, setStatusMessage, setTrackSettings, text.statusAppliedColorAll, trackOrder]);

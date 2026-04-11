@@ -119,11 +119,11 @@ export const useSettingsPersistence = ({
     setActiveSettingsTab(persisted.activeSettingsTab ?? 'style');
     setAspectPreset(persisted.aspectPreset ?? '16:9');
     setShortEdgeResolution(persisted.shortEdgeResolution ?? 1080);
-    setExportBitrateMbps(
-      EXPORT_BITRATE_PRESETS.includes((persisted.exportBitrateMbps ?? 20) as typeof EXPORT_BITRATE_PRESETS[number])
-        ? (persisted.exportBitrateMbps ?? 20)
-        : 20
-    );
+    const persistedBitrate = persisted.exportBitrateMbps;
+    const resolvedBitrate = EXPORT_BITRATE_PRESETS.includes((persistedBitrate ?? 24) as typeof EXPORT_BITRATE_PRESETS[number])
+      ? (persistedBitrate ?? 24)
+      : (persistedBitrate !== undefined && persistedBitrate <= 12 ? 8 : persistedBitrate !== undefined && persistedBitrate <= 20 ? 16 : 24);
+    setExportBitrateMbps(resolvedBitrate);
     setExportFps(persisted.exportFps === 30 ? 30 : 60);
   }, [
     clamp,
