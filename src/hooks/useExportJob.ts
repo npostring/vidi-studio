@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
+import { safeCloseAudioContext } from '../core/audio/audioContextUtils';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { ExportRenderOptions, PreviewRenderOptions } from '../core/engine/renderOptions';
 
@@ -23,17 +24,6 @@ type UseExportJobArgs = {
   setIsExporting: (value: boolean) => void;
   setProgress: (value: number) => void;
   setStatusMessage: (message: string) => void;
-};
-
-const safeCloseAudioContext = async (ctx: AudioContext | null) => {
-  if (!ctx) return;
-  try {
-    if (ctx.state !== 'closed') {
-      await ctx.close();
-    }
-  } catch (err) {
-    console.warn('AudioContext close failed:', err);
-  }
 };
 
 export const useExportJob = ({
@@ -180,4 +170,3 @@ export const useExportJob = ({
     terminateExportWorker,
   };
 };
-

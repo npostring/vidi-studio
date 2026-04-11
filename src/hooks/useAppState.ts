@@ -1,0 +1,163 @@
+import { useState } from 'react';
+import type { MidiData } from '../core/audio/MidiParser';
+import type { PreviewRenderOptions } from '../core/engine/renderOptions';
+import { type AspectPreset, type ExportFps, type ShortEdgeResolution } from '../core/settings/settingsSchema';
+import { createDefaultPreviewOptions, DEFAULT_VOLUME } from '../app/appConstants';
+import { TRACK_COLORS_UI } from '../app/presets';
+import { UI_TEXT, detectUiLang } from '../app/uiText';
+import { useTrackVisualState } from './useTrackVisualState';
+import { useInspectorState } from './useInspectorState';
+import { useUploadToast } from './useUploadToast';
+
+export function useAppState() {
+  const [options, setOptions] = useState<PreviewRenderOptions>(() => createDefaultPreviewOptions());
+  const [scrollSlider, setScrollSlider] = useState(0);
+  const [pitchSlider, setPitchSlider] = useState(0.5);
+  const [midiData, setMidiData] = useState<MidiData | null>(null);
+  const [midiFileName, setMidiFileName] = useState<string | null>(null);
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(DEFAULT_VOLUME);
+  const [isMuted, setIsMuted] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string>(() => UI_TEXT[detectUiLang()].waitingInput);
+  const [colorPickerTrack, setColorPickerTrack] = useState<number | null>(null);
+  const [colorPickerPos, setColorPickerPos] = useState<{ x: number; y: number } | null>(null);
+  const [bgPickerOpen, setBgPickerOpen] = useState(false);
+  const [bgPickerAdvancedOpen, setBgPickerAdvancedOpen] = useState(false);
+  const trackVisualState = useTrackVisualState({ defaultColors: TRACK_COLORS_UI, initialMarkerShape: 'diamond' });
+  const [midiPitchCenter, setMidiPitchCenter] = useState(64);
+  const [repeatMode, setRepeatMode] = useState(false);
+  const [seekHint, setSeekHint] = useState<{ dir: 'fwd' | 'bwd'; amount: number; key: number } | null>(null);
+  const [playHint, setPlayHint] = useState<{ playing: boolean; key: number } | null>(null);
+  const [volumeHint, setVolumeHint] = useState<{ percent: number; key: number } | null>(null);
+  const inspectorState = useInspectorState();
+  const [audioDropActive, setAudioDropActive] = useState(false);
+  const [midiDropActive, setMidiDropActive] = useState(false);
+  const [previewFileDropActive, setPreviewFileDropActive] = useState(false);
+  const [allTrackColorPickerOpen, setAllTrackColorPickerOpen] = useState(false);
+  const [allTrackColorAdvancedOpen, setAllTrackColorAdvancedOpen] = useState(false);
+  const [trackColorAdvancedOpen, setTrackColorAdvancedOpen] = useState(false);
+  const [playheadColorPickerOpen, setPlayheadColorPickerOpen] = useState(false);
+  const [playheadColorAdvancedOpen, setPlayheadColorAdvancedOpen] = useState(false);
+  const [particleColorPickerOpen, setParticleColorPickerOpen] = useState(false);
+  const [particleColorAdvancedOpen, setParticleColorAdvancedOpen] = useState(false);
+  const [markerEmojiPickerOpen, setMarkerEmojiPickerOpen] = useState(false);
+  const [markerEmojiPickerPos, setMarkerEmojiPickerPos] = useState<{ x: number; y: number } | null>(null);
+  const [aspectPreset, setAspectPreset] = useState<AspectPreset>('16:9');
+  const [shortEdgeResolution, setShortEdgeResolution] = useState<ShortEdgeResolution>(1080);
+  const [exportBitrateMbps, setExportBitrateMbps] = useState<number>(20);
+  const [exportFps, setExportFps] = useState<ExportFps>(60);
+  const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
+  const [isMaxControlBarVisible, setIsMaxControlBarVisible] = useState(true);
+  const [leftPaneWidth, setLeftPaneWidth] = useState(228);
+  const [rightPaneWidth, setRightPaneWidth] = useState(330);
+  const [viewStartTime, setViewStartTime] = useState(0);
+  const [viewDuration, setViewDuration] = useState(1);
+  const [previewCanvasSize, setPreviewCanvasSize] = useState({ width: 1, height: 1 });
+  const [safeAreaSize, setSafeAreaSize] = useState({ width: 1, height: 1 });
+  const uploadToastState = useUploadToast();
+
+  return {
+    options,
+    setOptions,
+    scrollSlider,
+    setScrollSlider,
+    pitchSlider,
+    setPitchSlider,
+    midiData,
+    setMidiData,
+    midiFileName,
+    setMidiFileName,
+    audioFile,
+    setAudioFile,
+    isExporting,
+    setIsExporting,
+    progress,
+    setProgress,
+    isPlaying,
+    setIsPlaying,
+    currentTime,
+    setCurrentTime,
+    duration,
+    setDuration,
+    volume,
+    setVolume,
+    isMuted,
+    setIsMuted,
+    statusMessage,
+    setStatusMessage,
+    colorPickerTrack,
+    setColorPickerTrack,
+    colorPickerPos,
+    setColorPickerPos,
+    bgPickerOpen,
+    setBgPickerOpen,
+    bgPickerAdvancedOpen,
+    setBgPickerAdvancedOpen,
+    midiPitchCenter,
+    setMidiPitchCenter,
+    repeatMode,
+    setRepeatMode,
+    seekHint,
+    setSeekHint,
+    playHint,
+    setPlayHint,
+    volumeHint,
+    setVolumeHint,
+    audioDropActive,
+    setAudioDropActive,
+    midiDropActive,
+    setMidiDropActive,
+    previewFileDropActive,
+    setPreviewFileDropActive,
+    allTrackColorPickerOpen,
+    setAllTrackColorPickerOpen,
+    allTrackColorAdvancedOpen,
+    setAllTrackColorAdvancedOpen,
+    trackColorAdvancedOpen,
+    setTrackColorAdvancedOpen,
+    playheadColorPickerOpen,
+    setPlayheadColorPickerOpen,
+    playheadColorAdvancedOpen,
+    setPlayheadColorAdvancedOpen,
+    particleColorPickerOpen,
+    setParticleColorPickerOpen,
+    particleColorAdvancedOpen,
+    setParticleColorAdvancedOpen,
+    markerEmojiPickerOpen,
+    setMarkerEmojiPickerOpen,
+    markerEmojiPickerPos,
+    setMarkerEmojiPickerPos,
+    aspectPreset,
+    setAspectPreset,
+    shortEdgeResolution,
+    setShortEdgeResolution,
+    exportBitrateMbps,
+    setExportBitrateMbps,
+    exportFps,
+    setExportFps,
+    isPreviewMaximized,
+    setIsPreviewMaximized,
+    isMaxControlBarVisible,
+    setIsMaxControlBarVisible,
+    leftPaneWidth,
+    setLeftPaneWidth,
+    rightPaneWidth,
+    setRightPaneWidth,
+    viewStartTime,
+    setViewStartTime,
+    viewDuration,
+    setViewDuration,
+    previewCanvasSize,
+    setPreviewCanvasSize,
+    safeAreaSize,
+    setSafeAreaSize,
+    ...trackVisualState,
+    ...inspectorState,
+    ...uploadToastState,
+  };
+}

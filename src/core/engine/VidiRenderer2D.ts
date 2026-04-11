@@ -1,17 +1,12 @@
 import { computeBackgroundPlacement } from './backgroundPlacement';
+import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerState, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
+import { easeOutExpo, hash01 } from './mathUtils';
 import type { AmbientDirection, ExportRenderOptions } from './renderOptions';
-
-const TRACK_COLORS = [
-    0x06b6d4, 0xf97316, 0x8b5cf6, 0x22c55e,
-    0xec4899, 0x3b82f6, 0xeab308, 0xef4444,
-    0x14b8a6, 0xd946ef, 0x84cc16, 0xf43f5e,
-    0x0ea5e9, 0xa855f7, 0xfb923c, 0x64748b,
-];
 
 function lightenColor(color: number, amount = 110): number {
     const r = Math.min(255, ((color >> 16) & 0xff) + amount);
@@ -37,8 +32,6 @@ function mixColor(colorA: number, colorB: number, t: number): number {
 function toHex(color: number): string {
     return '#' + color.toString(16).padStart(6, '0');
 }
-
-const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 
 function drawHeartPath(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, cx: number, cy: number, size: number) {
     const x = cx - size / 2;
@@ -66,15 +59,6 @@ function drawHeartPath(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingC
     );
     ctx.closePath();
 }
-const fract = (x: number) => x - Math.floor(x);
-const hash01 = (...vals: number[]) => {
-    let h = 0;
-    for (let i = 0; i < vals.length; i++) {
-        h += Math.sin(vals[i] * 12.9898 + h * 78.233) * 43758.5453;
-    }
-    return fract(Math.sin(h) * 43758.5453);
-};
-
 interface NoteRenderData {
     time: number;
     duration: number;
@@ -448,7 +432,7 @@ export class VidiRenderer2D {
                 const track = note.track ?? 0;
                 if (mutedTracks?.[track]) continue;
                 const orderIdx = trackOrderMap?.[track] ?? track;
-                const baseTrackColor = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
+                const baseTrackColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
                 const triggerColor = mixColor(lightenColor(baseTrackColor, 152), 0xffffff, 0.52);
 
                 const trackScroll = scrollStep * scrollScaleFor(orderIdx);
@@ -574,7 +558,7 @@ export class VidiRenderer2D {
             for (const track of allTracks) {
                 ctx.save();
                 ctx.filter = 'none';
-                const baseColor = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
+                const baseColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
                 const brightColor = lightenColor(baseColor);
                 const lineStyle = resolveTrackLineStyle(this.options, track);
                 const roundnessFactor = Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));

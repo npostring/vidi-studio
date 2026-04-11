@@ -2,6 +2,7 @@ import { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, EncodedVideoPa
 import { VidiRenderer2D } from '../engine/VidiRenderer2D';
 import type { MidiRenderData } from '../engine/VidiRenderer2D';
 import type { ExportRenderOptions } from '../engine/renderOptions';
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 
 self.onmessage = async (e: MessageEvent) => {
   const { options, midiData, audioData, type } = e.data as {
@@ -12,8 +13,8 @@ self.onmessage = async (e: MessageEvent) => {
   };
 
   try {
-    const worldWidth = options.width || 1280;
-    const worldHeight = options.height || 720;
+    const worldWidth = options.width || WORLD_WIDTH;
+    const worldHeight = options.height || WORLD_HEIGHT;
     const outputWidth = options.exportWidth || worldWidth;
     const outputHeight = options.exportHeight || worldHeight;
     const worldCanvas = new OffscreenCanvas(worldWidth, worldHeight);

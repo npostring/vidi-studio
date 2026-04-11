@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
-
-const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+import { clamp } from '../utils/number';
 
 export type NumberScrubberProps = {
   label: string;
@@ -153,4 +152,3 @@ export function NumberScrubber({
     </div>
   );
 }
-

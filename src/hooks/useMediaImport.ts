@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import type { ChangeEvent, DragEvent, MutableRefObject } from 'react';
 import { MidiParser, type MidiData } from '../core/audio/MidiParser';
+import { safeCloseAudioContext } from '../core/audio/audioContextUtils';
 import type { TrackSetting } from '../core/settings/settingsSchema';
 
 type ImportTexts = {
@@ -53,17 +54,6 @@ type UseMediaImportArgs = {
   setAudioDropActive: (value: boolean) => void;
   setMidiDropActive: (value: boolean) => void;
   setPreviewFileDropActive: (value: boolean) => void;
-};
-
-const safeCloseAudioContext = async (ctx: AudioContext | null) => {
-  if (!ctx) return;
-  try {
-    if (ctx.state !== 'closed') {
-      await ctx.close();
-    }
-  } catch (err) {
-    console.warn('AudioContext close failed:', err);
-  }
 };
 
 const isMidiFile = (file: File) => {
@@ -385,4 +375,3 @@ export const useMediaImport = ({
     processMidiFile,
   };
 };
-

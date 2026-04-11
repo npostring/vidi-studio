@@ -1,20 +1,14 @@
 import * as PIXI from 'pixi.js';
 import type { MidiData } from '../audio/MidiParser';
 import { computeBackgroundPlacement } from './backgroundPlacement';
+import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerState, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
+import { easeOutExpo, hash01 } from './mathUtils';
 import type { AmbientDirection, PreviewRenderOptions } from './renderOptions';
-
-const TRACK_COLORS = [
-  0x06b6d4, 0xf97316, 0x8b5cf6, 0x22c55e,
-  0xec4899, 0x3b82f6, 0xeab308, 0xef4444,
-  0x14b8a6, 0xd946ef, 0x84cc16, 0xf43f5e,
-  0x0ea5e9, 0xa855f7, 0xfb923c, 0x64748b,
-];
-const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 
 type NoteRect = {
   noteX: number;
@@ -78,15 +72,6 @@ function drawHeartPath(graphics: PIXI.Graphics, cx: number, cy: number, size: nu
   );
   graphics.closePath();
 }
-
-const fract = (x: number) => x - Math.floor(x);
-const hash01 = (...vals: number[]) => {
-  let h = 0;
-  for (let i = 0; i < vals.length; i++) {
-    h += Math.sin(vals[i] * 12.9898 + h * 78.233) * 43758.5453;
-  }
-  return fract(Math.sin(h) * 43758.5453);
-};
 
 export class VidiRenderer {
   public renderer: PIXI.Renderer | null = null;
@@ -599,7 +584,7 @@ export class VidiRenderer {
       const track = note.track ?? 0;
       if (mutedTracks?.[track]) continue;
       const orderIdx = trackOrderMap?.[track] ?? track;
-      const baseTrackColor = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
+      const baseTrackColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
       const triggerColor = mixColor(lightenColor(baseTrackColor, 152), 0xffffff, 0.52);
 
       const trackScroll = scrollStep * scrollScaleFor(orderIdx);
@@ -727,7 +712,7 @@ export class VidiRenderer {
       const g = this.getTrackGraphics(track);
       g.visible = true;
       g.filters = null;
-      const baseColor = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
+      const baseColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
       const brightColor = lightenColor(baseColor);
       const lineStyle = resolveTrackLineStyle(this.options, track);
       const roundnessFactor = Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));

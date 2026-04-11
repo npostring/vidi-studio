@@ -1,0 +1,156 @@
+import type { MutableRefObject } from 'react';
+import type { MidiData } from '../core/audio/MidiParser';
+
+type PlaybackControlsProps = {
+  playbackSeekRef: MutableRefObject<HTMLDivElement | null>;
+  tip: (en: string, ja: string) => string;
+  startPlaybackSeekEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
+  playbackSeekPct: number;
+  handleHorizZoom: (v: number) => void;
+  scrollSlider: number;
+  resetOnCtrlClick: (reset: () => void) => React.MouseEventHandler<HTMLElement>;
+  repeatMode: boolean;
+  setRepeatMode: React.Dispatch<React.SetStateAction<boolean>>;
+  text: {
+    tooltipRepeat: string;
+    tooltipUnmuteAudio: string;
+    tooltipMuteAudio: string;
+  };
+  togglePlay: () => void;
+  isPlaying: boolean;
+  formatTime: (s: number) => string;
+  currentTime: number;
+  duration: number;
+  isMuted: boolean;
+  setIsMuted: React.Dispatch<React.SetStateAction<boolean>>;
+  volume: number;
+  setVolume: React.Dispatch<React.SetStateAction<number>>;
+  defaultVolume: number;
+  midiData: MidiData | null;
+  togglePreviewMaximize: () => void;
+  isPreviewMaximized: boolean;
+};
+
+export function PlaybackControls({
+  playbackSeekRef,
+  tip,
+  startPlaybackSeekEdit,
+  playbackSeekPct,
+  handleHorizZoom,
+  scrollSlider,
+  resetOnCtrlClick,
+  repeatMode,
+  setRepeatMode,
+  text,
+  togglePlay,
+  isPlaying,
+  formatTime,
+  currentTime,
+  duration,
+  isMuted,
+  setIsMuted,
+  volume,
+  setVolume,
+  defaultVolume,
+  midiData,
+  togglePreviewMaximize,
+  isPreviewMaximized,
+}: PlaybackControlsProps) {
+  return (
+    <>
+      <div className="control-top-row">
+        <div
+          ref={playbackSeekRef}
+          className="playback-seekbar"
+          title={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
+          aria-label={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
+          onPointerDown={startPlaybackSeekEdit}
+        >
+          <div className="playback-seekbar-fill" style={{ width: `${playbackSeekPct}%` }}>
+            <span className="playback-seekbar-thumb" />
+          </div>
+        </div>
+        <div className="timeline-hzoom">
+          <button
+            className="timeline-zoom-btn"
+            title={tip('Zoom out horizontally', '横方向に縮小します')}
+            aria-label={tip('Zoom out horizontally', '横方向に縮小')}
+            onClick={() => handleHorizZoom(scrollSlider - 0.05)}
+          >−</button>
+          <input
+            className="timeline-zoom-slider timeline-zoom-slider--h"
+            type="range"
+            min="-1"
+            max="1"
+            step="0.01"
+            value={scrollSlider}
+            title={tip('Horizontal zoom bar (Ctrl + Wheel)', '横方向の拡大縮小バー (Ctrl + Wheel)')}
+            aria-label={tip('Horizontal zoom bar (Ctrl + Wheel)', '横方向の拡大縮小バー (Ctrl + Wheel)')}
+            onChange={e => handleHorizZoom(parseFloat(e.target.value))}
+            onClick={resetOnCtrlClick(() => handleHorizZoom(0))}
+          />
+          <button
+            className="timeline-zoom-btn"
+            title={tip('Zoom in horizontally', '横方向に拡大します')}
+            aria-label={tip('Zoom in horizontally', '横方向に拡大')}
+            onClick={() => handleHorizZoom(scrollSlider + 0.05)}
+          >+</button>
+        </div>
+      </div>
+      <div className="transport-bar">
+        <div className="transport-left">
+          <button className={`transport-btn${repeatMode ? ' active' : ''}`} onClick={() => setRepeatMode(m => !m)} title={text.tooltipRepeat}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
+            </svg>
+          </button>
+          <button className="transport-btn transport-btn--play" onClick={togglePlay} title={isPlaying ? tip('Pause (Space)', '一時停止 (Space)') : tip('Play (Space)', '再生 (Space)')}>
+            {isPlaying
+              ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>
+              : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21" /></svg>}
+          </button>
+          <span className="time-display">{formatTime(currentTime)} / {formatTime(duration)}</span>
+          <div className="volume-group">
+            <button className="transport-btn" onClick={() => setIsMuted(!isMuted)} title={isMuted ? text.tooltipUnmuteAudio : text.tooltipMuteAudio}>
+              {isMuted
+                ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z" /><line x1="23" y1="9" x2="17" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /><line x1="17" y1="9" x2="23" y2="15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg>
+                : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>}
+            </button>
+            <input
+              className="volume-slider" type="range" min="0" max="1" step="0.05"
+              value={isMuted ? 0 : volume}
+              onClick={resetOnCtrlClick(() => { setVolume(defaultVolume); setIsMuted(false); })}
+              onChange={e => {
+                const v = parseFloat(e.target.value);
+                setVolume(v);
+                if (v === 0) setIsMuted(true);
+                else if (isMuted) setIsMuted(false);
+              }}
+            />
+          </div>
+        </div>
+        <div className="transport-right">
+          <div className="bpm-display">
+            <span className="bpm-label">BPM</span>
+            <span className="bpm-value">{midiData?.bpm ?? '—'}</span>
+          </div>
+          <button
+            className="transport-btn"
+            onClick={togglePreviewMaximize}
+            title={isPreviewMaximized ? tip('Exit maximized preview (F)', '最大化表示を終了 (F)') : tip('Maximize preview (F)', 'プレビューを最大化 (F)')}
+          >
+            {isPreviewMaximized ? (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M9 9L3 3M3 8V3h5M15 15l6 6M16 21h5v-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M8 8L3 3M3 3v4M3 3h4M16 16l5 5M21 21v-4M21 21h-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}

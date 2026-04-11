@@ -1,3 +1,5 @@
+import { easeOutExpo } from './mathUtils';
+
 const easeInOutExpo = (t: number) => {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
@@ -7,7 +9,6 @@ const easeInOutExpo = (t: number) => {
 };
 const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 
 export const computeSinkAmount = (dt: number, duration: number) => {
   const attackTime = 0.14;
@@ -74,4 +75,3 @@ export const getDashedPattern = (noteH: number) => {
   const gap = Math.max(4, Math.round(dash * 0.75));
   return { dash, gap };
 };
-

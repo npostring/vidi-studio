@@ -1,0 +1,237 @@
+import { useCallback, type ChangeEvent } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
+import { DEFAULT_VOLUME, MUTE_STORAGE_KEY, VOLUME_STORAGE_KEY } from '../app/appConstants';
+import { EXPORT_BITRATE_PRESETS } from '../app/presets';
+import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
+import type { PresetDef, PresetMenuKey } from '../app/presets';
+import { useAppPersistence } from './useAppPersistence';
+import { buildPersistedSettingsV4, migratePersistedSettings } from '../core/settings/migrateSettings';
+import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
+import {
+  SETTINGS_STORAGE_KEY,
+  type AspectPreset,
+  type ExportFps,
+  type PersistedSettingsV4,
+  type SettingsTab,
+  type ShortEdgeResolution,
+  type TrackSetting,
+} from '../core/settings/settingsSchema';
+
+type StatusText = {
+  statusSettingsExported: string;
+  statusSettingsExportError: (message: string) => string;
+  statusSettingsImported: (fileName: string) => string;
+  statusSettingsImportError: (message: string) => string;
+};
+
+type UseSettingsPersistenceArgs = {
+  options: PreviewRenderOptions;
+  aspectPreset: AspectPreset;
+  shortEdgeResolution: ShortEdgeResolution;
+  defaultMarkerShape: MarkerShape;
+  trackSettings: Record<number, TrackSetting>;
+  scrollSlider: number;
+  pitchSlider: number;
+  volume: number;
+  isMuted: boolean;
+  repeatMode: boolean;
+  activeSettingsTab: SettingsTab;
+  exportBitrateMbps: number;
+  exportFps: ExportFps;
+  setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
+  setDefaultMarkerShape: Dispatch<SetStateAction<MarkerShape>>;
+  setTrackSettings: Dispatch<SetStateAction<Record<number, TrackSetting>>>;
+  setScrollSlider: Dispatch<SetStateAction<number>>;
+  setPitchSlider: Dispatch<SetStateAction<number>>;
+  setVolume: Dispatch<SetStateAction<number>>;
+  setIsMuted: Dispatch<SetStateAction<boolean>>;
+  setRepeatMode: Dispatch<SetStateAction<boolean>>;
+  setActiveSettingsTab: Dispatch<SetStateAction<SettingsTab>>;
+  setAspectPreset: Dispatch<SetStateAction<AspectPreset>>;
+  setShortEdgeResolution: Dispatch<SetStateAction<ShortEdgeResolution>>;
+  setExportBitrateMbps: Dispatch<SetStateAction<number>>;
+  setExportFps: Dispatch<SetStateAction<ExportFps>>;
+  setStatusMessage: Dispatch<SetStateAction<string>>;
+  setCustomPresetDef: Dispatch<SetStateAction<PresetDef | null>>;
+  setActivePreset: Dispatch<SetStateAction<PresetMenuKey>>;
+  setPresetMenuOpen: Dispatch<SetStateAction<boolean>>;
+  buildCustomPresetDefFromPersisted: (persisted: PersistedSettingsV4) => PresetDef;
+  clamp: (value: number, min: number, max: number) => number;
+  text: StatusText;
+};
+
+export const useSettingsPersistence = ({
+  options,
+  aspectPreset,
+  shortEdgeResolution,
+  defaultMarkerShape,
+  trackSettings,
+  scrollSlider,
+  pitchSlider,
+  volume,
+  isMuted,
+  repeatMode,
+  activeSettingsTab,
+  exportBitrateMbps,
+  exportFps,
+  setOptions,
+  setDefaultMarkerShape,
+  setTrackSettings,
+  setScrollSlider,
+  setPitchSlider,
+  setVolume,
+  setIsMuted,
+  setRepeatMode,
+  setActiveSettingsTab,
+  setAspectPreset,
+  setShortEdgeResolution,
+  setExportBitrateMbps,
+  setExportFps,
+  setStatusMessage,
+  setCustomPresetDef,
+  setActivePreset,
+  setPresetMenuOpen,
+  buildCustomPresetDefFromPersisted,
+  clamp,
+  text,
+}: UseSettingsPersistenceArgs) => {
+  const applyPersistedSettings = useCallback((persisted: PersistedSettingsV4) => {
+    const restoredOptions = { ...persisted.options };
+    const restoredSpeed = typeof restoredOptions.scrollSpeed === 'number' ? restoredOptions.scrollSpeed : 1;
+    const restoredSliderRaw = typeof persisted.scrollSlider === 'number'
+      ? clamp(persisted.scrollSlider, -1, 1)
+      : clamp(Math.log10(clamp(restoredSpeed, 0.1, 10)), -1, 1);
+    const speedFromSlider = Math.pow(10, restoredSliderRaw);
+    const speedMismatch = Math.abs(speedFromSlider - restoredSpeed) > 0.2;
+    const resolvedSlider = speedMismatch ? clamp(Math.log10(clamp(restoredSpeed, 0.1, 10)), -1, 1) : restoredSliderRaw;
+    restoredOptions.scrollSpeed = Math.pow(10, resolvedSlider);
+    restoredOptions.width = WORLD_WIDTH;
+    restoredOptions.height = WORLD_HEIGHT;
+    restoredOptions.backgroundFrameAspect = PREVIEW_BASE_ASPECT;
+    setOptions(prev => ({ ...prev, ...restoredOptions }));
+    setDefaultMarkerShape(persisted.defaultMarkerShape ?? 'diamond');
+    setTrackSettings(persisted.trackSettings ?? {});
+    setScrollSlider(resolvedSlider);
+    setPitchSlider(persisted.pitchSlider ?? 0.5);
+    setVolume(persisted.volume ?? DEFAULT_VOLUME);
+    setIsMuted(!!persisted.isMuted);
+    setRepeatMode(!!persisted.repeatMode);
+    setActiveSettingsTab(persisted.activeSettingsTab ?? 'style');
+    setAspectPreset(persisted.aspectPreset ?? '16:9');
+    setShortEdgeResolution(persisted.shortEdgeResolution ?? 1080);
+    setExportBitrateMbps(
+      EXPORT_BITRATE_PRESETS.includes((persisted.exportBitrateMbps ?? 20) as typeof EXPORT_BITRATE_PRESETS[number])
+        ? (persisted.exportBitrateMbps ?? 20)
+        : 20
+    );
+    setExportFps(persisted.exportFps === 30 ? 30 : 60);
+  }, [
+    clamp,
+    setActiveSettingsTab,
+    setAspectPreset,
+    setDefaultMarkerShape,
+    setExportBitrateMbps,
+    setExportFps,
+    setIsMuted,
+    setOptions,
+    setPitchSlider,
+    setRepeatMode,
+    setScrollSlider,
+    setShortEdgeResolution,
+    setTrackSettings,
+    setVolume,
+  ]);
+
+  const serializeCurrentSettings = useCallback(() => buildPersistedSettingsV4({
+    options,
+    aspectPreset,
+    shortEdgeResolution,
+    defaultMarkerShape,
+    trackSettings,
+    scrollSlider,
+    pitchSlider,
+    volume,
+    isMuted,
+    repeatMode,
+    activeSettingsTab,
+    exportBitrateMbps,
+    exportFps,
+  }), [
+    options,
+    aspectPreset,
+    shortEdgeResolution,
+    defaultMarkerShape,
+    trackSettings,
+    scrollSlider,
+    pitchSlider,
+    volume,
+    isMuted,
+    repeatMode,
+    activeSettingsTab,
+    exportBitrateMbps,
+    exportFps,
+  ]);
+
+  useAppPersistence({
+    settingsStorageKey: SETTINGS_STORAGE_KEY,
+    volumeStorageKey: VOLUME_STORAGE_KEY,
+    muteStorageKey: MUTE_STORAGE_KEY,
+    applyPersistedSettings,
+    migratePersistedSettings,
+    serializeCurrentSettings,
+    volume,
+    isMuted,
+    setVolume,
+    setIsMuted,
+    clamp,
+  });
+
+  const exportSettingsJson = useCallback(() => {
+    try {
+      const blob = new Blob([JSON.stringify(serializeCurrentSettings(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `vidi-settings-${Date.now()}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setStatusMessage(text.statusSettingsExported);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setStatusMessage(text.statusSettingsExportError(message));
+    }
+  }, [serializeCurrentSettings, setStatusMessage, text]);
+
+  const importSettingsJson = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const jsonText = await file.text();
+      const migrated = migratePersistedSettings(JSON.parse(jsonText));
+      applyPersistedSettings(migrated);
+      setCustomPresetDef(buildCustomPresetDefFromPersisted(migrated));
+      setActivePreset('custom');
+      setPresetMenuOpen(false);
+      setStatusMessage(text.statusSettingsImported(file.name));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setStatusMessage(text.statusSettingsImportError(message));
+    } finally {
+      e.target.value = '';
+    }
+  }, [
+    applyPersistedSettings,
+    buildCustomPresetDefFromPersisted,
+    setActivePreset,
+    setCustomPresetDef,
+    setPresetMenuOpen,
+    setStatusMessage,
+    text,
+  ]);
+
+  return {
+    exportSettingsJson,
+    importSettingsJson,
+    serializeCurrentSettings,
+  };
+};

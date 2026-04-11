@@ -1,4 +1,5 @@
 import type { MarkerShape, NoteRippleStyle, PreviewRenderOptions } from '../engine/renderOptions';
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 import type {
   AnyPersistedSettings,
   AspectPreset,
@@ -8,6 +9,7 @@ import type {
   ShortEdgeResolution,
   TrackSetting,
 } from './settingsSchema';
+import { clamp } from '../../utils/number';
 
 type BuildArgs = {
   options: PreviewRenderOptions;
@@ -24,8 +26,6 @@ type BuildArgs = {
   exportBitrateMbps: number;
   exportFps: ExportFps;
 };
-
-const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 const normalizeRoundness = (v: number | undefined) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
@@ -73,8 +73,8 @@ const normalizeTrackKey = (key: string) => {
 };
 
 const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'introDelay'> = {
-  width: 1280,
-  height: 720,
+  width: WORLD_WIDTH,
+  height: WORLD_HEIGHT,
   fps: 60,
   backgroundColor: 0x0c111d,
   scrollSpeed: 1,

@@ -2090,8 +2090,16 @@ body {
   flex: 1;
   min-height: 0;
   display: flex;
+  flex-direction: column;
   align-items: stretch;
   background: #05080f;
+}
+
+.preview-main-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
 }
 
 .app-shell.preview-maximized .preview-stage {

@@ -1,12 +1,9 @@
 import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
+import { DEFAULT_TRACK_COLORS } from '../core/engine/colorConstants';
 import type { AspectPreset, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
+import { PREVIEW_BASE_ASPECT } from '../core/config/defaults';
 
-export const TRACK_COLORS_UI = [
-  0x06b6d4, 0xf97316, 0x8b5cf6, 0x22c55e,
-  0xec4899, 0x3b82f6, 0xeab308, 0xef4444,
-  0x14b8a6, 0xd946ef, 0x84cc16, 0xf43f5e,
-  0x0ea5e9, 0xa855f7, 0xfb923c, 0xe11d48,
-];
+export const TRACK_COLORS_UI = [...DEFAULT_TRACK_COLORS];
 
 export const COLOR_PICKER_PALETTE = [
   0x06b6d4, 0x22d3ee, 0x0ea5e9, 0x3b82f6,
@@ -21,10 +18,6 @@ export const BG_PALETTE = [
   0x38bdf8, 0x22d3ee, 0x818cf8, 0xa78bfa,
   0xf472b6, 0xfb7185, 0xfbbf24, 0x4ade80,
 ];
-
-export const WORLD_WIDTH = 1280;
-export const WORLD_HEIGHT = 720;
-export const PREVIEW_BASE_ASPECT = 16 / 9;
 
 export const ASPECT_PRESETS: Record<AspectPreset, { ratio: number; width: number; height: number }> = {
   '16:9': { ratio: 16 / 9, width: 1920, height: 1080 },
@@ -286,7 +279,7 @@ export const PRESET_DEFS: Record<PresetKey, PresetDef> = {
 const toEven = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 export const getExportSize = (aspect: AspectPreset, shortEdge: ShortEdgeResolution) => {
-  const ratio = ASPECT_PRESETS[aspect]?.ratio ?? (16 / 9);
+  const ratio = ASPECT_PRESETS[aspect]?.ratio ?? PREVIEW_BASE_ASPECT;
   if (ratio >= 1) {
     const height = toEven(shortEdge);
     const width = toEven(height * ratio);
@@ -296,4 +289,3 @@ export const getExportSize = (aspect: AspectPreset, shortEdge: ShortEdgeResoluti
   const height = toEven(width / ratio);
   return { width, height };
 };
-
