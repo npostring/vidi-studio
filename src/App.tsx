@@ -3904,7 +3904,7 @@ function App() {
                     </section>
                     <section className="inspector-section">
                       <button className="inspector-section-head" onClick={() => toggleSection('project_storage')}>
-                        <span>{text.infoSection}</span><span>{sectionOpen.project_storage ? '−' : '+'}</span>
+                        <span>Info</span><span>{sectionOpen.project_storage ? '−' : '+'}</span>
                       </button>
                       {sectionOpen.project_storage && (
                         <div className="inspector-section-body">
