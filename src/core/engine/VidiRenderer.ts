@@ -1,6 +1,9 @@
 import * as PIXI from 'pixi.js';
 import type { MidiData } from '../audio/MidiParser';
 import { computeBackgroundPlacement } from './backgroundPlacement';
+import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
+import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
+import type { AmbientDirection, PreviewRenderOptions } from './renderOptions';
 
 const TRACK_COLORS = [
   0x06b6d4, 0xf97316, 0x8b5cf6, 0x22c55e,
@@ -30,11 +33,92 @@ function mixColor(colorA: number, colorB: number, t: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
-const easeInOutCubic = (t: number) =>
-  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-
-const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
+const easeInOutExpo = (t: number) => {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t < 0.5
+    ? Math.pow(2, 20 * t - 10) / 2
+    : (2 - Math.pow(2, -20 * t + 10)) / 2;
+};
+const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+function computeSinkAmount(dt: number, duration: number) {
+  const attackTime = 0.14;
+  const releaseTime = 0.28;
+  if (dt < 0) return 0;
+  const attackProgress = Math.min(1, dt / attackTime);
+  const attack = easeInOutSine(attackProgress);
+  const releaseStart = Math.max(duration, attackTime);
+  if (dt < releaseStart) {
+    return attack;
+  }
+  const heldAtRelease = 1;
+  const relProgress = Math.min(1, (dt - releaseStart) / releaseTime);
+  return heldAtRelease * (1 - easeInOutSine(relProgress));
+}
+
+function computeStretchScale(dt: number) {
+  const peakTime = 0.06;
+  const reboundTime = 0.04;
+  const settleTime = 0.1;
+  const peakScale = 1.75;
+  const reboundScale = 0.8;
+  if (dt < 0) return 1;
+  if (dt < peakTime) {
+    return 1 + (peakScale - 1) * easeInOutExpo(Math.min(1, dt / peakTime));
+  }
+  if (dt < peakTime + reboundTime) {
+    const reboundT = (dt - peakTime) / reboundTime;
+    return peakScale + (reboundScale - peakScale) * easeInOutSine(reboundT);
+  }
+  if (dt < peakTime + reboundTime + settleTime) {
+    const settleT = (dt - peakTime - reboundTime) / settleTime;
+    return reboundScale + (1 - reboundScale) * easeOutCubic(settleT);
+  }
+  return 1;
+}
+
+function computeGlowAlpha(dt: number, duration: number) {
+  const attackTime = 0.07;
+  const releaseTime = 0.08;
+  if (dt < 0) return 0;
+  const releaseStart = Math.max(duration, attackTime);
+  const attack = easeOutCubic(Math.min(1, dt / attackTime));
+  if (dt < releaseStart) {
+    return 0.22 + 0.78 * attack;
+  }
+  const relT = Math.min(1, (dt - releaseStart) / releaseTime);
+  return 0.58 * (1 - easeInOutSine(relT));
+}
+
+function drawHeartPath(graphics: PIXI.Graphics, cx: number, cy: number, size: number) {
+  const x = cx - size / 2;
+  const y = cy - size / 2;
+  graphics.moveTo(cx, y + size * 0.86);
+  graphics.bezierCurveTo(
+    x + size * 0.08, y + size * 0.58,
+    x + size * 0.02, y + size * 0.33,
+    x + size * 0.22, y + size * 0.22,
+  );
+  graphics.bezierCurveTo(
+    x + size * 0.38, y + size * 0.12,
+    x + size * 0.5, y + size * 0.24,
+    cx, y + size * 0.36,
+  );
+  graphics.bezierCurveTo(
+    x + size * 0.5, y + size * 0.24,
+    x + size * 0.62, y + size * 0.12,
+    x + size * 0.78, y + size * 0.22,
+  );
+  graphics.bezierCurveTo(
+    x + size * 0.98, y + size * 0.33,
+    x + size * 0.92, y + size * 0.58,
+    cx, y + size * 0.86,
+  );
+  graphics.closePath();
+}
+
 const fract = (x: number) => x - Math.floor(x);
 const hash01 = (...vals: number[]) => {
   let h = 0;
@@ -44,56 +128,14 @@ const hash01 = (...vals: number[]) => {
   return fract(Math.sin(h) * 43758.5453);
 };
 
-export interface RenderOptions {
-  width: number;
-  height: number;
-  fps: number;
-  backgroundColor: number;
-  backgroundImageOpacity?: number;
-  backgroundFrameAspect?: number;
-  scrollSpeed: number;
-  backgroundImageBitmap?: ImageBitmap | null;
-  introDelay: number;
-  trackColors?: Record<number, number>;
-  noteHeight?: number;
-  pitchMin?: number;
-  pitchMax?: number;
-  mutedTracks?: Record<number, boolean>;
-  markerShape?: 'rect' | 'diamond' | 'heart' | 'none';
-  defaultMarkerShape?: 'rect' | 'diamond' | 'heart' | 'none';
-  trackMarkerShapes?: Record<number, 'rect' | 'diamond' | 'heart' | 'none'>;
-  trackLineStyles?: Record<number, 'solid' | 'outline' | 'gradient' | 'dashed'>;
-  perspectiveAmount?: number;
-  trackOrder?: Record<number, number>;
-  showPlayheadLine?: boolean;
-  noteLineStyle?: 'solid' | 'outline' | 'gradient' | 'dashed';
-  noteRoundness?: number;
-  noteRippleStyle?: 'none' | 'ring' | 'spark' | 'flare';
-  ambientEnabled?: boolean;
-  ambientParticleAmount?: number;
-  ambientParticleSize?: number;
-  ambientDriftSpeed?: number;
-  ambientOpacity?: number;
-  ambientDirection?: 'top_down' | 'right_left';
-  bloomEnabled?: boolean;
-  bloomIntensity?: number;
-  bloomRadius?: number;
-  offsetTime?: number;
-  cameraReactionEnabled?: boolean;
-  cameraReactionPunch?: number;
-  cameraReactionShake?: number;
-  cameraReactionDecay?: number;
-  cameraReactionSourceTrack?: number | null;
-  cameraReactionPeriodic?: 'off' | 'quarter' | 'bar';
-}
-
 export class VidiRenderer {
   public renderer: PIXI.Renderer | null = null;
   public stage: PIXI.Container | null = null;
-  private options: RenderOptions;
+  private options: PreviewRenderOptions;
   private container: PIXI.Container | null = null;
   private ambientGraphics: PIXI.Graphics | null = null;
   private notesLayer: PIXI.Container | null = null;
+  private markerEmojiLayer: PIXI.Container | null = null;
   private overlayGraphics: PIXI.Graphics | null = null;
   private rippleGraphics: PIXI.Graphics | null = null;
   private bloomSprite: PIXI.Sprite | null = null;
@@ -105,6 +147,7 @@ export class VidiRenderer {
   private viewportWidth: number;
   private viewportHeight: number;
   private trackGraphics = new Map<number, PIXI.Graphics>();
+  private markerEmojiPool: PIXI.Text[] = [];
   private rippleEffects: Array<{
     kind: 'ring' | 'spark' | 'flare';
     x: number;
@@ -118,8 +161,8 @@ export class VidiRenderer {
   }> = [];
   private triggeredRippleIds = new Set<string>();
   private lastRippleTime: number | null = null;
-  private lastCameraPeriodicStep: number | null = null;
   private ambientParticles: Array<{
+    resetCount: number;
     x: number;
     y: number;
     sizeMul: number;
@@ -141,10 +184,21 @@ export class VidiRenderer {
     lastTime: null as number | null,
   };
 
-  constructor(options: RenderOptions) {
+  constructor(options: PreviewRenderOptions) {
     this.options = options;
     this.viewportWidth = options.width;
     this.viewportHeight = options.height;
+  }
+
+  private getAmbientParticleSeed(index: number, resetCount: number, direction: AmbientDirection) {
+    return hashSeed(
+      this.options.width,
+      this.options.height,
+      index,
+      resetCount,
+      direction === 'right_left' ? 1 : 0,
+      this.options.ambientParticleAmount ?? 0,
+    );
   }
 
   private applyViewportTransform() {
@@ -173,6 +227,7 @@ export class VidiRenderer {
 
   private resetAmbientParticle(
     p: {
+      resetCount: number;
       x: number;
       y: number;
       sizeMul: number;
@@ -183,25 +238,28 @@ export class VidiRenderer {
       life: number;
       age: number;
     },
+    index: number,
     initial: boolean,
-    direction: 'top_down' | 'right_left'
+    direction: AmbientDirection
   ) {
     const width = this.options.width;
     const height = this.options.height;
+    if (!initial) p.resetCount += 1;
+    const rng = createDeterministicRng(this.getAmbientParticleSeed(index, p.resetCount, direction));
     if (direction === 'right_left') {
-      p.x = initial ? Math.random() * width : (width + 8 + Math.random() * 24);
-      p.y = Math.random() * height;
+      p.x = initial ? sampleRange(rng, 0, width) : sampleRange(rng, width + 8, width + 32);
+      p.y = sampleRange(rng, 0, height);
     } else {
-      p.x = Math.random() * width;
-      p.y = initial ? Math.random() * height : (-8 - Math.random() * 24);
+      p.x = sampleRange(rng, 0, width);
+      p.y = initial ? sampleRange(rng, 0, height) : sampleRange(rng, -32, -8);
     }
-    p.sizeMul = 0.7 + Math.random() * 0.9;
-    p.speedMul = 0.6 + Math.random() * 1.1;
-    p.swayAmp = 2 + Math.random() * 12;
-    p.swayFreq = 0.12 + Math.random() * 0.55;
-    p.swayPhase = Math.random() * Math.PI * 2;
-    p.life = 6 + Math.random() * 10;
-    p.age = initial ? Math.random() * p.life : 0;
+    p.sizeMul = sampleRange(rng, 0.7, 1.6);
+    p.speedMul = sampleRange(rng, 0.6, 1.7);
+    p.swayAmp = sampleRange(rng, 2, 14);
+    p.swayFreq = sampleRange(rng, 0.12, 0.67);
+    p.swayPhase = sampleRange(rng, 0, Math.PI * 2);
+    p.life = sampleRange(rng, 6, 16);
+    p.age = initial ? sampleRange(rng, 0, p.life) : 0;
   }
 
   private renderAmbientParticles(time: number) {
@@ -221,6 +279,7 @@ export class VidiRenderer {
 
     while (this.ambientParticles.length < amount) {
       const p = {
+        resetCount: 0,
         x: 0,
         y: 0,
         sizeMul: 1,
@@ -231,7 +290,7 @@ export class VidiRenderer {
         life: 8,
         age: 0,
       };
-      this.resetAmbientParticle(p, true, direction);
+      this.resetAmbientParticle(p, this.ambientParticles.length, true, direction);
       this.ambientParticles.push(p);
     }
     if (this.ambientParticles.length > amount) {
@@ -248,7 +307,8 @@ export class VidiRenderer {
     const width = this.options.width;
     const height = this.options.height;
 
-    for (const p of this.ambientParticles) {
+    for (let index = 0; index < this.ambientParticles.length; index++) {
+      const p = this.ambientParticles[index];
       p.age += dt;
       if (direction === 'right_left') {
         p.x -= (12 + 42 * p.speedMul) * driftSpeed * dt;
@@ -256,7 +316,7 @@ export class VidiRenderer {
         if (p.y < -8) p.y = height + 8;
         if (p.y > height + 8) p.y = -8;
         if (p.x < -8 || p.age >= p.life) {
-          this.resetAmbientParticle(p, false, direction);
+          this.resetAmbientParticle(p, index, false, direction);
         }
       } else {
         p.y += (12 + 42 * p.speedMul) * driftSpeed * dt;
@@ -264,7 +324,7 @@ export class VidiRenderer {
         if (p.x < -8) p.x = width + 8;
         if (p.x > width + 8) p.x = -8;
         if (p.y > height + 8 || p.age >= p.life) {
-          this.resetAmbientParticle(p, false, direction);
+          this.resetAmbientParticle(p, index, false, direction);
         }
       }
 
@@ -275,38 +335,12 @@ export class VidiRenderer {
       const r = Math.max(0.5, Math.min(4, baseSize * p.sizeMul));
       this.ambientGraphics.beginPath();
       this.ambientGraphics.arc(p.x, p.y, r, 0, Math.PI * 2);
-      this.ambientGraphics.fill({ color: 0xffffff, alpha });
+      this.ambientGraphics.fill({ color: this.options.ambientParticleColor ?? 0xffffff, alpha });
     }
   }
 
   private updateCameraReaction(time: number) {
-    const decay = Math.max(0, Math.min(1, this.options.cameraReactionDecay ?? 0.5));
-    const dtRaw = this.cameraState.lastTime === null ? (1 / 60) : (time - this.cameraState.lastTime);
-    const dt = Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtRaw) ? dtRaw : (1 / 60)));
-    const frameScale = dt * 60;
-    this.cameraState.lastTime = time;
-
-    const velDamping = Math.max(0.32, 0.76 - decay * 0.22);
-    const posDamping = Math.max(0.5, 0.9 - decay * 0.2);
-    this.cameraState.x += this.cameraState.vx * frameScale;
-    this.cameraState.y += this.cameraState.vy * frameScale;
-    this.cameraState.vx *= Math.pow(velDamping, frameScale);
-    this.cameraState.vy *= Math.pow(velDamping, frameScale);
-    this.cameraState.x *= Math.pow(posDamping, frameScale);
-    this.cameraState.y *= Math.pow(posDamping, frameScale);
-
-    const spring = 0.2 + decay * 0.24;
-    const punchDamping = Math.max(0.28, 0.74 - decay * 0.2);
-    this.cameraState.punch += this.cameraState.punchV * frameScale;
-    this.cameraState.punchV -= this.cameraState.punch * spring * frameScale;
-    this.cameraState.punchV *= Math.pow(punchDamping, frameScale);
-    this.cameraState.punch *= Math.pow(0.88 - decay * 0.22, frameScale);
-    if (Math.abs(this.cameraState.punch) < 0.00001) this.cameraState.punch = 0;
-
-    const offsetX = Math.max(-32, Math.min(32, this.cameraState.x));
-    const offsetY = Math.max(-32, Math.min(32, this.cameraState.y));
-    const scale = 1 + Math.max(0, Math.min(0.12, this.cameraState.punch));
-    return { offsetX, offsetY, scale };
+    return computeCameraReactionStep(this.options, this.cameraState, time);
   }
 
   private applyCameraReactionTransform(offsetX: number, offsetY: number, scale: number) {
@@ -324,7 +358,7 @@ export class VidiRenderer {
     applyToDisplay(this.bloomSpriteSecondary);
   }
 
-  private triggerCameraReaction(track: number, forced = false) {
+  private triggerCameraReaction(track: number, eventSeed: number, forced = false) {
     if (!this.options.cameraReactionEnabled) return;
     const sourceTrack = this.options.cameraReactionSourceTrack;
     if (!forced && (typeof sourceTrack !== 'number' || track !== sourceTrack)) return;
@@ -332,53 +366,24 @@ export class VidiRenderer {
     const shakeStrength = Math.max(0, Math.min(1, this.options.cameraReactionShake ?? 0.5));
     if (punchStrength <= 0.0001 && shakeStrength <= 0.0001) return;
 
-    const angle = Math.random() * Math.PI * 2;
-    const shakeKick = (0.35 + Math.random() * 0.55) * shakeStrength * 3;
+    const rng = createDeterministicRng(hashSeed(eventSeed, track, forced ? 1 : 0));
+    const angle = sampleRange(rng, 0, Math.PI * 2);
+    const shakeKick = sampleRange(rng, 0.35, 0.9) * shakeStrength * 3;
     this.cameraState.vx += Math.cos(angle) * shakeKick;
     this.cameraState.vy += Math.sin(angle) * shakeKick;
-    this.cameraState.punchV += (0.02 + Math.random() * 0.03) * punchStrength;
+    this.cameraState.punchV += sampleRange(rng, 0.02, 0.05) * punchStrength;
   }
 
-  private triggerPeriodicCameraReaction(time: number, bpm?: number) {
-    if (!this.options.cameraReactionEnabled) {
-      this.lastCameraPeriodicStep = null;
-      return;
-    }
-    if (typeof this.options.cameraReactionSourceTrack === 'number') {
-      this.lastCameraPeriodicStep = null;
-      return;
-    }
-    const mode = this.options.cameraReactionPeriodic ?? 'off';
-    if (mode === 'off') {
-      this.lastCameraPeriodicStep = null;
-      return;
-    }
-    const safeBpm = Math.max(1, bpm ?? 120);
-    const beatSec = 60 / safeBpm;
-    const periodSec = mode === 'bar' ? beatSec * 4 : beatSec;
-    const step = Math.floor(time / periodSec);
-    if (this.lastCameraPeriodicStep === null) {
-      this.lastCameraPeriodicStep = step;
-      return;
-    }
-    if (step > this.lastCameraPeriodicStep) {
-      const triggerCount = Math.min(4, step - this.lastCameraPeriodicStep);
-      for (let i = 0; i < triggerCount; i++) {
-        this.triggerCameraReaction(-1, true);
-      }
-    }
-    this.lastCameraPeriodicStep = step;
-  }
 
   async init(canvas?: HTMLCanvasElement | OffscreenCanvas) {
     this.renderer = await PIXI.autoDetectRenderer({
-        view: canvas as PIXI.ICanvas,
-        width: this.viewportWidth,
-        height: this.viewportHeight,
-        background: this.options.backgroundColor,
-        resolution: 1,
-        antialias: true,
-        hello: false,
+      view: canvas as PIXI.ICanvas,
+      width: this.viewportWidth,
+      height: this.viewportHeight,
+      background: this.options.backgroundColor,
+      resolution: 1,
+      antialias: true,
+      hello: false,
     }) as PIXI.Renderer;
     this.renderer.background.color = this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor;
 
@@ -386,6 +391,7 @@ export class VidiRenderer {
     this.container = new PIXI.Container();
     this.ambientGraphics = new PIXI.Graphics();
     this.notesLayer = new PIXI.Container();
+    this.markerEmojiLayer = new PIXI.Container();
     this.overlayGraphics = new PIXI.Graphics();
     this.rippleGraphics = new PIXI.Graphics();
     this.rippleGraphics.blendMode = 'add';
@@ -402,6 +408,7 @@ export class VidiRenderer {
     this.stage.addChild(this.container);
     this.container.addChild(this.ambientGraphics);
     this.container.addChild(this.notesLayer);
+    this.container.addChild(this.markerEmojiLayer);
     this.container.addChild(this.overlayGraphics);
     this.container.addChild(this.rippleGraphics);
     this.stage.addChild(this.bloomSprite);
@@ -418,13 +425,13 @@ export class VidiRenderer {
     this.applyViewportTransform();
   }
 
-  public updateOptions(newOptions: Partial<RenderOptions>) {
+  public updateOptions(newOptions: Partial<PreviewRenderOptions>) {
     this.options = { ...this.options, ...newOptions };
     if (this.renderer && (newOptions.backgroundColor !== undefined || newOptions.backgroundImageBitmap !== undefined)) {
-        this.renderer.background.color = this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor;
+      this.renderer.background.color = this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor;
     }
     if (this.renderer && (newOptions.width !== undefined || newOptions.height !== undefined)) {
-        this.applyViewportTransform();
+      this.applyViewportTransform();
     }
   }
 
@@ -434,23 +441,23 @@ export class VidiRenderer {
 
     // Swap background sprite when the ImageBitmap identity changes
     if (this.options.backgroundImageBitmap !== this.bgBitmap) {
-        if (this.bgSprite) {
-            this.stage.removeChild(this.bgSprite);
-            this.bgSprite.destroy(true);
-            this.bgSprite = null;
-        }
-        this.bgBitmap = this.options.backgroundImageBitmap ?? null;
-        if (this.bgBitmap) {
-            const texture = PIXI.Texture.from(this.bgBitmap);
-            this.bgSprite = new PIXI.Sprite(texture);
-            this.bgSprite.anchor.set(0, 0);
-            this.bgSprite.alpha = Math.max(0, Math.min(1, this.options.backgroundImageOpacity ?? 1));
-            this.stage.addChildAt(this.bgSprite, 0);
-            this.fitBackgroundImage();
-            this.renderer.background.color = 0x000000;
-        } else {
-            this.renderer.background.color = this.options.backgroundColor;
-        }
+      if (this.bgSprite) {
+        this.stage.removeChild(this.bgSprite);
+        this.bgSprite.destroy(true);
+        this.bgSprite = null;
+      }
+      this.bgBitmap = this.options.backgroundImageBitmap ?? null;
+      if (this.bgBitmap) {
+        const texture = PIXI.Texture.from(this.bgBitmap);
+        this.bgSprite = new PIXI.Sprite(texture);
+        this.bgSprite.anchor.set(0, 0);
+        this.bgSprite.alpha = Math.max(0, Math.min(1, this.options.backgroundImageOpacity ?? 1));
+        this.stage.addChildAt(this.bgSprite, 0);
+        this.fitBackgroundImage();
+        this.renderer.background.color = 0x000000;
+      } else {
+        this.renderer.background.color = this.options.backgroundColor;
+      }
     }
     if (this.bgSprite) {
       this.fitBackgroundImage();
@@ -466,6 +473,7 @@ export class VidiRenderer {
       g.clear();
       g.visible = false;
     });
+    this.hideUnusedMarkerEmojis(0);
 
     if (midiData && midiData.notes.length > 0) {
       this.renderPianoRoll(time, midiData);
@@ -512,6 +520,29 @@ export class VidiRenderer {
     this.renderer.render(this.stage);
   }
 
+  private getMarkerEmojiSprite(index: number): PIXI.Text {
+    const existing = this.markerEmojiPool[index];
+    if (existing) return existing;
+    const sprite = new PIXI.Text({
+      text: '',
+      style: {
+        fontFamily: '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif',
+        fontSize: 64,
+      },
+    });
+    sprite.anchor.set(0.5);
+    sprite.visible = false;
+    this.markerEmojiPool[index] = sprite;
+    this.markerEmojiLayer?.addChild(sprite);
+    return sprite;
+  }
+
+  private hideUnusedMarkerEmojis(visibleCount: number) {
+    for (let i = visibleCount; i < this.markerEmojiPool.length; i++) {
+      this.markerEmojiPool[i].visible = false;
+    }
+  }
+
   private renderPianoRoll(time: number, midiData: MidiData) {
     if (!this.rippleGraphics || !this.overlayGraphics || !this.notesLayer) return;
     const width = this.options.width;
@@ -526,10 +557,9 @@ export class VidiRenderer {
     const noteScale = 36 / pitchRange;
     const NOTE_H = (this.options.noteHeight ?? 10) * noteScale;
     const MARKER_PAD = 8;
-    const MARKER_W = 16;
+    const MARKER_SIZE_MULTIPLIER = 1.3;
     const SINK_AMOUNT = 12;
-    const ATTACK_TIME = 0.05;
-    const RELEASE_TIME = 0.18;
+    const RELEASE_TIME = 0.34;
     const DEPTH_FALLOFF = 0.25;
 
     // Smooth interpolation between 0.1s-resolution stored MIDI values
@@ -542,19 +572,25 @@ export class VidiRenderer {
       return v0 + (v1 - v0) * (t - k0) * 10;
     };
 
-    const vibrato   = getInterpolated(midiData.cc1, time);
-    const waveBase  = Math.sin(time * 12 * Math.PI) * (vibrato / 127) * 7;
+    const vibrato = getInterpolated(midiData.cc1, time);
+    const waveBase = Math.sin(time * 12 * Math.PI) * (vibrato / 127) * 7;
     const pitchBend = getInterpolated(midiData.pitchBend, time);
-    const pbBase    = -pitchBend * 2 * SEMITONE;
+    const pbBase = -pitchBend * 2 * SEMITONE;
 
-    const MARKER_ATTACK = 0.02;
-    const MARKER_RELEASE = 0.04;
-
-    type NoteRect = { noteX: number; noteY: number; noteW: number; noteH: number; alpha: number };
+    const MARKER_ATTACK = 0.18;
+    const MARKER_RELEASE = 0.22;
+    type NoteRect = {
+      noteX: number;
+      noteY: number;
+      noteW: number;
+      noteH: number;
+      alpha: number;
+    };
     type MarkerInfo = { cy: number; dt: number; duration: number };
     const inactiveByTrack = new Map<number, NoteRect[]>();
-    const activeByTrack   = new Map<number, NoteRect[]>();
-    const markersByTrack  = new Map<number, MarkerInfo[]>();
+    const activeByTrack = new Map<number, NoteRect[]>();
+    const markersByTrack = new Map<number, MarkerInfo[]>();
+    let markerEmojiIndex = 0;
 
     const mutedTracks = this.options.mutedTracks;
     const trackOrderMap = this.options.trackOrder;
@@ -563,22 +599,21 @@ export class VidiRenderer {
 
     // Unified perspective decay (orderIdx = visual position, 0 = closest)
     const decay = (orderIdx: number) => 1 - Math.exp(-orderIdx * DEPTH_FALLOFF);
-    const depthScaleFor  = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.65;
-    const sizeScaleFor   = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.28;
-    const scrollScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.35;
+    const depthScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.65;
+    const sizeScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.28;
+    const scrollScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.45;
     const centerY = height / 2;
 
     if (this.options.showPlayheadLine) {
       this.overlayGraphics.beginPath();
       this.overlayGraphics.rect(centerX - 1, 0, 2, height);
-      this.overlayGraphics.fill({ color: 0xffffff, alpha: 0.32 });
+      this.overlayGraphics.fill({ color: this.options.playheadColor ?? 0xffffff, alpha: 0.32 });
     }
 
     const prevTime = this.lastRippleTime;
     if (prevTime !== null && time < prevTime - 0.001) {
       this.triggeredRippleIds.clear();
       this.rippleEffects = [];
-      this.lastCameraPeriodicStep = null;
       this.cameraState.x = 0;
       this.cameraState.y = 0;
       this.cameraState.vx = 0;
@@ -588,48 +623,55 @@ export class VidiRenderer {
       this.cameraState.lastTime = time;
     }
     const allowTriggerByTime = prevTime === null || (time - prevTime) <= 0.18;
-    const rippleStyle = this.options.noteRippleStyle ?? 'none';
-    this.triggerPeriodicCameraReaction(time, midiData.bpm);
+    const rippleStyle = this.options.noteRippleStyle ?? 'ring';
+    const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
 
     midiData.notes.forEach((note, noteIdx) => {
       const track = note.track ?? 0;
       if (mutedTracks?.[track]) return;
       const orderIdx = trackOrderMap?.[track] ?? track;
-      const triggerColor = lightenColor(this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length]);
+      const baseTrackColor = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
+      const triggerColor = mixColor(lightenColor(baseTrackColor, 152), 0xffffff, 0.52);
 
       const trackScroll = scrollStep * scrollScaleFor(orderIdx);
-      const noteX = centerX + (note.time - time) * trackScroll;
-      const noteW = Math.max(4, note.duration * trackScroll);
+      const baseNoteX = centerX + (note.time - time) * trackScroll;
+      const baseNoteW = Math.max(4, note.duration * trackScroll);
 
-      if (noteX + noteW <= 0 || noteX >= width) return;
+      if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) return;
 
       const depthScale = depthScaleFor(orderIdx);
-      const sizeScale  = sizeScaleFor(orderIdx);
-      const noteH      = NOTE_H * sizeScale;
-      const baseY      = (pMax - note.pitch) * SEMITONE - (noteH - NOTE_H) / 2;
-      const dt             = time - note.time;
-      const isActive       = dt >= 0 && dt < note.duration;
+      const sizeScale = sizeScaleFor(orderIdx);
+      const noteH = NOTE_H * sizeScale;
+      const baseY = (pMax - note.pitch) * SEMITONE - (noteH - NOTE_H) / 2;
+      const dt = time - note.time;
+      const isActive = dt >= 0 && dt < note.duration;
       const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
 
       let sinkOffset = 0;
+      let stretchHeightScale = 1;
       if (isActive || isJustReleased) {
         if (isActive) {
-          // Attack: quick ease-in then hold at max while note ON (fixed amount, no perspective)
-          const eased = easeInOutCubic(Math.min(1, dt / ATTACK_TIME));
-          sinkOffset = SINK_AMOUNT * eased * depthScale;
+          if (noteAnimationStyle === 'stretch') {
+            stretchHeightScale = computeStretchScale(dt);
+          } else {
+            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
+          }
         } else {
-          // Release: smooth ease-out after note OFF
-          const relProgress = (dt - note.duration) / RELEASE_TIME;
-          const eased = easeOutQuart(1 - relProgress);
-          sinkOffset = SINK_AMOUNT * eased * depthScale;
+          if (noteAnimationStyle === 'stretch') {
+            stretchHeightScale = computeStretchScale(dt);
+          } else if (noteAnimationStyle === 'sink') {
+            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
+          }
         }
       }
 
       const rawY = baseY + waveBase * depthScale + pbBase * depthScale + sinkOffset;
+      const stretchedNoteH = noteH * stretchHeightScale;
       // Perspective Y compression toward vertical vanishing point (screen center)
       const noteMid = rawY + noteH / 2;
       const compressedMid = centerY + (noteMid - centerY) * sizeScale;
-      const noteY = compressedMid - noteH / 2;
+      const noteX = baseNoteX;
+      const noteY = compressedMid - stretchedNoteH / 2;
 
       if (allowTriggerByTime) {
         const crossed = prevTime === null
@@ -639,7 +681,8 @@ export class VidiRenderer {
           const triggerId = `${noteIdx}:${track}:${note.time.toFixed(4)}:${note.pitch}`;
           if (!this.triggeredRippleIds.has(triggerId)) {
             this.triggeredRippleIds.add(triggerId);
-            this.triggerCameraReaction(track);
+            const noteSeed = hashSeed(track, noteIdx, note.time, note.pitch);
+            this.triggerCameraReaction(track, noteSeed);
             if (rippleStyle === 'none') return;
             if (rippleStyle === 'spark') {
               const sparkCount = 6 + Math.floor(hash01(track, noteIdx, note.time, note.pitch) * 3);
@@ -652,7 +695,7 @@ export class VidiRenderer {
               this.rippleEffects.push({
                 kind: 'spark',
                 x: centerX,
-                y: noteY + noteH / 2,
+                y: compressedMid,
                 color: triggerColor,
                 scale: Math.max(0.55, Math.min(1, sizeScale)),
                 createdAt: time,
@@ -663,7 +706,7 @@ export class VidiRenderer {
               this.rippleEffects.push({
                 kind: 'flare',
                 x: centerX,
-                y: noteY + noteH / 2,
+                y: compressedMid,
                 color: triggerColor,
                 scale: Math.max(0.55, Math.min(1, sizeScale)),
                 createdAt: time,
@@ -674,7 +717,7 @@ export class VidiRenderer {
               this.rippleEffects.push({
                 kind: 'ring',
                 x: centerX,
-                y: noteY + noteH / 2,
+                y: compressedMid,
                 color: triggerColor,
                 scale: Math.max(0.55, Math.min(1, sizeScale)),
                 createdAt: time,
@@ -687,21 +730,26 @@ export class VidiRenderer {
       }
 
       const alpha = 1;
+      const glowAlpha = computeGlowAlpha(dt, note.duration);
 
       if (isActive) {
         if (!activeByTrack.has(track)) activeByTrack.set(track, []);
-        activeByTrack.get(track)!.push({ noteX, noteY, noteW, noteH, alpha });
+        activeByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
         if (!markersByTrack.has(track)) markersByTrack.set(track, []);
-        markersByTrack.get(track)!.push({ cy: noteY + noteH / 2, dt, duration: note.duration });
+        markersByTrack.get(track)!.push({ cy: compressedMid, dt, duration: note.duration });
       } else if (isJustReleased) {
         // Also add markers for just-released notes (for fade-out animation)
         if (!markersByTrack.has(track)) markersByTrack.set(track, []);
-        markersByTrack.get(track)!.push({ cy: noteY + noteH / 2, dt, duration: note.duration });
-        if (!activeByTrack.has(track)) activeByTrack.set(track, []);
-        activeByTrack.get(track)!.push({ noteX, noteY, noteW, noteH, alpha });
+        markersByTrack.get(track)!.push({ cy: compressedMid, dt, duration: note.duration });
+        if (!inactiveByTrack.has(track)) inactiveByTrack.set(track, []);
+        inactiveByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+        if (glowAlpha > 0.01) {
+          if (!activeByTrack.has(track)) activeByTrack.set(track, []);
+          activeByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+        }
       } else {
         if (!inactiveByTrack.has(track)) inactiveByTrack.set(track, []);
-        inactiveByTrack.get(track)!.push({ noteX, noteY, noteW, noteH, alpha });
+        inactiveByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
       }
     });
 
@@ -716,9 +764,9 @@ export class VidiRenderer {
       const g = this.getTrackGraphics(track);
       g.visible = true;
       g.filters = null;
-      const baseColor   = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
+      const baseColor = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
       const brightColor = lightenColor(baseColor);
-      const lineStyle = this.options.trackLineStyles?.[track] ?? this.options.noteLineStyle ?? 'solid';
+      const lineStyle = resolveTrackLineStyle(this.options, track);
       const roundnessFactor = Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));
       const outlineWidth = 2;
       const gradientStart = mixColor(baseColor, 0xffffff, 0.3);
@@ -744,8 +792,8 @@ export class VidiRenderer {
           }
         };
         if (lineStyle === 'dashed' && note.noteW > 8) {
-          const dash = 14;
-          const gap = 8;
+          const dash = Math.max(6, Math.min(10, Math.round(note.noteH)));
+          const gap = Math.max(4, Math.round(dash * 0.75));
           let x = note.noteX;
           const end = note.noteX + note.noteW;
           while (x < end) {
@@ -754,34 +802,57 @@ export class VidiRenderer {
             x += dash + gap;
           }
         } else if (lineStyle === 'gradient' && note.noteW > 4) {
-          const segments = Math.max(4, Math.min(24, Math.round(note.noteW / 14)));
-          const segmentW = note.noteW / segments;
+          // Pixi.Graphics has no native linear-gradient fill; we approximate with dense strips.
+          // To avoid visible seams between strips, draw a slight overlap.
           const baseStart = color === brightColor ? brightGradientStart : gradientStart;
           const baseEnd = color === brightColor ? brightGradientEnd : gradientEnd;
+          // Tiny notes tend to lose rounded corners with strip-based fills.
+          // Use a single rounded segment so Rounded is still visible.
+          // Keep this threshold a bit generous to avoid edge-cases around tiny notes.
+          const tinyGradientRoundedCutoff = Math.max(14, note.noteH * 2.4);
+          if (roundnessFactor > 0 && note.noteW <= tinyGradientRoundedCutoff) {
+            const t = 0.5;
+            drawSegment(note.noteX, note.noteW, mixColor(baseStart, baseEnd, t), true);
+            return;
+          }
           const maxR = Math.min(note.noteH / 2, note.noteW / 2) * roundnessFactor;
           if (maxR <= 0.001 || note.noteW <= maxR * 2 + 2) {
+            const segments = Math.max(10, Math.min(140, Math.round(note.noteW / 5.5)));
+            const segmentW = note.noteW / segments;
+            const overlap = Math.max(0.35, Math.min(0.8, segmentW * 0.22));
             for (let i = 0; i < segments; i++) {
-              const x = note.noteX + segmentW * i;
-              const w = (i === segments - 1) ? (note.noteX + note.noteW - x) : segmentW;
-              const t = segments <= 1 ? 0 : i / (segments - 1);
-              drawSegment(x, w, mixColor(baseStart, baseEnd, t), false);
+              const segStart = note.noteX + i * segmentW;
+              const segEnd = i === segments - 1 ? (note.noteX + note.noteW) : (segStart + segmentW);
+              const center = (segStart + segEnd) * 0.5;
+              const t = Math.max(0, Math.min(1, (center - note.noteX) / note.noteW));
+              const x = i === 0 ? segStart : (segStart - overlap * 0.5);
+              const w = i === segments - 1
+                ? (segEnd - x)
+                : (segEnd - x + overlap);
+              drawSegment(x, w, mixColor(baseStart, baseEnd, t), maxR > 0.001);
             }
           } else {
-            const leftColor = baseStart;
-            const rightColor = baseEnd;
+            const leftCapW = maxR * 2;
+            const rightCapW = maxR * 2;
+            drawSegment(note.noteX, leftCapW, baseStart, true);
+            drawSegment(note.noteX + note.noteW - rightCapW, rightCapW, baseEnd, true);
             const midStart = note.noteX + maxR;
             const midEnd = note.noteX + note.noteW - maxR;
-            drawSegment(note.noteX, maxR * 2, leftColor, true);
-            drawSegment(note.noteX + note.noteW - maxR * 2, maxR * 2, rightColor, true);
             const midW = Math.max(0, midEnd - midStart);
-            if (midW > 0) {
-              const midSegments = Math.max(4, Math.min(24, Math.round(midW / 12)));
-              const midSegW = midW / midSegments;
-              for (let i = 0; i < midSegments; i++) {
-                const x = midStart + i * midSegW;
-                const w = (i === midSegments - 1) ? (midStart + midW - x) : midSegW;
-                const t = midSegments <= 1 ? 0 : i / (midSegments - 1);
-                drawSegment(x, w, mixColor(leftColor, rightColor, t), false);
+            if (midW > 0.001) {
+              const segments = Math.max(8, Math.min(128, Math.round(midW / 5.5)));
+              const segmentW = midW / segments;
+              const overlap = Math.max(0.3, Math.min(0.7, segmentW * 0.2));
+              for (let i = 0; i < segments; i++) {
+                const segStart = midStart + i * segmentW;
+                const segEnd = i === segments - 1 ? midEnd : (segStart + segmentW);
+                const center = (segStart + segEnd) * 0.5;
+                const t = Math.max(0, Math.min(1, (center - note.noteX) / note.noteW));
+                const x = i === 0 ? segStart : (segStart - overlap * 0.5);
+                const w = i === segments - 1
+                  ? (segEnd - x)
+                  : (segEnd - x + overlap);
+                drawSegment(x, w, mixColor(baseStart, baseEnd, t), false);
               }
             }
           }
@@ -808,40 +879,65 @@ export class VidiRenderer {
       // Markers (with scale animation + shape)
       const markers = markersByTrack.get(track);
       if (markers?.length) {
-        const shape = this.options.trackMarkerShapes?.[track] ?? this.options.defaultMarkerShape ?? this.options.markerShape ?? 'diamond';
+        const markerColor = mixColor(baseColor, brightColor, 0.35);
+        const shape = resolveTrackMarkerShape(this.options, track);
         if (shape === 'none') continue;
+        const markerEmoji = (this.options.markerEmoji ?? '⭐').trim() || '⭐';
         for (const { cy, dt: mDt, duration: mDur } of markers) {
           let scale: number;
+          let alpha: number;
           if (mDt < mDur) {
-            scale = easeOutQuart(Math.min(1, mDt / MARKER_ATTACK));
+            if (mDt < MARKER_ATTACK) {
+              const t = Math.min(1, mDt / MARKER_ATTACK);
+              const eased = easeOutExpo(t);
+              scale = 0.08 + 0.92 * eased;
+              alpha = 1;
+            } else {
+              const settleT = Math.min(1, (mDt - MARKER_ATTACK) / 0.16);
+              const eased = easeOutCubic(settleT);
+              scale = 1 - 0.18 * eased;
+              alpha = 1;
+            }
           } else {
-            const relT = (mDt - mDur) / MARKER_RELEASE;
-            scale = easeOutQuart(1 - Math.min(1, relT));
+            const relT = Math.min(1, (mDt - mDur) / MARKER_RELEASE);
+            const remain = 1 - easeInOutExpo(relT);
+            scale = remain;
+            alpha = 1;
           }
-          if (scale <= 0) continue;
+          if (scale <= 0.08) continue;
           const trackSize = sizeScaleFor(orderOf(track));
-          const sz = (NOTE_H + MARKER_PAD * 2) * trackSize * scale;
+          const sz = (NOTE_H + MARKER_PAD * 2) * trackSize * scale * MARKER_SIZE_MULTIPLIER;
+          if (shape === 'emoji') {
+            const emojiSprite = this.getMarkerEmojiSprite(markerEmojiIndex++);
+            if (emojiSprite.text !== markerEmoji) emojiSprite.text = markerEmoji;
+            const emojiSize = Math.max(10, Math.round(sz * 1.37));
+            if (emojiSprite.style.fontSize !== emojiSize) {
+              emojiSprite.style.fontSize = emojiSize;
+            }
+            emojiSprite.alpha = alpha;
+            emojiSprite.position.set(centerX, cy);
+            emojiSprite.scale.set(1);
+            emojiSprite.visible = true;
+            continue;
+          }
           g.beginPath();
           if (shape === 'diamond') {
-            g.moveTo(centerX, cy - sz / 2);
-            g.lineTo(centerX + sz / 2, cy);
-            g.lineTo(centerX, cy + sz / 2);
-            g.lineTo(centerX - sz / 2, cy);
+            const diamondSize = sz * 1.2;
+            g.moveTo(centerX, cy - diamondSize / 2);
+            g.lineTo(centerX + diamondSize / 2, cy);
+            g.lineTo(centerX, cy + diamondSize / 2);
+            g.lineTo(centerX - diamondSize / 2, cy);
             g.closePath();
           } else if (shape === 'heart') {
-            const r = sz / 4;
-            g.moveTo(centerX, cy + sz * 0.35);
-            g.arc(centerX - r, cy - r * 0.2, r, Math.PI * 0.75, 0);
-            g.arc(centerX + r, cy - r * 0.2, r, Math.PI, Math.PI * 0.25);
-            g.closePath();
+            drawHeartPath(g, centerX, cy, sz * 1.4);
           } else {
-            const mW = MARKER_W * scale * noteScale * trackSize;
-            g.rect(centerX - mW / 2, cy - sz / 2, mW, sz);
+            g.rect(centerX - sz / 2, cy - sz / 2, sz, sz);
           }
-          g.fill(baseColor);
+          g.fill({ color: markerColor, alpha });
         }
       }
     }
+    this.hideUnusedMarkerEmojis(markerEmojiIndex);
 
     // Ensure layer order follows depth: far -> near.
     allTracks.forEach((track, idx) => {
@@ -861,17 +957,17 @@ export class VidiRenderer {
         const maxRadius = (ripple.radius ?? 28) * scale;
         const growth = 1 - Math.pow(1 - t, 2.35);
         const radius = Math.max(1, maxRadius * growth);
-        const alpha = Math.min(1, 1.2 * Math.pow(1 - t, 1.05));
+        const alpha = Math.min(1, 1.34 * Math.pow(1 - t, 0.98));
         if (alpha <= 0.001) continue;
         const flash = Math.max(0, 1 - t * 6);
         if (flash > 0.001) {
           this.rippleGraphics.beginPath();
           this.rippleGraphics.arc(ripple.x, ripple.y, (1.8 + flash * 3.2) * scale, 0, Math.PI * 2);
-          this.rippleGraphics.fill({ color: 0xffffff, alpha: flash * 0.45 });
+          this.rippleGraphics.fill({ color: 0xffffff, alpha: flash * 0.58 });
         }
         this.rippleGraphics.beginPath();
         this.rippleGraphics.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
-        this.rippleGraphics.stroke({ color: ripple.color, alpha, width: (1 + (1 - t) * 0.7) * scale });
+        this.rippleGraphics.stroke({ color: ripple.color, alpha, width: (1.2 + (1 - t) * 0.9) * scale });
       } else if (ripple.kind === 'spark') {
         const sparks = ripple.sparks ?? [];
         const sparkAlpha = Math.pow(1 - t, 1.75);
@@ -883,10 +979,10 @@ export class VidiRenderer {
         if (flashAlpha > 0.001) {
           this.rippleGraphics.beginPath();
           this.rippleGraphics.arc(ripple.x, ripple.y, (3.2 + (1 - t) * 5.4) * scale, 0, Math.PI * 2);
-          this.rippleGraphics.fill({ color: 0xffffff, alpha: flashAlpha * 0.8 });
+          this.rippleGraphics.fill({ color: 0xffffff, alpha: flashAlpha * 0.95 });
           this.rippleGraphics.beginPath();
           this.rippleGraphics.arc(ripple.x, ripple.y, (5.8 + (1 - t) * 9.6) * scale, 0, Math.PI * 2);
-          this.rippleGraphics.fill({ color: ripple.color, alpha: flashAlpha * 0.34 });
+          this.rippleGraphics.fill({ color: ripple.color, alpha: flashAlpha * 0.46 });
         }
         for (const spark of sparks) {
           const endR = (spark.length * launch + spark.speed * t * 0.32) * scale;
@@ -903,14 +999,14 @@ export class VidiRenderer {
           this.rippleGraphics.beginPath();
           this.rippleGraphics.moveTo(startX, startY);
           this.rippleGraphics.lineTo(midX, midY);
-          this.rippleGraphics.stroke({ color: ripple.color, alpha: sparkAlpha * 1.28, width: 1.5 * scale });
+          this.rippleGraphics.stroke({ color: ripple.color, alpha: sparkAlpha * 1.45, width: 1.8 * scale });
           this.rippleGraphics.beginPath();
           this.rippleGraphics.moveTo(midX, midY);
           this.rippleGraphics.lineTo(endX, endY);
-          this.rippleGraphics.stroke({ color: ripple.color, alpha: sparkAlpha * 0.45, width: 0.85 * scale });
+          this.rippleGraphics.stroke({ color: ripple.color, alpha: sparkAlpha * 0.62, width: 1.05 * scale });
           this.rippleGraphics.beginPath();
           this.rippleGraphics.arc(endX, endY, (0.8 + (1 - t) * 0.8) * scale, 0, Math.PI * 2);
-          this.rippleGraphics.fill({ color: ripple.color, alpha: sparkAlpha * 0.35 });
+          this.rippleGraphics.fill({ color: ripple.color, alpha: sparkAlpha * 0.48 });
         }
       } else {
         const flareRadius = (ripple.radius ?? 18) * (0.35 + eased * 1.2) * scale;
@@ -938,15 +1034,18 @@ export class VidiRenderer {
 
   public destroy() {
     if (this.renderer) {
-        this.renderer.destroy(true);
-        this.renderer = null;
+      this.renderer.destroy(true);
+      this.renderer = null;
     }
     this.stage = null;
     this.container = null;
     this.notesLayer = null;
+    this.markerEmojiLayer = null;
     this.overlayGraphics = null;
     this.rippleGraphics = null;
     this.trackGraphics.clear();
+    this.markerEmojiPool.forEach((sprite) => sprite.destroy());
+    this.markerEmojiPool = [];
     if (this.bloomTexture) {
       this.bloomTexture.destroy(true);
       this.bloomTexture = null;
@@ -959,7 +1058,6 @@ export class VidiRenderer {
     this.rippleEffects = [];
     this.triggeredRippleIds.clear();
     this.lastRippleTime = null;
-    this.lastCameraPeriodicStep = null;
     this.lastAmbientTime = null;
     this.ambientParticles = [];
     this.ambientGraphics = null;

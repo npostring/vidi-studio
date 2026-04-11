@@ -1,56 +1,11 @@
 import { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, EncodedVideoPacketSource, EncodedAudioPacketSource, EncodedPacket } from 'mediabunny';
 import { VidiRenderer2D } from '../engine/VidiRenderer2D';
 import type { MidiRenderData } from '../engine/VidiRenderer2D';
-
-interface WorkerOptions {
-  width: number;
-  height: number;
-  exportWidth?: number;
-  exportHeight?: number;
-  exportBitrateMbps?: number;
-  fps: number;
-  backgroundColor: number;
-  backgroundImageOpacity?: number;
-  backgroundFrameAspect?: number;
-  scrollSpeed: number;
-  backgroundImageBitmap?: ImageBitmap | null;
-  introDelay: number;
-  trackColors?: Record<number, number>;
-  noteHeight?: number;
-  pitchMin?: number;
-  pitchMax?: number;
-  mutedTracks?: Record<number, boolean>;
-  markerShape?: 'rect' | 'diamond' | 'heart' | 'none';
-  defaultMarkerShape?: 'rect' | 'diamond' | 'heart' | 'none';
-  trackMarkerShapes?: Record<number, 'rect' | 'diamond' | 'heart' | 'none'>;
-  trackLineStyles?: Record<number, 'solid' | 'outline' | 'gradient' | 'dashed'>;
-  perspectiveAmount?: number;
-  trackOrder?: Record<number, number>;
-  showPlayheadLine?: boolean;
-  noteLineStyle?: 'solid' | 'outline' | 'gradient' | 'dashed';
-  noteRoundness?: number;
-  noteRippleStyle?: 'none' | 'ring' | 'spark' | 'flare';
-  ambientEnabled?: boolean;
-  ambientParticleAmount?: number;
-  ambientParticleSize?: number;
-  ambientDriftSpeed?: number;
-  ambientOpacity?: number;
-  ambientDirection?: 'top_down' | 'right_left';
-  bloomEnabled?: boolean;
-  bloomIntensity?: number;
-  bloomRadius?: number;
-  offsetTime?: number;
-  cameraReactionEnabled?: boolean;
-  cameraReactionPunch?: number;
-  cameraReactionShake?: number;
-  cameraReactionDecay?: number;
-  cameraReactionSourceTrack?: number | null;
-  cameraReactionPeriodic?: 'off' | 'quarter' | 'bar';
-}
+import type { ExportRenderOptions } from '../engine/renderOptions';
 
 self.onmessage = async (e: MessageEvent) => {
   const { options, midiData, audioData, type } = e.data as {
-    options: WorkerOptions;
+    options: ExportRenderOptions;
     midiData: MidiRenderData & { duration: number };
     audioData: { sampleRate: number; channels: Float32Array[] } | null;
     type: 'mp4' | 'webm';
@@ -69,45 +24,9 @@ self.onmessage = async (e: MessageEvent) => {
     if (!outputCtx) throw new Error("Failed to get output 2D context");
 
     const renderer = new VidiRenderer2D({
+      ...options,
       width: worldWidth,
       height: worldHeight,
-      backgroundColor: options.backgroundColor,
-      backgroundImageOpacity: options.backgroundImageOpacity,
-      backgroundFrameAspect: options.backgroundFrameAspect,
-      scrollSpeed: options.scrollSpeed,
-      backgroundImageBitmap: options.backgroundImageBitmap,
-      introDelay: options.introDelay,
-      trackColors: options.trackColors,
-      noteHeight: options.noteHeight,
-      pitchMin: options.pitchMin,
-      pitchMax: options.pitchMax,
-      mutedTracks: options.mutedTracks,
-      markerShape: options.markerShape,
-      defaultMarkerShape: options.defaultMarkerShape,
-      trackMarkerShapes: options.trackMarkerShapes,
-      trackLineStyles: options.trackLineStyles,
-      perspectiveAmount: options.perspectiveAmount,
-      trackOrder: options.trackOrder,
-      showPlayheadLine: options.showPlayheadLine,
-      noteLineStyle: options.noteLineStyle,
-      noteRoundness: options.noteRoundness,
-      noteRippleStyle: options.noteRippleStyle,
-      ambientEnabled: options.ambientEnabled,
-      ambientParticleAmount: options.ambientParticleAmount,
-      ambientParticleSize: options.ambientParticleSize,
-      ambientDriftSpeed: options.ambientDriftSpeed,
-      ambientOpacity: options.ambientOpacity,
-      ambientDirection: options.ambientDirection,
-      bloomEnabled: options.bloomEnabled,
-      bloomIntensity: options.bloomIntensity,
-      bloomRadius: options.bloomRadius,
-      offsetTime: options.offsetTime,
-      cameraReactionEnabled: options.cameraReactionEnabled,
-      cameraReactionPunch: options.cameraReactionPunch,
-      cameraReactionShake: options.cameraReactionShake,
-      cameraReactionDecay: options.cameraReactionDecay,
-      cameraReactionSourceTrack: options.cameraReactionSourceTrack,
-      cameraReactionPeriodic: options.cameraReactionPeriodic,
     });
 
     const target = new BufferTarget();
