@@ -72,6 +72,162 @@ const normalizeTrackKey = (key: string) => {
   return Number.isFinite(num) ? num : null;
 };
 
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'introDelay'> = {
+  width: 1280,
+  height: 720,
+  fps: 60,
+  backgroundColor: 0x0c111d,
+  scrollSpeed: 1,
+  introDelay: 0,
+};
+
+const asFiniteNumber = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const asBoolean = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
+const asString = (v: unknown) => (typeof v === 'string' ? v : undefined);
+const asMarkerShape = (v: unknown): MarkerShape | undefined => {
+  if (v === 'rect' || v === 'diamond' || v === 'heart' || v === 'none' || v === 'emoji') return normalizeMarkerShape(v);
+  return undefined;
+};
+const asLineStyle = (v: unknown) => (
+  v === 'solid' || v === 'outline' || v === 'gradient' || v === 'dashed' ? v : undefined
+);
+const asAnimationStyle = (v: unknown) => (v === 'sink' || v === 'stretch' ? v : undefined);
+const asAmbientDirection = (v: unknown) => (v === 'top_down' || v === 'right_left' ? v : undefined);
+
+const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundImageBitmap'> => {
+  const src = isObject(raw) ? raw : {};
+  const options: Omit<PreviewRenderOptions, 'backgroundImageBitmap'> = {
+    ...DEFAULT_OPTIONS,
+  };
+  const num = (k: string) => asFiniteNumber(src[k]);
+  const bool = (k: string) => asBoolean(src[k]);
+  const str = (k: string) => asString(src[k]);
+
+  options.width = num('width') ?? options.width;
+  options.height = num('height') ?? options.height;
+  options.fps = num('fps') ?? options.fps;
+  options.backgroundColor = num('backgroundColor') ?? options.backgroundColor;
+  options.scrollSpeed = num('scrollSpeed') ?? options.scrollSpeed;
+  options.introDelay = num('introDelay') ?? options.introDelay;
+
+  const backgroundImageOpacity = num('backgroundImageOpacity');
+  if (backgroundImageOpacity !== undefined) options.backgroundImageOpacity = clamp(backgroundImageOpacity, 0, 1);
+  const backgroundFrameAspect = num('backgroundFrameAspect');
+  if (backgroundFrameAspect !== undefined) options.backgroundFrameAspect = backgroundFrameAspect;
+  const noteHeight = num('noteHeight');
+  if (noteHeight !== undefined) options.noteHeight = noteHeight;
+  const pitchMin = num('pitchMin');
+  if (pitchMin !== undefined) options.pitchMin = pitchMin;
+  const pitchMax = num('pitchMax');
+  if (pitchMax !== undefined) options.pitchMax = pitchMax;
+
+  const markerShape = asMarkerShape(src.markerShape);
+  if (markerShape) options.markerShape = markerShape;
+  const defaultMarkerShape = asMarkerShape(src.defaultMarkerShape);
+  if (defaultMarkerShape) options.defaultMarkerShape = defaultMarkerShape;
+  const markerEmoji = str('markerEmoji');
+  if (markerEmoji !== undefined) options.markerEmoji = markerEmoji;
+
+  const perspectiveAmount = num('perspectiveAmount');
+  if (perspectiveAmount !== undefined) options.perspectiveAmount = perspectiveAmount;
+  const showPlayheadLine = bool('showPlayheadLine');
+  if (showPlayheadLine !== undefined) options.showPlayheadLine = showPlayheadLine;
+  const playheadColor = num('playheadColor');
+  if (playheadColor !== undefined) options.playheadColor = playheadColor;
+  const noteRoundness = num('noteRoundness');
+  if (noteRoundness !== undefined) options.noteRoundness = noteRoundness;
+  const noteRippleStyle = src.noteRippleStyle;
+  if (noteRippleStyle !== undefined) options.noteRippleStyle = normalizeRippleStyle(noteRippleStyle);
+  const noteLineStyle = asLineStyle(src.noteLineStyle);
+  if (noteLineStyle) options.noteLineStyle = noteLineStyle;
+  const noteAnimationStyle = asAnimationStyle(src.noteAnimationStyle);
+  if (noteAnimationStyle) options.noteAnimationStyle = noteAnimationStyle;
+
+  const ambientEnabled = bool('ambientEnabled');
+  if (ambientEnabled !== undefined) options.ambientEnabled = ambientEnabled;
+  const ambientDirection = asAmbientDirection(src.ambientDirection);
+  if (ambientDirection) options.ambientDirection = ambientDirection;
+  const ambientParticleAmount = num('ambientParticleAmount');
+  if (ambientParticleAmount !== undefined) options.ambientParticleAmount = ambientParticleAmount;
+  const ambientParticleSize = num('ambientParticleSize');
+  if (ambientParticleSize !== undefined) options.ambientParticleSize = ambientParticleSize;
+  const ambientDriftSpeed = num('ambientDriftSpeed');
+  if (ambientDriftSpeed !== undefined) options.ambientDriftSpeed = ambientDriftSpeed;
+  const ambientOpacity = num('ambientOpacity');
+  if (ambientOpacity !== undefined) options.ambientOpacity = clamp(ambientOpacity, 0, 1);
+  const ambientParticleColor = num('ambientParticleColor');
+  if (ambientParticleColor !== undefined) options.ambientParticleColor = ambientParticleColor;
+
+  const bloomEnabled = bool('bloomEnabled');
+  if (bloomEnabled !== undefined) options.bloomEnabled = bloomEnabled;
+  const bloomIntensity = num('bloomIntensity');
+  if (bloomIntensity !== undefined) options.bloomIntensity = bloomIntensity;
+  const bloomRadius = num('bloomRadius');
+  if (bloomRadius !== undefined) options.bloomRadius = bloomRadius;
+  const offsetTime = num('offsetTime');
+  if (offsetTime !== undefined) options.offsetTime = offsetTime;
+
+  const cameraReactionEnabled = bool('cameraReactionEnabled');
+  if (cameraReactionEnabled !== undefined) options.cameraReactionEnabled = cameraReactionEnabled;
+  const cameraReactionPunch = num('cameraReactionPunch');
+  if (cameraReactionPunch !== undefined) options.cameraReactionPunch = clamp(cameraReactionPunch, 0, 1);
+  const cameraReactionShake = num('cameraReactionShake');
+  if (cameraReactionShake !== undefined) options.cameraReactionShake = clamp(cameraReactionShake, 0, 1);
+  const cameraReactionSourceTrack = src.cameraReactionSourceTrack;
+  if (cameraReactionSourceTrack === null || typeof cameraReactionSourceTrack === 'number') {
+    options.cameraReactionSourceTrack = cameraReactionSourceTrack;
+  }
+
+  if (isObject(src.trackColors)) {
+    const next: Record<number, number> = {};
+    for (const [k, v] of Object.entries(src.trackColors)) {
+      const key = normalizeTrackKey(k);
+      if (key === null) continue;
+      if (typeof v === 'number' && Number.isFinite(v)) next[key] = v;
+    }
+    options.trackColors = next;
+  }
+  if (isObject(src.trackMarkerShapes)) {
+    const next: Record<number, MarkerShape> = {};
+    for (const [k, v] of Object.entries(src.trackMarkerShapes)) {
+      const key = normalizeTrackKey(k);
+      if (key === null) continue;
+      const shape = asMarkerShape(v);
+      if (shape) next[key] = shape;
+    }
+    options.trackMarkerShapes = next;
+  }
+  if (isObject(src.trackLineStyles)) {
+    const next: Record<number, 'solid' | 'outline' | 'gradient' | 'dashed'> = {};
+    for (const [k, v] of Object.entries(src.trackLineStyles)) {
+      const key = normalizeTrackKey(k);
+      if (key === null) continue;
+      const style = asLineStyle(v);
+      if (style) next[key] = style;
+    }
+    options.trackLineStyles = next;
+  }
+  if (isObject(src.trackOrder)) {
+    const next: Record<number, number> = {};
+    for (const [k, v] of Object.entries(src.trackOrder)) {
+      const key = normalizeTrackKey(k);
+      if (key === null) continue;
+      if (typeof v === 'number' && Number.isFinite(v)) next[key] = v;
+    }
+    options.trackOrder = next;
+  }
+  if (isObject(src.mutedTracks)) {
+    const next: Record<number, boolean> = {};
+    for (const [k, v] of Object.entries(src.mutedTracks)) {
+      const key = normalizeTrackKey(k);
+      if (key === null) continue;
+      if (typeof v === 'boolean') next[key] = v;
+    }
+    options.mutedTracks = next;
+  }
+  return options;
+};
+
 const buildTrackSettings = (
   options: Partial<Omit<PreviewRenderOptions, 'backgroundImageBitmap'>> | undefined,
   trackSettings: Record<number, TrackSetting> | undefined
@@ -107,7 +263,7 @@ const buildTrackSettings = (
 };
 
 export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): PersistedSettingsV4 => {
-  const options = { ...input.options };
+  const options = sanitizeOptions(input.options);
   options.noteRoundness = normalizeRoundness(options.noteRoundness);
   options.noteRippleStyle = normalizeRippleStyle(options.noteRippleStyle);
   options.ambientParticleSize = normalizeAmbientSize(options.ambientParticleSize);
@@ -131,7 +287,7 @@ export const migratePersistedSettings = (input: unknown): PersistedSettingsV4 =>
   const defaultMarkerShape = parsed.defaultMarkerShape ?? parsed.markerShape ?? 'diamond';
   const migrated: PersistedSettingsV4 = {
     version: 4,
-    options: { ...parsed.options } as Omit<PreviewRenderOptions, 'backgroundImageBitmap'>,
+    options: sanitizeOptions(parsed.options),
     aspectPreset: parsed.aspectPreset,
     shortEdgeResolution: parsed.shortEdgeResolution,
     defaultMarkerShape,

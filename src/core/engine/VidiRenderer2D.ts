@@ -1,6 +1,9 @@
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
+import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
+import { computeGlowAlpha, computeMarkerState, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
+import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import type { AmbientDirection, ExportRenderOptions } from './renderOptions';
 
 const TRACK_COLORS = [
@@ -35,64 +38,7 @@ function toHex(color: number): string {
     return '#' + color.toString(16).padStart(6, '0');
 }
 
-const easeInOutExpo = (t: number) => {
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    return t < 0.5
-        ? Math.pow(2, 20 * t - 10) / 2
-        : (2 - Math.pow(2, -20 * t + 10)) / 2;
-};
-const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
-function computeSinkAmount(dt: number, duration: number) {
-    const attackTime = 0.14;
-    const releaseTime = 0.28;
-    if (dt < 0) return 0;
-    const attackProgress = Math.min(1, dt / attackTime);
-    const attack = easeInOutSine(attackProgress);
-    const releaseStart = Math.max(duration, attackTime);
-    if (dt < releaseStart) {
-        return attack;
-    }
-    const heldAtRelease = 1;
-    const relProgress = Math.min(1, (dt - releaseStart) / releaseTime);
-    return heldAtRelease * (1 - easeInOutSine(relProgress));
-}
-
-function computeStretchScale(dt: number) {
-    const peakTime = 0.06;
-    const reboundTime = 0.04;
-    const settleTime = 0.1;
-    const peakScale = 1.75;
-    const reboundScale = 0.8;
-    if (dt < 0) return 1;
-    if (dt < peakTime) {
-        return 1 + (peakScale - 1) * easeInOutExpo(Math.min(1, dt / peakTime));
-    }
-    if (dt < peakTime + reboundTime) {
-        const reboundT = (dt - peakTime) / reboundTime;
-        return peakScale + (reboundScale - peakScale) * easeInOutSine(reboundT);
-    }
-    if (dt < peakTime + reboundTime + settleTime) {
-        const settleT = (dt - peakTime - reboundTime) / settleTime;
-        return reboundScale + (1 - reboundScale) * easeOutCubic(settleT);
-    }
-    return 1;
-}
-
-function computeGlowAlpha(dt: number, duration: number) {
-    const attackTime = 0.07;
-    const releaseTime = 0.08;
-    if (dt < 0) return 0;
-    const releaseStart = Math.max(duration, attackTime);
-    const attack = easeOutCubic(Math.min(1, dt / attackTime));
-    if (dt < releaseStart) {
-        return 0.22 + 0.78 * attack;
-    }
-    const relT = Math.min(1, (dt - releaseStart) / releaseTime);
-    return 0.58 * (1 - easeInOutSine(relT));
-}
 
 function drawHeartPath(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, cx: number, cy: number, size: number) {
     const x = cx - size / 2;
@@ -135,6 +81,14 @@ interface NoteRenderData {
     pitch: number;
     track: number;
 }
+type NoteRect = {
+    noteX: number;
+    noteY: number;
+    noteW: number;
+    noteH: number;
+    alpha: number;
+};
+type MarkerInfo = { cy: number; dt: number; duration: number };
 
 export interface MidiRenderData {
     notes: NoteRenderData[];
@@ -160,7 +114,14 @@ export class VidiRenderer2D {
         radius?: number;
         sparks?: Array<{ angle: number; length: number; speed: number; phase: number }>;
     }> = [];
-    private triggeredRippleIds = new Set<string>();
+    private triggeredRippleIds = new Map<string, number>();
+    private noteWindowIndex: NoteWindowIndex<NoteRenderData> | null = null;
+    private noteWindowSource: MidiRenderData | null = null;
+    private inactiveByTrack = new Map<number, NoteRect[]>();
+    private activeByTrack = new Map<number, NoteRect[]>();
+    private markersByTrack = new Map<number, MarkerInfo[]>();
+    private trackPresence = new Set<number>();
+    private sortedTracksScratch: number[] = [];
     private lastRippleTime: number | null = null;
     private ambientParticles: Array<{
         resetCount: number;
@@ -339,6 +300,22 @@ export class VidiRenderer2D {
         ctx.restore();
     }
 
+    private resetBuckets() {
+        this.inactiveByTrack.forEach((v) => { v.length = 0; });
+        this.activeByTrack.forEach((v) => { v.length = 0; });
+        this.markersByTrack.forEach((v) => { v.length = 0; });
+        this.trackPresence.clear();
+        this.sortedTracksScratch.length = 0;
+    }
+
+    private bucket<T>(map: Map<number, T[]>, track: number): T[] {
+        const existing = map.get(track);
+        if (existing) return existing;
+        const next: T[] = [];
+        map.set(track, next);
+        return next;
+    }
+
     public renderFrame(
         ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
         time: number,
@@ -410,19 +387,7 @@ export class VidiRenderer2D {
             const pitchBend = getInterpolated(midiData.pitchBend, adjustedTime);
             const pbBase = -pitchBend * 2 * SEMITONE;
 
-            const MARKER_ATTACK = 0.18;
-            const MARKER_RELEASE = 0.22;
-            type NoteRect = {
-                noteX: number;
-                noteY: number;
-                noteW: number;
-                noteH: number;
-                alpha: number;
-            };
-            type MarkerInfo = { cy: number; dt: number; duration: number };
-            const inactiveByTrack = new Map<number, NoteRect[]>();
-            const activeByTrack = new Map<number, NoteRect[]>();
-            const markersByTrack = new Map<number, MarkerInfo[]>();
+            this.resetBuckets();
 
             const mutedTracks = this.options.mutedTracks;
             const trackOrderMap = this.options.trackOrder;
@@ -450,6 +415,13 @@ export class VidiRenderer2D {
             }
 
             const prevTime = this.lastRippleTime;
+            const rippleIdKeepWindowSec = 2;
+            if (this.triggeredRippleIds.size > 0) {
+                const expireBefore = adjustedTime - rippleIdKeepWindowSec;
+                for (const [id, noteTime] of this.triggeredRippleIds.entries()) {
+                    if (noteTime < expireBefore) this.triggeredRippleIds.delete(id);
+                }
+            }
             if (prevTime !== null && adjustedTime < prevTime - 0.001) {
                 this.triggeredRippleIds.clear();
                 this.rippleEffects = [];
@@ -465,9 +437,16 @@ export class VidiRenderer2D {
             const rippleStyle = this.options.noteRippleStyle ?? 'ring';
             const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
 
-            midiData.notes.forEach((note, noteIdx) => {
+            if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
+                this.noteWindowSource = midiData;
+                this.noteWindowIndex = buildNoteIndex(midiData.notes);
+            }
+            const noteWindowSec = width / Math.max(1, scrollStep) + 2;
+            const visibleRange = getVisibleRange(this.noteWindowIndex, adjustedTime, noteWindowSec, this.options.scrollSpeed, width, 0.8);
+            for (let noteIdx = visibleRange.start; noteIdx < visibleRange.end; noteIdx++) {
+                const note = midiData.notes[noteIdx];
                 const track = note.track ?? 0;
-                if (mutedTracks?.[track]) return;
+                if (mutedTracks?.[track]) continue;
                 const orderIdx = trackOrderMap?.[track] ?? track;
                 const baseTrackColor = this.options.trackColors?.[track] ?? TRACK_COLORS[track % TRACK_COLORS.length];
                 const triggerColor = mixColor(lightenColor(baseTrackColor, 152), 0xffffff, 0.52);
@@ -476,7 +455,7 @@ export class VidiRenderer2D {
                 const baseNoteX = centerX + (note.time - adjustedTime) * trackScroll;
                 const baseNoteW = Math.max(4, note.duration * trackScroll);
 
-                if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) return;
+                if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) continue;
 
                 const depthScale = depthScaleFor(orderIdx);
                 const sizeScale = sizeScaleFor(orderIdx);
@@ -513,16 +492,14 @@ export class VidiRenderer2D {
                 const noteY = compressedMid - stretchedNoteH / 2;
 
                 if (allowTriggerByTime) {
-                    const crossed = prevTime === null
-                        ? Math.abs(adjustedTime - note.time) <= (1 / 120)
-                        : (prevTime < note.time && adjustedTime >= note.time);
+                    const crossed = didCrossNoteTime(prevTime, adjustedTime, note.time);
                     if (crossed) {
-                        const triggerId = `${noteIdx}:${track}:${note.time.toFixed(4)}:${note.pitch}`;
+                        const triggerId = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
                         if (!this.triggeredRippleIds.has(triggerId)) {
-                            this.triggeredRippleIds.add(triggerId);
+                            this.triggeredRippleIds.set(triggerId, note.time);
                             const noteSeed = hashSeed(track, noteIdx, note.time, note.pitch);
                             this.triggerCameraReaction(track, noteSeed);
-                            if (rippleStyle === 'none') return;
+                            if (rippleStyle === 'none') continue;
                             if (rippleStyle === 'spark') {
                                 const sparkCount = 6 + Math.floor(hash01(track, noteIdx, note.time, note.pitch) * 3);
                                 const sparks = Array.from({ length: sparkCount }, (_, i) => ({
@@ -572,31 +549,27 @@ export class VidiRenderer2D {
                 const glowAlpha = computeGlowAlpha(dt, note.duration);
 
                 if (isActive) {
-                    if (!activeByTrack.has(track)) activeByTrack.set(track, []);
-                    activeByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
-                    if (!markersByTrack.has(track)) markersByTrack.set(track, []);
-                    markersByTrack.get(track)!.push({ cy: compressedMid, dt: dt, duration: note.duration });
+                    this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+                    this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
+                    this.trackPresence.add(track);
                 } else if (isJustReleased) {
-                    if (!markersByTrack.has(track)) markersByTrack.set(track, []);
-                    markersByTrack.get(track)!.push({ cy: compressedMid, dt: dt, duration: note.duration });
-                    if (!inactiveByTrack.has(track)) inactiveByTrack.set(track, []);
-                    inactiveByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+                    this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
+                    this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+                    this.trackPresence.add(track);
                     if (glowAlpha > 0.01) {
-                        if (!activeByTrack.has(track)) activeByTrack.set(track, []);
-                        activeByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+                        this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
                     }
                 } else {
-                    if (!inactiveByTrack.has(track)) inactiveByTrack.set(track, []);
-                    inactiveByTrack.get(track)!.push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+                    this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+                    this.trackPresence.add(track);
                 }
-            });
+            }
 
             // Draw farthest (highest visual order) first → closest (order 0) last
             const orderOf = (t: number) => trackOrderMap?.[t] ?? t;
-            const allTracks = Array.from(new Set([
-                ...inactiveByTrack.keys(),
-                ...activeByTrack.keys(),
-            ])).sort((a, b) => orderOf(b) - orderOf(a));
+            this.trackPresence.forEach((t) => this.sortedTracksScratch.push(t));
+            this.sortedTracksScratch.sort((a, b) => orderOf(b) - orderOf(a));
+            const allTracks = this.sortedTracksScratch;
 
             for (const track of allTracks) {
                 ctx.save();
@@ -650,8 +623,7 @@ export class VidiRenderer2D {
                         ctx.restore();
                     };
                     if (lineStyle === 'dashed' && note.noteW > 8) {
-                        const dash = Math.max(6, Math.min(10, Math.round(note.noteH)));
-                        const gap = Math.max(4, Math.round(dash * 0.75));
+                        const { dash, gap } = getDashedPattern(note.noteH);
                         let x = note.noteX;
                         const end = note.noteX + note.noteW;
                         while (x < end) {
@@ -664,7 +636,7 @@ export class VidiRenderer2D {
                     }
                 };
                 // Inactive
-                const inactive = inactiveByTrack.get(track);
+                const inactive = this.inactiveByTrack.get(track);
                 if (inactive?.length) {
                     for (const note of inactive) {
                         drawNote(note, baseColor);
@@ -672,7 +644,7 @@ export class VidiRenderer2D {
                 }
 
                 // Active (bright)
-                const active = activeByTrack.get(track);
+                const active = this.activeByTrack.get(track);
                 if (active?.length) {
                     for (const note of active) {
                         drawNote(note, brightColor);
@@ -680,34 +652,17 @@ export class VidiRenderer2D {
                 }
 
                 // Markers (with scale animation + shape)
-                const markers = markersByTrack.get(track);
+                const markers = this.markersByTrack.get(track);
                 if (markers?.length) {
                     const markerColor = mixColor(baseColor, brightColor, 0.35);
                     const shape = resolveTrackMarkerShape(this.options, track);
                     if (shape !== 'none') {
                         const markerEmoji = (this.options.markerEmoji ?? '⭐').trim() || '⭐';
                         for (const { cy, dt: mDt, duration: mDur } of markers) {
-                            let scale: number;
-                            let alpha: number;
-                            if (mDt < mDur) {
-                                if (mDt < MARKER_ATTACK) {
-                                    const t = Math.min(1, mDt / MARKER_ATTACK);
-                                    const eased = easeOutExpo(t);
-                                    scale = 0.08 + 0.92 * eased;
-                                    alpha = 1;
-                                } else {
-                                    const settleT = Math.min(1, (mDt - MARKER_ATTACK) / 0.16);
-                                    const eased = easeOutCubic(settleT);
-                                    scale = 1 - 0.18 * eased;
-                                    alpha = 1;
-                                }
-                            } else {
-                                const relT = Math.min(1, (mDt - mDur) / MARKER_RELEASE);
-                                const remain = 1 - easeInOutExpo(relT);
-                                scale = remain;
-                                alpha = 1;
-                            }
-                            if (scale <= 0.08) continue;
+                            const markerState = computeMarkerState(mDt, mDur);
+                            if (!markerState.visible) continue;
+                            const scale = markerState.scale;
+                            const alpha = markerState.alpha;
                             const trackSize = sizeScaleFor(orderOf(track));
                             const sz = (NOTE_H + MARKER_PAD * 2) * trackSize * scale * MARKER_SIZE_MULTIPLIER;
                             ctx.save();

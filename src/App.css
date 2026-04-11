@@ -1547,6 +1547,16 @@ body {
   top: 0;
 }
 
+.emoji-picker-loading {
+  width: 320px;
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .marker-emoji-picker .EmojiPickerReact {
   --epr-dark-bg-color: var(--surface) !important;
   --epr-dark-picker-border-color: var(--border) !important;

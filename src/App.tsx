@@ -1,36 +1,55 @@
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
+import { lazy, Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import './App.css'
-import EmojiPicker, { EmojiStyle, Theme, type EmojiClickData } from 'emoji-picker-react'
-import { VidiRenderer } from './core/engine/VidiRenderer'
-import { MidiParser } from './core/audio/MidiParser'
+import type { EmojiClickData } from 'emoji-picker-react'
+import type { VidiRenderer as VidiRendererType } from './core/engine/VidiRenderer'
+import { InspectorPanel } from './components/InspectorPanel'
+import { NumberScrubber } from './components/NumberScrubber'
+import { PlaybackPanel } from './components/PlaybackPanel'
+import { TrackPanel } from './components/TrackPanel'
+import { TrackRow } from './components/TrackRow'
+import { getMaxBackgroundTextureSize, resizeBitmapForPreview } from './app/backgroundImageUtils'
+import {
+  ASPECT_PRESETS,
+  BG_PALETTE,
+  COLOR_PICKER_PALETTE,
+  EXPORT_BITRATE_PRESETS,
+  EXPORT_FPS_PRESETS,
+  EXPORT_QUALITY_LABELS,
+  getExportSize,
+  PRESET_DEFS,
+  PRESET_ORDER,
+  PRESET_RESET_OPTIONS,
+  PREVIEW_BASE_ASPECT,
+  SHORT_EDGE_PRESETS,
+  TRACK_COLORS_UI,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  type PresetDef,
+  type PresetMenuKey,
+} from './app/presets'
+import { UI_TEXT, detectUiLang, type UiLang } from './app/uiText'
+import { useAppPersistence } from './hooks/useAppPersistence'
+import { useExportJob } from './hooks/useExportJob'
+import { useGlobalInteractionHandlers } from './hooks/useGlobalInteractionHandlers'
+import { useMediaImport } from './hooks/useMediaImport'
+import { usePreviewGestures } from './hooks/usePreviewGestures'
+import { usePlaybackTransport } from './hooks/usePlaybackTransport'
 import type { MidiData } from './core/audio/MidiParser'
 import type { MarkerShape, NoteAnimationStyle, NoteLineStyle, PreviewRenderOptions } from './core/engine/renderOptions'
 import { SETTINGS_STORAGE_KEY, type AspectPreset, type ExportFps, type PersistedSettingsV4, type SettingsTab, type ShortEdgeResolution, type TrackSetting } from './core/settings/settingsSchema'
 import { buildPersistedSettingsV4, migratePersistedSettings } from './core/settings/migrateSettings'
 
-const TRACK_COLORS_UI = [
-  0x06b6d4, 0xf97316, 0x8b5cf6, 0x22c55e,
-  0xec4899, 0x3b82f6, 0xeab308, 0xef4444,
-  0x14b8a6, 0xd946ef, 0x84cc16, 0xf43f5e,
-  0x0ea5e9, 0xa855f7, 0xfb923c, 0xe11d48,
-];
+const EmojiPicker = lazy(async () => {
+  const mod = await import('emoji-picker-react');
+  return { default: mod.default };
+});
 
-const COLOR_PICKER_PALETTE = [
-  0x06b6d4, 0x22d3ee, 0x0ea5e9, 0x3b82f6,
-  0x6366f1, 0x8b5cf6, 0xa855f7, 0xd946ef,
-  0xec4899, 0xf43f5e, 0xef4444, 0xf97316,
-  0xfb923c, 0xeab308, 0x84cc16, 0x22c55e,
-];
-
-const BG_PALETTE = [
-  0x0c111d, 0x000000, 0x1e293b, 0x0f172a,
-  0x111827, 0x18181b, 0x27272a, 0x020617,
-  0x38bdf8, 0x22d3ee, 0x818cf8, 0xa78bfa,
-  0xf472b6, 0xfb7185, 0xfbbf24, 0x4ade80,
-];
+const createPreviewRenderer = async (options: PreviewRenderOptions) => {
+  const mod = await import('./core/engine/VidiRenderer');
+  return new mod.VidiRenderer(options);
+};
 
 const toHexColor = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-type UiLang = 'ja' | 'en';
 type InspectorSectionId =
   | 'style_appearance'
   | 'style_background'
@@ -55,570 +74,13 @@ type ScrubPreview = {
   bloomRadius?: number;
 };
 
-const WORLD_WIDTH = 1280;
-const WORLD_HEIGHT = 720;
-const PREVIEW_BASE_ASPECT = 16 / 9;
 const MAX_CONTROL_HIDE_DELAY_MS = 2500;
 const PREVIEW_CLICK_DELAY_MS = 300;
 const DEFAULT_VOLUME = 1.0;
 const APP_VERSION = '0.0.0';
 const VOLUME_STORAGE_KEY = 'vidi.volume.v1';
 const MUTE_STORAGE_KEY = 'vidi.muted.v1';
-const FALLBACK_MAX_BG_TEXTURE_SIZE = 4096;
-const ASPECT_PRESETS: Record<AspectPreset, { ratio: number; width: number; height: number }> = {
-  '16:9': { ratio: 16 / 9, width: 1920, height: 1080 },
-  '4:3': { ratio: 4 / 3, width: 1440, height: 1080 },
-  '1:1': { ratio: 1, width: 1080, height: 1080 },
-  '9:16': { ratio: 9 / 16, width: 1080, height: 1920 },
-};
-const SHORT_EDGE_PRESETS: ShortEdgeResolution[] = [480, 720, 1080];
-const EXPORT_BITRATE_PRESETS = [8, 14, 20] as const;
-const EXPORT_FPS_PRESETS: ExportFps[] = [30, 60];
-const EXPORT_QUALITY_LABELS = {
-  8: 'LOW',
-  14: 'MIDDLE',
-  20: 'HIGH',
-} as const;
-
-type PresetKey =
-  | 'default'
-  | 'neon_pulse'
-  | 'mystic_violet'
-  | 'lofi_tape'
-  | 'aurora_flow'
-  | 'minimal_mono'
-  | 'candy_orbit'
-  | 'ink_drop'
-  | 'morning_sky';
-type PresetMenuKey = PresetKey | 'custom';
-type PresetDef = {
-  label: string;
-  labelJa: string;
-  options: Partial<PreviewRenderOptions>;
-  palette?: number[];
-  markerShape?: MarkerShape;
-};
-
-const PRESET_ORDER: PresetKey[] = [
-  'default',
-  'neon_pulse',
-  'mystic_violet',
-  'lofi_tape',
-  'aurora_flow',
-  'minimal_mono',
-  'ink_drop',
-  'morning_sky',
-  'candy_orbit',
-];
-
-const PRESET_RESET_OPTIONS: Partial<PreviewRenderOptions> = {
-  noteLineStyle: 'solid',
-  noteRippleStyle: 'ring',
-  noteAnimationStyle: 'sink',
-  noteRoundness: 0,
-  bloomEnabled: false,
-  bloomIntensity: 0.5,
-  bloomRadius: 25,
-  ambientEnabled: false,
-  ambientDirection: 'right_left',
-  ambientParticleAmount: 120,
-  ambientParticleSize: 1.5,
-  ambientDriftSpeed: 0.6,
-  ambientOpacity: 0.5,
-  ambientParticleColor: 0xffffff,
-  perspectiveAmount: 0.5,
-  showPlayheadLine: false,
-  playheadColor: 0xffffff,
-};
-
-const PRESET_DEFS: Record<PresetKey, PresetDef> = {
-  default: {
-    label: 'Default',
-    labelJa: 'Default',
-    options: {
-      backgroundColor: 0x0c111d,
-      noteLineStyle: 'solid',
-      noteRippleStyle: 'ring',
-      noteAnimationStyle: 'sink',
-      noteRoundness: 0,
-      bloomEnabled: false,
-      bloomIntensity: 0.5,
-      bloomRadius: 25,
-      ambientEnabled: false,
-      ambientDirection: 'right_left',
-      ambientParticleAmount: 120,
-      ambientParticleSize: 1.5,
-      ambientDriftSpeed: 0.6,
-      ambientOpacity: 0.5,
-      ambientParticleColor: 0xffffff,
-      perspectiveAmount: 0.5,
-    },
-    palette: TRACK_COLORS_UI,
-    markerShape: 'diamond',
-  },
-  neon_pulse: {
-    label: 'Neon Pulse',
-    labelJa: 'Neon Pulse',
-    options: {
-      backgroundColor: 0x050a18,
-      noteLineStyle: 'gradient',
-      noteRippleStyle: 'ring',
-      noteAnimationStyle: 'sink',
-      noteRoundness: 1,
-      bloomEnabled: true,
-      bloomIntensity: 0.78,
-      bloomRadius: 28,
-      ambientEnabled: false,
-      perspectiveAmount: 0.56,
-    },
-    palette: [0x22d3ee, 0x60a5fa, 0xe879f9, 0xf43f5e, 0x06b6d4, 0xa78bfa, 0xf472b6, 0xfb7185],
-    markerShape: 'diamond',
-  },
-  mystic_violet: {
-    label: 'Mystic Violet',
-    labelJa: 'Mystic Violet',
-    options: {
-      backgroundColor: 0x10061a,
-      noteLineStyle: 'outline',
-      noteRippleStyle: 'spark',
-      noteAnimationStyle: 'stretch',
-      noteRoundness: 0.6,
-      bloomEnabled: false,
-      bloomIntensity: 0.34,
-      bloomRadius: 16,
-      ambientEnabled: false,
-      perspectiveAmount: 0.62,
-    },
-    palette: [0xa78bfa, 0xc084fc, 0xe879f9, 0x9333ea, 0x8b5cf6, 0xd946ef, 0x7c3aed, 0xf0abfc],
-    markerShape: 'heart',
-  },
-  lofi_tape: {
-    label: 'Lo-Fi Tape',
-    labelJa: 'Lo-Fi Tape',
-    options: {
-      backgroundColor: 0x1a1420,
-      noteLineStyle: 'solid',
-      noteRippleStyle: 'none',
-      noteAnimationStyle: 'sink',
-      noteRoundness: 0.85,
-      bloomEnabled: false,
-      bloomIntensity: 0.3,
-      bloomRadius: 14,
-      showPlayheadLine: true,
-      playheadColor: 0xfde68a,
-      ambientEnabled: false,
-      perspectiveAmount: 0.3,
-    },
-    palette: [0xfbbf24, 0xf59e0b, 0xfb7185, 0xfda4af, 0xc084fc, 0xa78bfa, 0xfdba74, 0xe879f9],
-    markerShape: 'heart',
-  },
-  aurora_flow: {
-    label: 'Aurora Flow',
-    labelJa: 'Aurora Flow',
-    options: {
-      backgroundColor: 0x041123,
-      noteLineStyle: 'gradient',
-      noteRippleStyle: 'flare',
-      noteAnimationStyle: 'sink',
-      noteRoundness: 1,
-      bloomEnabled: false,
-      bloomIntensity: 0.36,
-      bloomRadius: 16,
-      ambientEnabled: true,
-      ambientDirection: 'right_left',
-      ambientParticleAmount: 96,
-      ambientParticleSize: 1.2,
-      ambientDriftSpeed: 0.42,
-      ambientOpacity: 0.5,
-      ambientParticleColor: 0x9de8ff,
-      perspectiveAmount: 0.8,
-    },
-    palette: [0x86efac, 0x22c55e, 0x16a34a, 0x4ade80, 0x84cc16, 0x10b981, 0xa7f3d0, 0x65a30d],
-    markerShape: 'diamond',
-  },
-  minimal_mono: {
-    label: 'Minimal Mono',
-    labelJa: 'Minimal Mono',
-    options: {
-      backgroundColor: 0x0a0c12,
-      noteLineStyle: 'solid',
-      noteRippleStyle: 'none',
-      noteAnimationStyle: 'sink',
-      noteRoundness: 0.45,
-      bloomEnabled: false,
-      bloomIntensity: 0.2,
-      bloomRadius: 10,
-      ambientEnabled: false,
-      perspectiveAmount: 0.46,
-    },
-    palette: [0xe5e7eb, 0xd1d5db, 0x9ca3af, 0x6b7280, 0xf3f4f6, 0x4b5563, 0xcbd5e1, 0x94a3b8],
-    markerShape: 'none',
-  },
-  candy_orbit: {
-    label: 'Candy Pop',
-    labelJa: 'Candy Pop',
-    options: {
-      backgroundColor: 0xffe9f5,
-      noteLineStyle: 'dashed',
-      noteRippleStyle: 'none',
-      noteAnimationStyle: 'sink',
-      markerEmoji: '🍬',
-      noteRoundness: 1,
-      bloomEnabled: false,
-      bloomIntensity: 0.25,
-      bloomRadius: 12,
-      ambientEnabled: false,
-      perspectiveAmount: 0.48,
-    },
-    palette: [0xff5fa8, 0xff8ec8, 0xc39bff, 0x8aa6ff, 0x52d7c6, 0x82d667, 0xffbf69, 0xff8f8f],
-    markerShape: 'emoji',
-  },
-  ink_drop: {
-    label: 'Ink Drop',
-    labelJa: 'Ink Drop',
-    options: {
-      backgroundColor: 0xffffff,
-      noteLineStyle: 'solid',
-      noteRippleStyle: 'none',
-      noteAnimationStyle: 'stretch',
-      noteRoundness: 0.2,
-      bloomEnabled: false,
-      bloomIntensity: 0.2,
-      bloomRadius: 10,
-      ambientEnabled: false,
-      perspectiveAmount: 0,
-      showPlayheadLine: true,
-      playheadColor: 0x111111,
-    },
-    palette: [0x111111, 0x111111, 0x111111, 0x111111, 0x111111, 0x111111, 0x111111, 0x111111],
-    markerShape: 'diamond',
-  },
-  morning_sky: {
-    label: 'Morning Sky',
-    labelJa: 'Morning Sky',
-    options: {
-      backgroundColor: 0xffffff,
-      noteLineStyle: 'gradient',
-      noteRippleStyle: 'ring',
-      noteAnimationStyle: 'sink',
-      noteRoundness: 0.92,
-      bloomEnabled: false,
-      bloomIntensity: 0.2,
-      bloomRadius: 10,
-      ambientEnabled: true,
-      ambientDirection: 'right_left',
-      ambientParticleAmount: 78,
-      ambientParticleSize: 1.0,
-      ambientDriftSpeed: 0.34,
-      ambientOpacity: 0.38,
-      ambientParticleColor: 0x93c5fd,
-      perspectiveAmount: 0.46,
-      showPlayheadLine: true,
-      playheadColor: 0x60a5fa,
-    },
-    palette: [0x38bdf8, 0x60a5fa, 0x22d3ee, 0x0ea5e9, 0x818cf8, 0x93c5fd, 0x67e8f9, 0x2563eb],
-    markerShape: 'diamond',
-  },
-};
-
-const toEven = (n: number) => Math.max(2, Math.round(n / 2) * 2);
-const getExportSize = (aspect: AspectPreset, shortEdge: ShortEdgeResolution) => {
-  const ratio = ASPECT_PRESETS[aspect]?.ratio ?? (16 / 9);
-  if (ratio >= 1) {
-    const height = toEven(shortEdge);
-    const width = toEven(height * ratio);
-    return { width, height };
-  }
-  const width = toEven(shortEdge);
-  const height = toEven(width / ratio);
-  return { width, height };
-};
-
-let cachedMaxTextureSize: number | null = null;
-
-const getMaxBackgroundTextureSize = () => {
-  if (cachedMaxTextureSize !== null) return cachedMaxTextureSize;
-  if (typeof document === 'undefined') return FALLBACK_MAX_BG_TEXTURE_SIZE;
-  const canvas = document.createElement('canvas');
-  const gl = (
-    canvas.getContext('webgl2')
-    || canvas.getContext('webgl')
-    || canvas.getContext('experimental-webgl')
-  ) as WebGL2RenderingContext | WebGLRenderingContext | null;
-  const maxTextureSize = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
-  cachedMaxTextureSize = (
-    typeof maxTextureSize === 'number'
-    && Number.isFinite(maxTextureSize)
-    && maxTextureSize > 0
-  )
-    ? maxTextureSize
-    : FALLBACK_MAX_BG_TEXTURE_SIZE;
-  return cachedMaxTextureSize;
-};
-
-const resizeBitmapForPreview = async (bitmap: ImageBitmap, maxTextureSize: number) => {
-  if (bitmap.width <= maxTextureSize && bitmap.height <= maxTextureSize) return bitmap;
-
-  const scale = Math.min(maxTextureSize / bitmap.width, maxTextureSize / bitmap.height);
-  const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
-  const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = typeof OffscreenCanvas !== 'undefined'
-    ? new OffscreenCanvas(targetWidth, targetHeight)
-    : Object.assign(document.createElement('canvas'), { width: targetWidth, height: targetHeight });
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    bitmap.close();
-    throw new Error('Failed to create a 2D canvas for background resize');
-  }
-  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-  bitmap.close();
-  return createImageBitmap(canvas);
-};
-
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-
-type NumberScrubberProps = {
-  label: string;
-  tooltip?: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit?: string;
-  digits?: number;
-  defaultValue?: number;
-  disabled?: boolean;
-  compact?: boolean;
-  onPreview: (next: number) => void;
-  onCommit: (next: number) => void;
-};
-
-function NumberScrubber({
-  label,
-  tooltip,
-  value,
-  min,
-  max,
-  step,
-  unit = '',
-  digits = 2,
-  defaultValue,
-  disabled = false,
-  compact = false,
-  onPreview,
-  onCommit,
-}: NumberScrubberProps) {
-  const [editing, setEditing] = useState(false);
-  const [editingText, setEditingText] = useState('');
-  const dragRef = useRef<{
-    startX: number;
-    startValue: number;
-    latest: number;
-    dragWidth: number;
-    range: number;
-  } | null>(null);
-
-  const snap = (raw: number) => {
-    const clamped = clamp(raw, min, max);
-    const snapped = Math.round(clamped / step) * step;
-    return clamp(+snapped.toFixed(6), min, max);
-  };
-  const fillPct = max > min ? ((value - min) / (max - min)) * 100 : 0;
-  const gaugeStyle = {
-    '--gauge-fill': `${clamp(fillPct, 0, 100)}%`,
-  } as React.CSSProperties;
-
-  const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (disabled) return;
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const resetValue = defaultValue ?? value;
-      onPreview(resetValue);
-      onCommit(resetValue);
-      return;
-    }
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const dragWidth = Math.max(e.currentTarget.getBoundingClientRect().width, 1);
-    dragRef.current = {
-      startX: e.clientX,
-      startValue: value,
-      latest: value,
-      dragWidth,
-      range: Math.max(max - min, step),
-    };
-
-    const onMove = (ev: PointerEvent) => {
-      if (!dragRef.current) return;
-      const deltaX = ev.clientX - dragRef.current.startX;
-      const mul = ev.shiftKey ? 10 : 1;
-      const delta = (deltaX / dragRef.current.dragWidth) * dragRef.current.range * mul;
-      const next = snap(dragRef.current.startValue + delta);
-      dragRef.current.latest = next;
-      onPreview(next);
-    };
-
-    const onUp = () => {
-      const latest = dragRef.current?.latest ?? value;
-      dragRef.current = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('blur', onBlur);
-      onCommit(latest);
-    };
-    const onCancel = () => {
-      console.warn('[listener cleanup anomaly] scrubber drag finalized via pointercancel');
-      onUp();
-    };
-    const onBlur = () => {
-      console.warn('[listener cleanup anomaly] scrubber drag finalized via blur');
-      onUp();
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp, { once: true });
-    window.addEventListener('pointercancel', onCancel, { once: true });
-    window.addEventListener('blur', onBlur, { once: true });
-  };
-
-  const startEdit = () => {
-    if (disabled) return;
-    setEditingText(String(value));
-    setEditing(true);
-  };
-
-  const commitEdit = () => {
-    const parsed = Number.parseFloat(editingText);
-    const next = Number.isFinite(parsed) ? snap(parsed) : value;
-    onPreview(next);
-    onCommit(next);
-    setEditing(false);
-  };
-
-  return (
-    <div className={`inspector-field${compact ? ' inspector-field--row' : ''}`}>
-      <span className="inspector-label" title={tooltip}>{label}</span>
-      {editing ? (
-        <input
-          className="scrubber-input scrubber-gauge"
-          style={gaugeStyle}
-          disabled={disabled}
-          autoFocus
-          value={editingText}
-          onChange={e => setEditingText(e.target.value)}
-          onBlur={commitEdit}
-          onKeyDown={e => {
-            if (e.key === 'Enter') commitEdit();
-            if (e.key === 'Escape') setEditing(false);
-          }}
-        />
-      ) : (
-        <button
-          className="scrubber-display scrubber-gauge"
-          style={gaugeStyle}
-          disabled={disabled}
-          onPointerDown={startDrag}
-          onDoubleClick={startEdit}
-          title={tooltip ?? "Drag to adjust value"}
-        >
-          {value.toFixed(digits)}{unit}
-        </button>
-      )}
-    </div>
-  );
-}
-
-const detectUiLang = (): UiLang => (
-  typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ja')
-    ? 'ja'
-    : 'en'
-);
-
-const UI_TEXT = {
-  en: {
-    waitingInput: 'Waiting for input…',
-    startProject: 'Create Visuals from MIDI',
-    gateSubtitle: 'Please load an audio file (mp3 / wav / m4a / ogg) and a MIDI file (.mid / .midi).',
-    tracksEmpty: 'Load MIDI',
-    tooltipResetTrackState: 'Clears all mute and solo states.',
-    tooltipMute: 'Mute',
-    tooltipSolo: 'Solo',
-    tooltipRepeat: 'Repeat',
-    tooltipPlay: 'Play',
-    tooltipPause: 'Pause',
-    tooltipMuteAudio: 'Mute',
-    tooltipUnmuteAudio: 'Unmute',
-    fxHidden: 'FX parameters are hidden for now. Re-enable after redesign.',
-    statusInvalidAudio: 'Please drop/select a valid audio file',
-    statusInvalidMidi: 'Please drop/select a valid MIDI file (.mid/.midi)',
-    statusPlaybackBlocked: 'Playback blocked. Click again.',
-    statusMidiParseError: 'Error parsing MIDI',
-    statusExportNeedsInputs: 'Audio and MIDI required for export!',
-    statusDecodingAudio: 'Decoding audio…',
-    statusExportComplete: 'Export complete!',
-    statusSettingsExported: 'Settings exported',
-    statusSavedSettingsCleared: 'Saved settings cleared',
-    statusAppliedColorAll: 'Applied selected color to all tracks',
-    statusAppliedMarkerAll: 'Applied selected marker shape to all tracks',
-    statusBgLoadFailed: 'BG load failed',
-    statusAudioLoaded: (name: string) => `Audio: ${name}`,
-    statusMidiLoaded: (name: string, notes: number) => `MIDI: ${name} (${notes} notes)`,
-    statusBgLoaded: (name: string) => `BG: ${name}`,
-    statusExportError: (message: string) => `Export Error: ${message}`,
-    statusPreset: (name: string) => `Preset: ${name}`,
-    statusSettingsImported: (name: string) => `Settings imported: ${name}`,
-    statusSettingsImportError: (message: string) => `Settings import error: ${message}`,
-    statusSettingsExportError: (message: string) => `Settings export error: ${message}`,
-    toastUploaded: (name: string) => `${name} uploaded.`,
-    infoSection: 'Info',
-    infoDisclaimerTitle: 'Disclaimer',
-    infoDisclaimerBody: 'This tool is provided as-is. The developer assumes no responsibility for any damages resulting from its use.',
-    infoPrivacyTitle: 'Privacy Policy',
-    infoPrivacyBody: 'Loaded materials (MIDI/Audio) are processed only in your browser and are not sent to or stored on any server.',
-  },
-  ja: {
-    waitingInput: '入力待機中…',
-    startProject: 'MIDIから映像を生成',
-    gateSubtitle: '音声ファイル（mp3 / wav / m4a / ogg）とMIDIファイル（.mid / .midi）を読み込んでください。',
-    tracksEmpty: 'MIDIを読み込んでください',
-    tooltipResetTrackState: 'すべてのミュートとソロを解除します。',
-    tooltipMute: 'ミュート',
-    tooltipSolo: 'ソロ',
-    tooltipRepeat: 'リピート',
-    tooltipPlay: '再生',
-    tooltipPause: '一時停止',
-    tooltipMuteAudio: 'ミュート',
-    tooltipUnmuteAudio: 'ミュート解除',
-    fxHidden: 'FXパラメータは現在非表示です。再設計後に再有効化します。',
-    statusInvalidAudio: '有効な音声ファイルをドロップまたは選択してください',
-    statusInvalidMidi: '有効なMIDIファイル(.mid/.midi)をドロップまたは選択してください',
-    statusPlaybackBlocked: '再生がブロックされました。もう一度クリックしてください。',
-    statusMidiParseError: 'MIDIの解析に失敗しました',
-    statusExportNeedsInputs: '書き出しにはAudioとMIDIの両方が必要です',
-    statusDecodingAudio: '音声をデコード中…',
-    statusExportComplete: '書き出し完了',
-    statusSettingsExported: '設定をエクスポートしました',
-    statusSavedSettingsCleared: '保存済み設定をクリアしました',
-    statusAppliedColorAll: '選択中の色を全トラックに適用しました',
-    statusAppliedMarkerAll: '選択中のマーカー形状を全トラックに適用しました',
-    statusBgLoadFailed: '背景画像の読み込みに失敗しました',
-    statusAudioLoaded: (name: string) => `音声: ${name}`,
-    statusMidiLoaded: (name: string, notes: number) => `MIDI: ${name} (${notes}ノート)`,
-    statusBgLoaded: (name: string) => `背景: ${name}`,
-    statusExportError: (message: string) => `書き出しエラー: ${message}`,
-    statusPreset: (name: string) => `プリセット: ${name}`,
-    statusSettingsImported: (name: string) => `設定を読み込みました: ${name}`,
-    statusSettingsImportError: (message: string) => `設定読み込みエラー: ${message}`,
-    statusSettingsExportError: (message: string) => `設定エクスポートエラー: ${message}`,
-    toastUploaded: (name: string) => `${name}がアップロードされました`,
-    infoSection: '情報',
-    infoDisclaimerTitle: '免責事項',
-    infoDisclaimerBody: '本ツールは現状有姿で提供されます。利用により生じた損害について、開発者は一切の責任を負いません。',
-    infoPrivacyTitle: 'プライバシーポリシー',
-    infoPrivacyBody: '読み込まれた素材（MIDI/Audio）はユーザーのブラウザ内でのみ処理され、サーバーに送信・保存されることはありません。',
-  },
-} as const;
 
 function App() {
   const [uiLang] = useState<UiLang>(detectUiLang);
@@ -732,7 +194,7 @@ function App() {
   const [scrubPreview, setScrubPreview] = useState<ScrubPreview>({});
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<VidiRenderer | null>(null);
+  const rendererRef = useRef<VidiRendererType | null>(null);
   const backgroundImageFileRef = useRef<File | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyzerRef = useRef<AnalyserNode | null>(null);
@@ -774,8 +236,6 @@ function App() {
   const volumeHintTimerRef = useRef<number | null>(null);
   const uploadToastTimerRef = useRef<number | null>(null);
   const settingsImportRef = useRef<HTMLInputElement>(null);
-  const hasLoadedPrefsRef = useRef(false);
-  const hasHydratedVolumeRef = useRef(false);
   const previewRafRef = useRef<number | null>(null);
   const timelineBootstrappedRef = useRef(false);
   const previewResizeRafRef = useRef<number | null>(null);
@@ -786,12 +246,13 @@ function App() {
   const loopRunningRef = useRef(false);
   const renderErrorStreakRef = useRef(0);
   const renderRecoveryAttemptsRef = useRef(0);
-  const exportWorkerRef = useRef<Worker | null>(null);
   const viewportSizeRef = useRef({ width: 0, height: 0 });
   const maxControlBarHoverRef = useRef(false);
   const maxHideTimerRef = useRef<number | null>(null);
   const previewClickTimerRef = useRef<number | null>(null);
   const previewDropDepthRef = useRef(0);
+  const currentTimeUiLastUpdateRef = useRef(0);
+  const dragTrackIdRef = useRef<number | null>(null);
 
   const truncateFileName = (name: string, max = 28) => (
     name.length <= max ? name : `${name.slice(0, max - 1)}…`
@@ -808,24 +269,6 @@ function App() {
       uploadToastTimerRef.current = null;
     }, 1800);
   }, []);
-
-  const isMidiFile = (file: File) => {
-    const lowerName = file.name.toLowerCase();
-    if (lowerName.endsWith('.mid') || lowerName.endsWith('.midi')) return true;
-    const type = file.type.toLowerCase();
-    return type === 'audio/midi'
-      || type === 'audio/x-midi'
-      || type === 'application/midi'
-      || type === 'application/x-midi';
-  };
-
-  const getDroppedFile = (files: FileList, kind: 'audio' | 'midi') => {
-    const candidates = Array.from(files);
-    if (kind === 'audio') {
-      return candidates.find(file => file.type.startsWith('audio/')) ?? candidates[0] ?? null;
-    }
-    return candidates.find(isMidiFile) ?? candidates[0] ?? null;
-  };
 
   const safeCloseAudioContext = async (ctx: AudioContext | null) => {
     if (!ctx) return;
@@ -1103,6 +546,18 @@ function App() {
     return { trackOrderMap, colors, markerShapes, lineStyles };
   }, [getResolvedTrackSetting]);
 
+  const reorderTracks = useCallback((sourceTrackId: number, targetTrackId: number) => {
+    setTrackOrder(prev => {
+      const from = prev.indexOf(sourceTrackId);
+      const to = prev.indexOf(targetTrackId);
+      if (from < 0 || to < 0 || from === to) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }, []);
+
   const buildCustomPresetDefFromPersisted = useCallback((persisted: PersistedSettingsV4): PresetDef => {
     const settings = persisted.trackSettings ?? {};
     const orderedTrackIds = Object.keys(settings)
@@ -1184,6 +639,20 @@ function App() {
     exportFps,
   }), [options, aspectPreset, shortEdgeResolution, defaultMarkerShape, trackSettings, scrollSlider, pitchSlider, volume, isMuted, repeatMode, activeSettingsTab, exportBitrateMbps, exportFps]);
 
+  useAppPersistence({
+    settingsStorageKey: SETTINGS_STORAGE_KEY,
+    volumeStorageKey: VOLUME_STORAGE_KEY,
+    muteStorageKey: MUTE_STORAGE_KEY,
+    applyPersistedSettings,
+    migratePersistedSettings,
+    serializeCurrentSettings,
+    volume,
+    isMuted,
+    setVolume,
+    setIsMuted,
+    clamp,
+  });
+
   const buildExportOptions = useCallback((backgroundImageBitmap: ImageBitmap | null) => {
     const exportSize = getExportSize(aspectPreset, shortEdgeResolution);
     const internalShortEdge: ShortEdgeResolution = exportBitrateMbps <= 8 ? 720 : 1080;
@@ -1199,6 +668,19 @@ function App() {
       exportHeight: exportSize.height,
     };
   }, [aspectPreset, shortEdgeResolution, exportBitrateMbps, exportFps]);
+
+  const { startExport, terminateExportWorker } = useExportJob({
+    audioFile,
+    midiDataRef,
+    backgroundImageFileRef,
+    optionsRef,
+    isMountedRef,
+    text,
+    buildExportOptions,
+    setIsExporting,
+    setProgress,
+    setStatusMessage,
+  });
 
   const computePreviewLayout = useCallback(() => {
     const host = previewRef.current;
@@ -1348,52 +830,6 @@ function App() {
   useEffect(() => { repeatModeRef.current = repeatMode; }, [repeatMode]);
   useEffect(() => { volumeRef.current = volume; }, [volume]);
   useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
-
-  // Restore persisted settings (without binary assets)
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-      if (!raw) {
-        return;
-      }
-      applyPersistedSettings(migratePersistedSettings(JSON.parse(raw)));
-    } catch (err) {
-      console.warn('Failed to restore settings from localStorage:', err);
-    } finally {
-      const savedVolume = Number.parseFloat(localStorage.getItem(VOLUME_STORAGE_KEY) ?? '');
-      if (Number.isFinite(savedVolume)) {
-        setVolume(clamp(savedVolume, 0, 1));
-      }
-      const savedMuted = localStorage.getItem(MUTE_STORAGE_KEY);
-      if (savedMuted === '1' || savedMuted === '0') {
-        setIsMuted(savedMuted === '1');
-      }
-      queueMicrotask(() => {
-        hasHydratedVolumeRef.current = true;
-        hasLoadedPrefsRef.current = true;
-      });
-    }
-  }, [applyPersistedSettings]);
-
-  // Persist settings
-  useEffect(() => {
-    if (!hasLoadedPrefsRef.current || !hasHydratedVolumeRef.current) return;
-    try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(serializeCurrentSettings()));
-    } catch (err) {
-      console.warn('Failed to persist settings:', err);
-    }
-  }, [serializeCurrentSettings]);
-
-  useEffect(() => {
-    if (!hasLoadedPrefsRef.current || !hasHydratedVolumeRef.current) return;
-    try {
-      localStorage.setItem(VOLUME_STORAGE_KEY, String(clamp(volume, 0, 1)));
-      localStorage.setItem(MUTE_STORAGE_KEY, isMuted ? '1' : '0');
-    } catch (err) {
-      console.warn('Failed to persist volume settings:', err);
-    }
-  }, [volume, isMuted]);
 
   // Sync mutedTracks/soloTracks to options (solo wins if any track is soloed)
   useEffect(() => {
@@ -1624,7 +1060,11 @@ function App() {
               videoTime = delay + audioRef.current.currentTime;
             }
             videoTimeRef.current = videoTime;
-            setCurrentTime(videoTime);
+            const now = performance.now();
+            if ((now - currentTimeUiLastUpdateRef.current) >= 66) {
+              currentTimeUiLastUpdateRef.current = now;
+              setCurrentTime(videoTime);
+            }
           }
 
           // Pass un-clamped song time so notes scroll in during the intro phase
@@ -1648,7 +1088,7 @@ function App() {
               }
               const canvas = canvasRef.current;
               if (!canvas) return;
-              const renderer = new VidiRenderer(optionsRef.current);
+              const renderer = await createPreviewRenderer(optionsRef.current);
               await renderer.init(canvas);
               if (!isMountedRef.current) {
                 renderer.destroy();
@@ -1680,7 +1120,7 @@ function App() {
       if (!canvas || rendererRef.current || isInitializing.current) return;
       isInitializing.current = true;
       try {
-        const renderer = new VidiRenderer(optionsRef.current);
+        const renderer = await createPreviewRenderer(optionsRef.current);
         await renderer.init(canvas);
         if (!isMountedRef.current) {
           renderer.destroy();
@@ -1712,16 +1152,13 @@ function App() {
         window.clearTimeout(previewClickTimerRef.current);
         previewClickTimerRef.current = null;
       }
-      if (exportWorkerRef.current) {
-        console.warn('[worker forced terminate] unmount cleanup');
-        exportWorkerRef.current.terminate();
-        exportWorkerRef.current = null;
-      }
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.onended = null;
-        audioRef.current.onloadedmetadata = null;
-        audioRef.current.src = '';
+      terminateExportWorker('unmount cleanup');
+      const audioEl = audioRef.current;
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.onended = null;
+        audioEl.onloadedmetadata = null;
+        audioEl.src = '';
       }
       if (audioCtxRef.current) {
         void safeCloseAudioContext(audioCtxRef.current);
@@ -1743,312 +1180,97 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const processAudioFile = (file: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('audio/')) {
-      setStatusMessage(text.statusInvalidAudio);
-      return;
-    }
-    const hadAudio = !!audioFile;
-    setAudioFile(file);
-    if (audioRef.current) audioRef.current.pause();
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-    if (audioCtxRef.current) {
-      void safeCloseAudioContext(audioCtxRef.current);
-      audioCtxRef.current = null;
-    }
+  const {
+    handleAudioUpload,
+    handleMidiUpload,
+    handleGateDragOver,
+    handleAudioDrop,
+    handleMidiDrop,
+    handlePreviewFileDragEnter,
+    handlePreviewFileDragOver,
+    handlePreviewFileDragLeave,
+    handlePreviewFileDrop,
+  } = useMediaImport({
+    audioFile,
+    setAudioFile,
+    setMidiData,
+    setMidiFileName,
+    setTrackOrder,
+    setTrackSettings,
+    setMutedTracks,
+    setSoloTracks,
+    setSelectedTrack,
+    setStatusMessage,
+    showUploadToast,
+    text,
+    volume,
+    isMuted,
+    duration,
+    defaultHorizRatio: DEFAULT_HORIZ_RATIO,
+    setDuration,
+    setCurrentTime,
+    setIsPlaying,
+    applyHorizontalViewport,
+    fitPitchViewportToMidi,
+    setScrollSlider,
+    setViewStartTime,
+    setViewDuration,
+    audioRef,
+    analyzerRef,
+    audioCtxRef,
+    audioUrlRef,
+    midiDataRef,
+    repeatModeRef,
+    introDelayRef,
+    audioDurationRef,
+    videoTimeRef,
+    isIntroPhaseRef,
+    introStartWallRef,
+    timelineBootstrappedRef,
+    previewDropDepthRef,
+    setAudioDropActive,
+    setMidiDropActive,
+    setPreviewFileDropActive,
+  });
 
-    const url = URL.createObjectURL(file);
-    audioUrlRef.current = url;
-    const audio = new Audio(url);
-    audioRef.current = audio;
-
-    const ctx = new AudioContext();
-    audioCtxRef.current = ctx;
-    const source = ctx.createMediaElementSource(audio);
-    const analyzer = ctx.createAnalyser();
-    analyzer.fftSize = 512;
-    source.connect(analyzer);
-    analyzer.connect(ctx.destination);
-    analyzerRef.current = analyzer;
-
-    audio.loop = false;
-    audio.preload = 'auto';
-    audio.onended = () => {
-      if (repeatModeRef.current) {
-        // Loop: jump back to 0 and restart (re-plays intro as well)
-        videoTimeRef.current = 0;
-        setCurrentTime(0);
-        const delay = introDelayRef.current;
-        if (delay > 0) {
-          isIntroPhaseRef.current = true;
-          introStartWallRef.current = performance.now();
-          audio.pause();
-          audio.currentTime = 0;
-        } else {
-          isIntroPhaseRef.current = false;
-          audio.currentTime = 0;
-          audio.play().catch(() => { });
-        }
-      } else {
-        const endTime = audioDurationRef.current + introDelayRef.current;
-        videoTimeRef.current = endTime;
-        setCurrentTime(endTime);
-        setIsPlaying(false);
-      }
-    };
-    audio.onloadedmetadata = () => {
-      const totalDuration = audio.duration + introDelayRef.current;
-      audioDurationRef.current = audio.duration;
-      setDuration(totalDuration);
-      if (midiDataRef.current) {
-        const defaultDuration = totalDuration * DEFAULT_HORIZ_RATIO;
-        applyHorizontalViewport(0, defaultDuration, totalDuration);
-        timelineBootstrappedRef.current = true;
-      }
-    };
-    audio.load();
-    audio.volume = isMuted ? 0 : volume;
-    setStatusMessage(text.statusAudioLoaded(file.name));
-    if (hadAudio) showUploadToast(text.toastUploaded(file.name));
-  };
-
-  const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    processAudioFile(file);
-    e.target.value = '';
-  };
-
-  const showPlayHint = (playing: boolean) => {
-    if (playHintTimerRef.current) window.clearTimeout(playHintTimerRef.current);
-    setPlayHint({ playing, key: Date.now() });
-    playHintTimerRef.current = window.setTimeout(() => setPlayHint(null), 600);
-  };
-
-  const togglePlayInternal = useCallback((suppressHint = false) => {
-    if (!audioRef.current) return;
-    const audio = audioRef.current;
-    if (isPlaying) {
-      audio.pause();
-      isIntroPhaseRef.current = false;
-      setIsPlaying(false);
-      if (!suppressHint) showPlayHint(false);
-    } else {
-      if (audioCtxRef.current?.state === 'suspended') {
-        audioCtxRef.current.resume().catch(err => {
-          console.error('AudioContext resume failed:', err);
-        });
-      }
-      const delay = introDelayRef.current;
-      const vt = videoTimeRef.current;
-      if (vt < delay) {
-        // Start/resume in intro phase
-        isIntroPhaseRef.current = true;
-        introStartWallRef.current = performance.now() - vt * 1000;
-        audio.pause();
-        audio.currentTime = 0;
-      } else {
-        isIntroPhaseRef.current = false;
-        audio.currentTime = Math.min(audio.duration || 0, vt - delay);
-        audio.play().catch(err => {
-          console.error('Playback error:', err);
-          setStatusMessage(text.statusPlaybackBlocked);
-        });
-      }
-      setIsPlaying(true);
-      if (!suppressHint) showPlayHint(true);
-    }
-  }, [isPlaying, text.statusPlaybackBlocked]);
-
-  const togglePlay = useCallback(() => {
-    togglePlayInternal(false);
-  }, [togglePlayInternal]);
-
-  useEffect(() => { togglePlayRef.current = togglePlay; }, [togglePlay]);
-
-  const handlePreviewClick = useCallback(() => {
-    if (isExporting) return;
-    clearPreviewClickTimer();
-    showPlayHint(!isPlayingRef.current);
-    previewClickTimerRef.current = window.setTimeout(() => {
-      previewClickTimerRef.current = null;
-      togglePlayInternal(true);
-    }, PREVIEW_CLICK_DELAY_MS);
-  }, [clearPreviewClickTimer, isExporting, togglePlayInternal]);
-
-  const handlePreviewDoubleClick = useCallback(() => {
-    clearPreviewClickTimer();
-    if (playHintTimerRef.current) {
-      window.clearTimeout(playHintTimerRef.current);
-      playHintTimerRef.current = null;
-    }
-    setPlayHint(null);
-    togglePreviewMaximize();
-  }, [clearPreviewClickTimer, togglePreviewMaximize]);
-
-  // Sync audio element volume with volume slider and mute state
-  useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = isMuted ? 0 : volume;
-  }, [volume, isMuted]);
-
-  const seekToVideoTime = (target: number) => {
-    if (!audioRef.current) return;
-    const audio = audioRef.current;
-    const delay = introDelayRef.current;
-    // Prefer live audio.duration when available (audioDurationRef may lag)
-    const liveAudioDur = Number.isFinite(audio.duration) && audio.duration > 0
-      ? audio.duration
-      : audioDurationRef.current;
-    const totalDur = liveAudioDur + delay;
-    const t = Math.max(0, Math.min(totalDur, target));
-    videoTimeRef.current = t;
-    setCurrentTime(t);
-    if (t < delay) {
-      audio.pause();
-      audio.currentTime = 0;
-      if (isPlayingRef.current) {
-        isIntroPhaseRef.current = true;
-        introStartWallRef.current = performance.now() - t * 1000;
-      } else {
-        isIntroPhaseRef.current = false;
-      }
-    } else {
-      isIntroPhaseRef.current = false;
-      // Back off from the very end by a tiny epsilon so setting currentTime doesn't
-      // immediately fire 'ended' (which would stop playback mid-drag)
-      const audioTarget = Math.max(0, Math.min(liveAudioDur - 0.01, t - delay));
-      audio.currentTime = audioTarget;
-      if (isPlayingRef.current) audio.play().catch(() => { });
-    }
-  };
+  const {
+    togglePlay,
+    handlePreviewClick,
+    handlePreviewDoubleClick,
+    seekToVideoTime,
+    seekBy,
+    showSeekHint,
+  } = usePlaybackTransport({
+    isPlaying,
+    isPlayingRef,
+    isExporting,
+    volume,
+    isMuted,
+    audioRef,
+    audioCtxRef,
+    audioDurationRef,
+    introDelayRef,
+    videoTimeRef,
+    isIntroPhaseRef,
+    introStartWallRef,
+    playHintTimerRef,
+    seekHintTimerRef,
+    previewClickTimerRef,
+    togglePlayRef,
+    clearPreviewClickTimer,
+    togglePreviewMaximize,
+    setIsPlaying,
+    setCurrentTime,
+    setPlayHint,
+    setSeekHint,
+    setStatusMessage,
+    playbackBlockedText: text.statusPlaybackBlocked,
+    previewClickDelayMs: PREVIEW_CLICK_DELAY_MS,
+  });
 
   const formatTime = (s: number) => {
     const m = Math.floor(s / 60);
     return `${m}:${Math.floor(s % 60).toString().padStart(2, '0')}`;
-  };
-
-  const processMidiFile = async (file: File) => {
-    if (!file) return;
-    if (!isMidiFile(file)) {
-      setStatusMessage(text.statusInvalidMidi);
-      return;
-    }
-    try {
-      const hadMidi = !!midiDataRef.current;
-      const data = await MidiParser.parse(file);
-      midiDataRef.current = data;
-      setMidiData(data);
-      setMidiFileName(file.name);
-
-      fitPitchViewportToMidi(data);
-
-      // Reset track order to natural MIDI track order
-      const ids = [...new Set(data.notes.map(n => n.track))].sort((a, b) => a - b);
-      setTrackOrder(ids);
-      setTrackSettings(prev => {
-        const next: Record<number, TrackSetting> = {};
-        ids.forEach((id) => {
-          next[id] = {
-            color: prev[id]?.color,
-            markerShape: prev[id]?.markerShape,
-          };
-        });
-        return next;
-      });
-      setMutedTracks({});
-      setSoloTracks({});
-      setSelectedTrack(null);
-      // Start new projects from the default horizontal zoom (1x parameter, slider center).
-      const audioTotal = Math.max(0, audioDurationRef.current + introDelayRef.current);
-      const midiTotal = Math.max(0, data.duration + introDelayRef.current);
-      const knownTotal = Math.max(duration, audioTotal, midiTotal);
-      if (knownTotal > 0) {
-        const defaultDuration = knownTotal * DEFAULT_HORIZ_RATIO;
-        applyHorizontalViewport(0, defaultDuration, knownTotal);
-        timelineBootstrappedRef.current = true;
-      } else {
-        timelineBootstrappedRef.current = false;
-        setScrollSlider(0);
-        setViewStartTime(0);
-        setViewDuration(1);
-      }
-      setStatusMessage(text.statusMidiLoaded(file.name, data.notes.length));
-      if (hadMidi) showUploadToast(text.toastUploaded(file.name));
-    } catch (err) {
-      console.error('MIDI parse error:', err);
-      setStatusMessage(text.statusMidiParseError);
-    }
-  };
-
-  const handleMidiUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await processMidiFile(file);
-    e.target.value = '';
-  };
-
-  const handleGateDragOver = (e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  const handleAudioDrop = (e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setAudioDropActive(false);
-    const file = getDroppedFile(e.dataTransfer.files, 'audio');
-    if (!file) return;
-    processAudioFile(file);
-  };
-
-  const handleMidiDrop = (e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setMidiDropActive(false);
-    const file = getDroppedFile(e.dataTransfer.files, 'midi');
-    if (!file) return;
-    void processMidiFile(file);
-  };
-
-  const handlePreviewFileDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    previewDropDepthRef.current += 1;
-    setPreviewFileDropActive(true);
-  };
-
-  const handlePreviewFileDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = 'copy';
-  };
-
-  const handlePreviewFileDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    previewDropDepthRef.current = Math.max(0, previewDropDepthRef.current - 1);
-    if (previewDropDepthRef.current === 0) setPreviewFileDropActive(false);
-  };
-
-  const handlePreviewFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    previewDropDepthRef.current = 0;
-    setPreviewFileDropActive(false);
-    const dropped = Array.from(e.dataTransfer.files);
-    if (!dropped.length) return;
-    const midi = dropped.find(isMidiFile) ?? null;
-    const audio = dropped.find(file => !isMidiFile(file) && file.type.startsWith('audio/')) ?? null;
-    if (audio) processAudioFile(audio);
-    if (midi) void processMidiFile(midi);
-    if (!audio && !midi) {
-      setStatusMessage(text.statusInvalidAudio);
-    }
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2141,120 +1363,6 @@ function App() {
     }
   }, [options.backgroundImageBitmap, bgPickerOpen]);
 
-  const seekBy = (delta: number) => {
-    if (!audioRef.current) return;
-    seekToVideoTime(videoTimeRef.current + delta);
-  };
-
-  const showSeekHint = (dir: 'fwd' | 'bwd', step: number) => {
-    if (seekHintTimerRef.current) window.clearTimeout(seekHintTimerRef.current);
-    setSeekHint(prev => {
-      if (prev && prev.dir === dir) {
-        return { dir, amount: prev.amount + step, key: prev.key + 1 };
-      }
-      return { dir, amount: step, key: Date.now() };
-    });
-    seekHintTimerRef.current = window.setTimeout(() => setSeekHint(null), 500);
-  };
-
-  const handleCenterPaneWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    const accelKey = e.ctrlKey || e.metaKey;
-    if (accelKey && e.shiftKey) {
-      // V zoom (pitch range)
-      const delta = -Math.sign(e.deltaY) * 0.05;
-      handlePitchRange(pitchSliderRef.current + delta);
-      return;
-    }
-    if (accelKey) {
-      const delta = -Math.sign(e.deltaY) * 0.1;
-      handleHorizZoom(scrollSliderRef.current + delta);
-      return;
-    }
-    if (e.shiftKey) {
-      seekBy(Math.sign(e.deltaY) * 0.5);
-      return;
-    }
-    // Plain wheel → scroll pitch center vertically (up = higher pitch)
-    const step = 2;
-    handlePitchCenterScroll(midiPitchCenterRef.current + (e.deltaY < 0 ? step : -step));
-  };
-
-  useEffect(() => {
-    const onWindowWheel = (e: WheelEvent) => {
-      const accelKey = e.ctrlKey || e.metaKey;
-      if (!accelKey) return;
-      const target = e.target as Node | null;
-      if (!target) return;
-      if (!appShellRef.current?.contains(target)) return;
-      e.preventDefault();
-    };
-    window.addEventListener('wheel', onWindowWheel, { passive: false, capture: true });
-    return () => {
-      window.removeEventListener('wheel', onWindowWheel, { capture: true });
-    };
-  }, []);
-
-  useEffect(() => {
-    const handlePageHide = () => {
-      if (exportWorkerRef.current) {
-        console.warn('[worker forced terminate] pagehide cleanup');
-        exportWorkerRef.current.terminate();
-        exportWorkerRef.current = null;
-      }
-    };
-    window.addEventListener('pagehide', handlePageHide);
-    return () => window.removeEventListener('pagehide', handlePageHide);
-  }, []);
-
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      // Ignore text inputs / textareas / contentEditable
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
-        return;
-      }
-      if (e.code === 'Space') {
-        e.preventDefault();
-        togglePlayRef.current?.();
-      } else if (e.code === 'ArrowLeft') {
-        e.preventDefault();
-        seekBy(-5);
-        showSeekHint('bwd', 5);
-      } else if (e.code === 'ArrowRight') {
-        e.preventDefault();
-        seekBy(5);
-        showSeekHint('fwd', 5);
-      } else if (e.key === 'm' || e.key === 'M') {
-        const t = selectedTrackRef.current;
-        if (t !== null) {
-          e.preventDefault();
-          setMutedTracks(prev => {
-            const next = !prev[t];
-            if (next) setSoloTracks(s => ({ ...s, [t]: false }));
-            return { ...prev, [t]: next };
-          });
-        }
-      } else if (e.key === 's' || e.key === 'S') {
-        const t = selectedTrackRef.current;
-        if (t !== null) {
-          e.preventDefault();
-          setSoloTracks(prev => {
-            const next = !prev[t];
-            if (next) setMutedTracks(m => ({ ...m, [t]: false }));
-            return { ...prev, [t]: next };
-          });
-        }
-      } else if (e.key === 'f' || e.key === 'F') {
-        e.preventDefault();
-        setIsPreviewMaximized(prev => !prev);
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const handlePitchRange = (v: number) => {
     // v: 0 = min range (3 octaves = 36 semitones), 1 = max range (full 127)
     // Keep zoom anchored to the current viewport center to avoid directional drift.
@@ -2278,184 +1386,52 @@ function App() {
       }
     };
 
-  const handleHorizZoom = (v: number) => {
-    const clamped = Math.max(-1, Math.min(1, +v.toFixed(2)));
-    if (duration > 0) {
-      const centerTime = isPlayingRef.current ? currentTime : (viewStartTime + viewDuration / 2);
-      const nextDuration = duration * horizRatioFromSlider(clamped);
-      applyHorizontalViewport(centerTime - nextDuration / 2, nextDuration);
-    }
-  };
+  const {
+    handleHorizZoom,
+    handleVerticalZoom,
+    startPlaybackSeekEdit,
+    startVerticalScrollEdit,
+    startPaneResize,
+  } = usePreviewGestures({
+    duration,
+    currentTime,
+    viewStartTime,
+    viewDuration,
+    isPlayingRef,
+    playbackSeekRef,
+    verticalRangeRef,
+    optionsPitchMin: options.pitchMin ?? 0,
+    optionsPitchMax: options.pitchMax ?? 127,
+    pitchMinSpan: PITCH_MIN_SPAN,
+    totalPitchRange: TOTAL_PITCH_RANGE,
+    leftPaneWidth,
+    rightPaneWidth,
+    clamp,
+    horizRatioFromSlider,
+    applyHorizontalViewport,
+    applyPitchViewport,
+    seekToVideoTime,
+    setLeftPaneWidth,
+    setRightPaneWidth,
+    handlePitchRange,
+  });
 
-  const bindGlobalPointerDrag = (
-    onMove: (ev: PointerEvent) => void,
-    onFinalize: (reason: 'pointerup' | 'pointercancel' | 'blur') => void
-  ) => {
-    const finalize = (reason: 'pointerup' | 'pointercancel' | 'blur') => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerCancel);
-      window.removeEventListener('blur', onBlur);
-      if (reason !== 'pointerup') {
-        console.warn(`[listener cleanup anomaly] drag finalized via ${reason}`);
-      }
-      onFinalize(reason);
-    };
-    const onPointerUp = () => finalize('pointerup');
-    const onPointerCancel = () => finalize('pointercancel');
-    const onBlur = () => finalize('blur');
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onPointerUp, { once: true });
-    window.addEventListener('pointercancel', onPointerCancel, { once: true });
-    window.addEventListener('blur', onBlur, { once: true });
-  };
-
-  const startPlaybackSeekEdit = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!playbackSeekRef.current || !duration) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = playbackSeekRef.current.getBoundingClientRect();
-    const barWidth = Math.max(1, rect.width);
-
-    const applyFromClientX = (clientX: number) => {
-      const ratio = clamp((clientX - rect.left) / barWidth, 0, 1);
-      seekToVideoTime(ratio * duration);
-    };
-
-    applyFromClientX(e.clientX);
-
-    const onMove = (ev: PointerEvent) => {
-      applyFromClientX(ev.clientX);
-    };
-    bindGlobalPointerDrag(onMove, () => { });
-  };
-
-  const startVerticalScrollEdit = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!verticalRangeRef.current) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = verticalRangeRef.current.getBoundingClientRect();
-    const barHeight = Math.max(1, rect.height);
-    const viewPitchStart = options.pitchMin ?? 0;
-    const viewPitchDuration = Math.max((options.pitchMax ?? 127) - (options.pitchMin ?? 0), PITCH_MIN_SPAN);
-    const thumbHeight = Math.max(16, (viewPitchDuration / TOTAL_PITCH_RANGE) * barHeight);
-    const maxThumbTop = Math.max(0, barHeight - thumbHeight);
-    const thumbTop = maxThumbTop > 0
-      ? (1 - (viewPitchStart / Math.max(0.001, TOTAL_PITCH_RANGE - viewPitchDuration))) * maxThumbTop
-      : 0;
-    const downY = e.clientY - rect.top;
-    const insideThumb = downY >= thumbTop && downY <= (thumbTop + thumbHeight);
-    const dragOffset = insideThumb ? (downY - thumbTop) : (thumbHeight / 2);
-
-    const onMove = (ev: PointerEvent) => {
-      const y = ev.clientY - rect.top;
-      const nextThumbTop = clamp(y - dragOffset, 0, maxThumbTop);
-      const nextStartPitch = maxThumbTop > 0
-        ? (1 - (nextThumbTop / maxThumbTop)) * Math.max(0, TOTAL_PITCH_RANGE - viewPitchDuration)
-        : 0;
-      applyPitchViewport(nextStartPitch, viewPitchDuration);
-    };
-    bindGlobalPointerDrag(onMove, () => { });
-  };
-
-  const handleVerticalZoom = (v: number) => {
-    // Keep vertical slider behavior identical to Ctrl/Shift+wheel zoom path.
-    // This avoids desync between two different zoom math implementations.
-    handlePitchRange(v);
-  };
-
-  const startExport = async (type: 'mp4' | 'webm') => {
-    if (!midiDataRef.current || !audioFile) {
-      setStatusMessage(text.statusExportNeedsInputs);
-      return;
-    }
-    setIsExporting(true);
-    setProgress(0);
-    setStatusMessage(text.statusDecodingAudio);
-    try {
-      const arrayBuffer = await audioFile.arrayBuffer();
-      const audioCtx = new AudioContext();
-      let audioBuffer: AudioBuffer;
-      try {
-        audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      } finally {
-        await safeCloseAudioContext(audioCtx);
-      }
-      const channels: Float32Array[] = [];
-      for (let i = 0; i < audioBuffer.numberOfChannels; i++) channels.push(audioBuffer.getChannelData(i));
-      const audioSamples = { sampleRate: audioBuffer.sampleRate, channels };
-
-      // Re-decode from the original file when available so preview downscaling
-      // does not reduce export detail.
-      const bgBitmap: ImageBitmap | null = backgroundImageFileRef.current
-        ? await createImageBitmap(backgroundImageFileRef.current)
-        : optionsRef.current.backgroundImageBitmap
-        ? await createImageBitmap(optionsRef.current.backgroundImageBitmap)
-        : null;
-
-      const sanitizedMidi = {
-        ...midiDataRef.current,
-        pitchBend: Object.fromEntries(midiDataRef.current.pitchBend || []),
-        cc1: Object.fromEntries(midiDataRef.current.cc1 || []),
-      };
-
-      if (exportWorkerRef.current) {
-        console.warn('[worker forced terminate] replacing active worker');
-        exportWorkerRef.current.terminate();
-        exportWorkerRef.current = null;
-      }
-      const worker = new Worker(new URL('./core/export/video-worker.ts', import.meta.url), { type: 'module' });
-      exportWorkerRef.current = worker;
-      worker.onerror = (e) => {
-        if (!isMountedRef.current) return;
-        setStatusMessage(text.statusExportError(e.message || 'Worker runtime error'));
-        setIsExporting(false);
-        worker.terminate();
-        if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
-      };
-      worker.onmessage = (e) => {
-        if (!isMountedRef.current) return;
-        if (e.data.progress !== undefined) {
-          setProgress(e.data.progress);
-        } else if (e.data.status === 'complete') {
-          const url = URL.createObjectURL(e.data.blob);
-          const a = document.createElement('a');
-          a.href = url; a.download = `vidi-export-${Date.now()}.${type}`; a.click();
-          window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-          setIsExporting(false);
-          setStatusMessage(text.statusExportComplete);
-          worker.terminate();
-          if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
-        } else if (e.data.error) {
-          setStatusMessage(text.statusExportError(e.data.error));
-          setIsExporting(false);
-          worker.terminate();
-          if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
-        }
-      };
-
-      const workerData = {
-        options: buildExportOptions(bgBitmap),
-        midiData: sanitizedMidi, audioData: audioSamples, type,
-      };
-      const transferables: Transferable[] = [];
-      if (bgBitmap) transferables.push(bgBitmap);
-      audioSamples.channels.forEach(ch => transferables.push(ch.buffer));
-      worker.postMessage(workerData, transferables);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      setStatusMessage(text.statusExportError(message));
-      setIsExporting(false);
-      if (exportWorkerRef.current) {
-        console.warn('[worker forced terminate] export exception');
-        exportWorkerRef.current.terminate();
-        exportWorkerRef.current = null;
-      }
-    }
-  };
+  const { handleCenterPaneWheel } = useGlobalInteractionHandlers({
+    appShellRef,
+    selectedTrackRef,
+    scrollSliderRef,
+    pitchSliderRef,
+    midiPitchCenterRef,
+    togglePlayRef,
+    setMutedTracks,
+    setSoloTracks,
+    setIsPreviewMaximized,
+    seekBy,
+    showSeekHint,
+    handleHorizZoom,
+    handlePitchRange,
+    handlePitchCenterScroll,
+  });
 
   const isExportReady = !!audioFile && !!midiData;
   const hasRequiredInputs = !!audioFile && !!midiData;
@@ -2630,27 +1606,6 @@ function App() {
     selectEmojiMarker(emojiData.emoji);
   };
 
-  const startPaneResize = (mode: 'left' | 'right') => (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX;
-    const startLeft = leftPaneWidth;
-    const startRight = rightPaneWidth;
-
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
-      if (mode === 'left') {
-        const next = clamp(startLeft + dx, 188, 420);
-        setLeftPaneWidth(next);
-        return;
-      }
-      const next = clamp(startRight - dx, 280, 460);
-      setRightPaneWidth(next);
-    };
-
-    bindGlobalPointerDrag(onMove, () => { });
-  };
-
   const shellStyle = {
     '--left-pane-width': `${leftPaneWidth}px`,
     '--right-pane-width': `${rightPaneWidth}px`,
@@ -2751,145 +1706,97 @@ function App() {
       )}
 
       <div className="workspace-main">
-        {!isPreviewMaximized && (
-          <aside
-            className="tracks-panel"
-            style={{ width: leftPaneWidth, flexBasis: leftPaneWidth }}
-            onClick={e => e.stopPropagation()}
-            onDragOver={(e) => {
-              if (dragTrackId === null) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = 'move';
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (dragTrackId === null || dropTrackId === null) return;
-              setTrackOrder(prev => {
-                const from = prev.indexOf(dragTrackId);
-                const to = prev.indexOf(dropTrackId);
-                if (from < 0 || to < 0 || from === to) return prev;
-                const next = [...prev];
-                const [moved] = next.splice(from, 1);
-                next.splice(to, 0, moved);
-                return next;
-              });
-              setDragTrackId(null);
-              setDropTrackId(null);
-            }}
-          >
-            <div className="tracks-header">
-              <span>Tracks</span>
-              <div className="track-ms-group tracks-header-ms">
-                <button
-                  className="track-reset-btn"
-                  onClick={() => {
-                    setMutedTracks({});
-                    setSoloTracks({});
-                  }}
-                  title={text.tooltipResetTrackState}
-                >
-                  Reset
-                </button>
-              </div>
-            </div>
-            {trackList.length === 0 ? (
-              <div className="tracks-empty">{text.tracksEmpty}</div>
-            ) : trackList.map((track, visualIdx) => {
-              const hex = toHexColor(track.color);
-              const isSelected = selectedTrack === track.index;
-              const isDragging = dragTrackId === track.index;
-              const isDropTarget = dragTrackId !== null && !isDragging && dropTrackId === track.index;
-              return (
-                <div
-                  className={`track-item${isSelected ? ' selected' : ''}${isDragging ? ' dragging' : ''}${isDropTarget ? ' drop-target' : ''}`}
-                  key={track.index}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('text/plain', String(track.index));
-                    e.dataTransfer.effectAllowed = 'move';
-                    setDragTrackId(track.index);
-                    setDropTrackId(track.index);
-                  }}
-                  onDragOver={e => {
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    if (dragTrackId === null) return;
-                    if (dropTrackId !== track.index) setDropTrackId(track.index);
-                  }}
-                  onDrop={e => {
-                    e.preventDefault();
-                    if (dragTrackId === null || dropTrackId === null) return;
-                    setTrackOrder(prev => {
-                      const from = prev.indexOf(dragTrackId);
-                      const to = prev.indexOf(dropTrackId);
-                      if (from < 0 || to < 0 || from === to) return prev;
-                      const next = [...prev];
-                      const [moved] = next.splice(from, 1);
-                      next.splice(to, 0, moved);
-                      return next;
-                    });
-                    setDragTrackId(null);
-                    setDropTrackId(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragTrackId(null);
-                    setDropTrackId(null);
-                  }}
-                  onClick={() => {
-                    setSelectedTrack(track.index);
-                    setActiveSettingsTab('style');
-                  }}
-                >
-                  <div
-                    className="track-color-bar track-color-trigger"
-                    style={{ background: hex }}
-                    onClick={(e) => openTrackColorPicker(e, track.index)}
-                  >
-                    <span className="track-number">{visualIdx + 1}</span>
-                    <svg className="track-palette-icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        d="M12 3C7 3 3 6.8 3 11.5c0 2.8 2.1 5 4.7 5h1.7c.8 0 1.4.6 1.4 1.4 0 1.7 1.4 3.1 3.1 3.1 4.2 0 7.1-3.3 7.1-7.4C21 7.8 17.1 3 12 3Z"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <circle cx="7.8" cy="10.5" r="1.1" fill="currentColor" />
-                      <circle cx="10.9" cy="8.4" r="1.1" fill="currentColor" />
-                      <circle cx="14.6" cy="8.9" r="1.1" fill="currentColor" />
-                    </svg>
-                  </div>
-                  <div className="track-content">
-                    <div className="track-row">
-                      <div className="track-ms-group" onClick={e => e.stopPropagation()}>
-                        <button
-                          className={`track-mute-btn${mutedTracks[track.index] ? ' muted' : ''}`}
-                          onClick={() => {
-                            const next = !mutedTracks[track.index];
-                            setMutedTracks(prev => ({ ...prev, [track.index]: next }));
-                            if (next) setSoloTracks(prev => ({ ...prev, [track.index]: false }));
-                          }}
-                          title={tip('Mute (M)', 'ミュート (M)')}
-                        >M</button>
-                        <button
-                          className={`track-solo-btn${soloTracks[track.index] ? ' soloed' : ''}`}
-                          onClick={() => {
-                            const next = !soloTracks[track.index];
-                            setSoloTracks(prev => ({ ...prev, [track.index]: next }));
-                            if (next) setMutedTracks(prev => ({ ...prev, [track.index]: false }));
-                          }}
-                          title={tip('Solo (S)', 'ソロ (S)')}
-                        >S</button>
-                      </div>
-                      <span className="track-name">{track.name}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </aside>
-        )}
+        <TrackPanel
+          visible={!isPreviewMaximized}
+          width={leftPaneWidth}
+          onPanelClick={(e) => e.stopPropagation()}
+          onPanelDragOver={(e) => {
+            if (dragTrackId === null) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+          }}
+          onPanelDrop={(e) => {
+            e.preventDefault();
+            const sourceTrackId = dragTrackIdRef.current;
+            if (sourceTrackId === null || dropTrackId === null) return;
+            reorderTracks(sourceTrackId, dropTrackId);
+            setDragTrackId(null);
+            dragTrackIdRef.current = null;
+            setDropTrackId(null);
+          }}
+          tracksLabel="Tracks"
+          onReset={() => {
+            setMutedTracks({});
+            setSoloTracks({});
+          }}
+          resetTooltip={text.tooltipResetTrackState}
+          emptyLabel={text.tracksEmpty}
+          hasTracks={trackList.length > 0}
+        >
+          {trackList.map((track, visualIdx) => {
+            const hex = toHexColor(track.color);
+            const isSelected = selectedTrack === track.index;
+            const isDragging = dragTrackId === track.index;
+            const isDropTarget = dragTrackId !== null && !isDragging && dropTrackId === track.index;
+            return (
+              <TrackRow
+                key={track.index}
+                index={visualIdx}
+                trackName={track.name}
+                colorHex={hex}
+                isSelected={isSelected}
+                isDragging={isDragging}
+                isDropTarget={isDropTarget}
+                isMuted={!!mutedTracks[track.index]}
+                isSolo={!!soloTracks[track.index]}
+                muteTitle={tip('Mute (M)', 'ミュート (M)')}
+                soloTitle={tip('Solo (S)', 'ソロ (S)')}
+                onTrackClick={() => {
+                  setSelectedTrack(track.index);
+                  setActiveSettingsTab('style');
+                }}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', String(track.index));
+                  e.dataTransfer.effectAllowed = 'move';
+                  setDragTrackId(track.index);
+                  dragTrackIdRef.current = track.index;
+                  setDropTrackId(track.index);
+                }}
+                onDragOver={e => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragTrackId === null) return;
+                  if (dropTrackId !== track.index) setDropTrackId(track.index);
+                }}
+                onDrop={e => {
+                  e.preventDefault();
+                  const sourceTrackId = dragTrackIdRef.current;
+                  if (sourceTrackId === null) return;
+                  reorderTracks(sourceTrackId, track.index);
+                  setDragTrackId(null);
+                  dragTrackIdRef.current = null;
+                  setDropTrackId(null);
+                }}
+                onDragEnd={() => {
+                  setDragTrackId(null);
+                  dragTrackIdRef.current = null;
+                  setDropTrackId(null);
+                }}
+                onMuteToggle={() => {
+                  const next = !mutedTracks[track.index];
+                  setMutedTracks(prev => ({ ...prev, [track.index]: next }));
+                  if (next) setSoloTracks(prev => ({ ...prev, [track.index]: false }));
+                }}
+                onSoloToggle={() => {
+                  const next = !soloTracks[track.index];
+                  setSoloTracks(prev => ({ ...prev, [track.index]: next }));
+                  if (next) setMutedTracks(prev => ({ ...prev, [track.index]: false }));
+                }}
+                onColorClick={(e) => openTrackColorPicker(e, track.index)}
+              />
+            );
+          })}
+        </TrackPanel>
         {!isPreviewMaximized && (
           <div
             className="pane-resizer pane-resizer--left"
@@ -3062,8 +1969,9 @@ function App() {
             </div>
           </div>
 
-          <div
-            className={`control-bar${isPreviewMaximized ? ' control-bar--overlay' : ''}${isPreviewMaximized && !isMaxControlBarVisible ? ' control-bar--hidden' : ''}`}
+          <PlaybackPanel
+            isMaximized={isPreviewMaximized}
+            isVisibleInMaximized={isMaxControlBarVisible}
             onClick={e => e.stopPropagation()}
             onMouseEnter={() => {
               maxControlBarHoverRef.current = true;
@@ -3171,7 +2079,7 @@ function App() {
                 </button>
               </div>
             </div>
-          </div>
+          </PlaybackPanel>
         </div>
 
         {!isPreviewMaximized && (
@@ -3182,28 +2090,14 @@ function App() {
               aria-label={tip('Resize inspector panel', 'インスペクターパネルの幅を変更')}
               onPointerDown={startPaneResize('right')}
             />
-            <aside
-              className="inspector-panel"
-              style={{ width: rightPaneWidth, flexBasis: rightPaneWidth }}
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="inspector-tabs">
-                {([
-                  ['style', 'Style'],
-                  ['fx', 'FX'],
-                  ['project', 'Export'],
-                ] as const).map(([tab, label]) => (
-                  <button
-                    key={tab}
-                    className={`inspector-tab-btn${activeSettingsTab === tab ? ' active' : ''}`}
-                    onClick={() => setActiveSettingsTab(tab)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="inspector-scroll">
+            <InspectorPanel
+              visible={!isPreviewMaximized}
+              width={rightPaneWidth}
+              activeTab={activeSettingsTab}
+              onTabChange={setActiveSettingsTab}
+              onPanelClick={e => e.stopPropagation()}
+              content={(
+                <>
                 {activeSettingsTab === 'style' && (
                   <>
                     <section className="inspector-section">
@@ -3919,13 +2813,16 @@ function App() {
                     </section>
                   </>
                 )}
-              </div>
-              <div className="inspector-footer">
-                <button className="export-btn inspector-export-btn" onClick={() => startExport('mp4')} disabled={!isExportReady || isExporting}>
-                  Export MP4
-                </button>
-              </div>
-            </aside>
+                </>
+              )}
+              footer={(
+                <div className="inspector-footer">
+                  <button className="export-btn inspector-export-btn" onClick={() => startExport('mp4')} disabled={!isExportReady || isExporting}>
+                    Export MP4
+                  </button>
+                </div>
+              )}
+            />
           </>
         )}
       </div>
@@ -3978,18 +2875,18 @@ function App() {
           aria-label={tip('Marker emoji picker', 'マーカー絵文字ピッカー')}
           onClick={e => e.stopPropagation()}
         >
-          <EmojiPicker
-            onEmojiClick={handleMarkerEmojiClick}
-            emojiStyle={EmojiStyle.NATIVE}
-            theme={Theme.DARK}
-            autoFocusSearch
-            lazyLoadEmojis
-            searchPlaceholder={tip('Search emoji...', '絵文字を検索')}
-            previewConfig={{ showPreview: false }}
-            skinTonesDisabled
-            width={320}
-            height={360}
-          />
+          <Suspense fallback={<div className="emoji-picker-loading">{tip('Loading emoji picker...', '絵文字ピッカーを読み込み中...')}</div>}>
+            <EmojiPicker
+              onEmojiClick={handleMarkerEmojiClick}
+              autoFocusSearch
+              lazyLoadEmojis
+              searchPlaceholder={tip('Search emoji...', '絵文字を検索')}
+              previewConfig={{ showPreview: false }}
+              skinTonesDisabled
+              width={320}
+              height={360}
+            />
+          </Suspense>
         </div>
       )}
       <span className="status-hidden" aria-live="polite">{statusMessage}</span>

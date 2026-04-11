@@ -92,35 +92,40 @@ self.onmessage = async (e: MessageEvent) => {
     const totalDuration = introDelay + Math.max(audioFileDuration, midiDuration);
     const totalFrames = Math.ceil(fps * totalDuration);
 
-    // 4. Encode Audio with Intro silence prefix
+    // 4. Encode Audio with intro silence prefix, in chunks to avoid large peak allocations.
     if (audioEncoder && audioData) {
         const sampleRate = audioData.sampleRate;
         const numberOfChannels = audioData.channels.length;
-
         const silenceSamples = Math.floor(introDelay * sampleRate);
         const originalLength = audioData.channels[0].length;
-        const newLength = silenceSamples + originalLength;
-        const finalSamples: Float32Array<ArrayBuffer> = new Float32Array(newLength * numberOfChannels);
+        const totalFrames = silenceSamples + originalLength;
+        const framesPerChunk = 8192;
 
-        for (let i = 0; i < originalLength; i++) {
-            for (let ch = 0; ch < numberOfChannels; ch++) {
-                finalSamples[(silenceSamples + i) * numberOfChannels + ch] = audioData.channels[ch][i];
+        for (let frameStart = 0; frameStart < totalFrames; frameStart += framesPerChunk) {
+            const chunkFrames = Math.min(framesPerChunk, totalFrames - frameStart);
+            const chunk = new Float32Array(chunkFrames * numberOfChannels);
+            for (let i = 0; i < chunkFrames; i++) {
+                const globalFrame = frameStart + i;
+                const srcFrame = globalFrame - silenceSamples;
+                if (srcFrame < 0 || srcFrame >= originalLength) continue;
+                for (let ch = 0; ch < numberOfChannels; ch++) {
+                    chunk[i * numberOfChannels + ch] = audioData.channels[ch][srcFrame];
+                }
             }
-        }
 
-        if (finalSamples.length > 0) {
+            const timestamp = Math.round((frameStart * 1_000_000) / sampleRate);
             const data = new AudioData({
-                format: 'f32', 
-                sampleRate: sampleRate,
-                numberOfChannels: numberOfChannels,
-                numberOfFrames: finalSamples.length / numberOfChannels,
-                timestamp: 0,
-                data: finalSamples
+                format: 'f32',
+                sampleRate,
+                numberOfChannels,
+                numberOfFrames: chunkFrames,
+                timestamp,
+                data: chunk,
             });
             audioEncoder.encode(data);
             data.close();
-            await audioEncoder.flush();
         }
+        await audioEncoder.flush();
     }
 
     // 5. Render Video frames

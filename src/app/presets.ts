@@ -1,0 +1,299 @@
+import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
+import type { AspectPreset, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
+
+export const TRACK_COLORS_UI = [
+  0x06b6d4, 0xf97316, 0x8b5cf6, 0x22c55e,
+  0xec4899, 0x3b82f6, 0xeab308, 0xef4444,
+  0x14b8a6, 0xd946ef, 0x84cc16, 0xf43f5e,
+  0x0ea5e9, 0xa855f7, 0xfb923c, 0xe11d48,
+];
+
+export const COLOR_PICKER_PALETTE = [
+  0x06b6d4, 0x22d3ee, 0x0ea5e9, 0x3b82f6,
+  0x6366f1, 0x8b5cf6, 0xa855f7, 0xd946ef,
+  0xec4899, 0xf43f5e, 0xef4444, 0xf97316,
+  0xfb923c, 0xeab308, 0x84cc16, 0x22c55e,
+];
+
+export const BG_PALETTE = [
+  0x0c111d, 0x000000, 0x1e293b, 0x0f172a,
+  0x111827, 0x18181b, 0x27272a, 0x020617,
+  0x38bdf8, 0x22d3ee, 0x818cf8, 0xa78bfa,
+  0xf472b6, 0xfb7185, 0xfbbf24, 0x4ade80,
+];
+
+export const WORLD_WIDTH = 1280;
+export const WORLD_HEIGHT = 720;
+export const PREVIEW_BASE_ASPECT = 16 / 9;
+
+export const ASPECT_PRESETS: Record<AspectPreset, { ratio: number; width: number; height: number }> = {
+  '16:9': { ratio: 16 / 9, width: 1920, height: 1080 },
+  '4:3': { ratio: 4 / 3, width: 1440, height: 1080 },
+  '1:1': { ratio: 1, width: 1080, height: 1080 },
+  '9:16': { ratio: 9 / 16, width: 1080, height: 1920 },
+};
+
+export const SHORT_EDGE_PRESETS: ShortEdgeResolution[] = [480, 720, 1080];
+export const EXPORT_BITRATE_PRESETS = [8, 14, 20] as const;
+export const EXPORT_FPS_PRESETS: ExportFps[] = [30, 60];
+export const EXPORT_QUALITY_LABELS = {
+  8: 'LOW',
+  14: 'MIDDLE',
+  20: 'HIGH',
+} as const;
+
+export type PresetKey =
+  | 'default'
+  | 'neon_pulse'
+  | 'mystic_violet'
+  | 'lofi_tape'
+  | 'aurora_flow'
+  | 'minimal_mono'
+  | 'candy_orbit'
+  | 'ink_drop'
+  | 'morning_sky';
+export type PresetMenuKey = PresetKey | 'custom';
+export type PresetDef = {
+  label: string;
+  labelJa: string;
+  options: Partial<PreviewRenderOptions>;
+  palette?: number[];
+  markerShape?: MarkerShape;
+};
+
+export const PRESET_ORDER: PresetKey[] = [
+  'default',
+  'neon_pulse',
+  'mystic_violet',
+  'lofi_tape',
+  'aurora_flow',
+  'minimal_mono',
+  'ink_drop',
+  'morning_sky',
+  'candy_orbit',
+];
+
+export const PRESET_RESET_OPTIONS: Partial<PreviewRenderOptions> = {
+  noteLineStyle: 'solid',
+  noteRippleStyle: 'ring',
+  noteAnimationStyle: 'sink',
+  noteRoundness: 0,
+  bloomEnabled: false,
+  bloomIntensity: 0.5,
+  bloomRadius: 25,
+  ambientEnabled: false,
+  ambientDirection: 'right_left',
+  ambientParticleAmount: 120,
+  ambientParticleSize: 1.5,
+  ambientDriftSpeed: 0.6,
+  ambientOpacity: 0.5,
+  ambientParticleColor: 0xffffff,
+  perspectiveAmount: 0.5,
+  showPlayheadLine: false,
+  playheadColor: 0xffffff,
+};
+
+export const PRESET_DEFS: Record<PresetKey, PresetDef> = {
+  default: {
+    label: 'Default',
+    labelJa: 'Default',
+    options: {
+      backgroundColor: 0x0c111d,
+      noteLineStyle: 'solid',
+      noteRippleStyle: 'ring',
+      noteAnimationStyle: 'sink',
+      noteRoundness: 0,
+      bloomEnabled: false,
+      bloomIntensity: 0.5,
+      bloomRadius: 25,
+      ambientEnabled: false,
+      ambientDirection: 'right_left',
+      ambientParticleAmount: 120,
+      ambientParticleSize: 1.5,
+      ambientDriftSpeed: 0.6,
+      ambientOpacity: 0.5,
+      ambientParticleColor: 0xffffff,
+      perspectiveAmount: 0.5,
+    },
+    palette: TRACK_COLORS_UI,
+    markerShape: 'diamond',
+  },
+  neon_pulse: {
+    label: 'Neon Pulse',
+    labelJa: 'Neon Pulse',
+    options: {
+      backgroundColor: 0x050a18,
+      noteLineStyle: 'gradient',
+      noteRippleStyle: 'ring',
+      noteAnimationStyle: 'sink',
+      noteRoundness: 1,
+      bloomEnabled: true,
+      bloomIntensity: 0.78,
+      bloomRadius: 28,
+      ambientEnabled: false,
+      perspectiveAmount: 0.56,
+    },
+    palette: [0x22d3ee, 0x60a5fa, 0xe879f9, 0xf43f5e, 0x06b6d4, 0xa78bfa, 0xf472b6, 0xfb7185],
+    markerShape: 'diamond',
+  },
+  mystic_violet: {
+    label: 'Mystic Violet',
+    labelJa: 'Mystic Violet',
+    options: {
+      backgroundColor: 0x10061a,
+      noteLineStyle: 'outline',
+      noteRippleStyle: 'spark',
+      noteAnimationStyle: 'stretch',
+      noteRoundness: 0.6,
+      bloomEnabled: false,
+      bloomIntensity: 0.34,
+      bloomRadius: 16,
+      ambientEnabled: false,
+      perspectiveAmount: 0.62,
+    },
+    palette: [0xa78bfa, 0xc084fc, 0xe879f9, 0x9333ea, 0x8b5cf6, 0xd946ef, 0x7c3aed, 0xf0abfc],
+    markerShape: 'heart',
+  },
+  lofi_tape: {
+    label: 'Lo-Fi Tape',
+    labelJa: 'Lo-Fi Tape',
+    options: {
+      backgroundColor: 0x1a1420,
+      noteLineStyle: 'solid',
+      noteRippleStyle: 'none',
+      noteAnimationStyle: 'sink',
+      noteRoundness: 0.85,
+      bloomEnabled: false,
+      bloomIntensity: 0.3,
+      bloomRadius: 14,
+      showPlayheadLine: true,
+      playheadColor: 0xfde68a,
+      ambientEnabled: false,
+      perspectiveAmount: 0.3,
+    },
+    palette: [0xfbbf24, 0xf59e0b, 0xfb7185, 0xfda4af, 0xc084fc, 0xa78bfa, 0xfdba74, 0xe879f9],
+    markerShape: 'heart',
+  },
+  aurora_flow: {
+    label: 'Aurora Flow',
+    labelJa: 'Aurora Flow',
+    options: {
+      backgroundColor: 0x041123,
+      noteLineStyle: 'gradient',
+      noteRippleStyle: 'flare',
+      noteAnimationStyle: 'sink',
+      noteRoundness: 1,
+      bloomEnabled: false,
+      bloomIntensity: 0.36,
+      bloomRadius: 16,
+      ambientEnabled: true,
+      ambientDirection: 'right_left',
+      ambientParticleAmount: 96,
+      ambientParticleSize: 1.2,
+      ambientDriftSpeed: 0.42,
+      ambientOpacity: 0.5,
+      ambientParticleColor: 0x9de8ff,
+      perspectiveAmount: 0.8,
+    },
+    palette: [0x86efac, 0x22c55e, 0x16a34a, 0x4ade80, 0x84cc16, 0x10b981, 0xa7f3d0, 0x65a30d],
+    markerShape: 'diamond',
+  },
+  minimal_mono: {
+    label: 'Minimal Mono',
+    labelJa: 'Minimal Mono',
+    options: {
+      backgroundColor: 0x0a0c12,
+      noteLineStyle: 'solid',
+      noteRippleStyle: 'none',
+      noteAnimationStyle: 'sink',
+      noteRoundness: 0.45,
+      bloomEnabled: false,
+      bloomIntensity: 0.2,
+      bloomRadius: 10,
+      ambientEnabled: false,
+      perspectiveAmount: 0.46,
+    },
+    palette: [0xe5e7eb, 0xd1d5db, 0x9ca3af, 0x6b7280, 0xf3f4f6, 0x4b5563, 0xcbd5e1, 0x94a3b8],
+    markerShape: 'none',
+  },
+  candy_orbit: {
+    label: 'Candy Pop',
+    labelJa: 'Candy Pop',
+    options: {
+      backgroundColor: 0xffe9f5,
+      noteLineStyle: 'dashed',
+      noteRippleStyle: 'none',
+      noteAnimationStyle: 'sink',
+      markerEmoji: '🍬',
+      noteRoundness: 1,
+      bloomEnabled: false,
+      bloomIntensity: 0.25,
+      bloomRadius: 12,
+      ambientEnabled: false,
+      perspectiveAmount: 0.48,
+    },
+    palette: [0xff5fa8, 0xff8ec8, 0xc39bff, 0x8aa6ff, 0x52d7c6, 0x82d667, 0xffbf69, 0xff8f8f],
+    markerShape: 'emoji',
+  },
+  ink_drop: {
+    label: 'Ink Drop',
+    labelJa: 'Ink Drop',
+    options: {
+      backgroundColor: 0xffffff,
+      noteLineStyle: 'solid',
+      noteRippleStyle: 'none',
+      noteAnimationStyle: 'stretch',
+      noteRoundness: 0.2,
+      bloomEnabled: false,
+      bloomIntensity: 0.2,
+      bloomRadius: 10,
+      ambientEnabled: false,
+      perspectiveAmount: 0,
+      showPlayheadLine: true,
+      playheadColor: 0x111111,
+    },
+    palette: [0x111111, 0x111111, 0x111111, 0x111111, 0x111111, 0x111111, 0x111111, 0x111111],
+    markerShape: 'diamond',
+  },
+  morning_sky: {
+    label: 'Morning Sky',
+    labelJa: 'Morning Sky',
+    options: {
+      backgroundColor: 0xffffff,
+      noteLineStyle: 'gradient',
+      noteRippleStyle: 'ring',
+      noteAnimationStyle: 'sink',
+      noteRoundness: 0.92,
+      bloomEnabled: false,
+      bloomIntensity: 0.2,
+      bloomRadius: 10,
+      ambientEnabled: true,
+      ambientDirection: 'right_left',
+      ambientParticleAmount: 78,
+      ambientParticleSize: 1.0,
+      ambientDriftSpeed: 0.34,
+      ambientOpacity: 0.38,
+      ambientParticleColor: 0x93c5fd,
+      perspectiveAmount: 0.46,
+      showPlayheadLine: true,
+      playheadColor: 0x60a5fa,
+    },
+    palette: [0x38bdf8, 0x60a5fa, 0x22d3ee, 0x0ea5e9, 0x818cf8, 0x93c5fd, 0x67e8f9, 0x2563eb],
+    markerShape: 'diamond',
+  },
+};
+
+const toEven = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+export const getExportSize = (aspect: AspectPreset, shortEdge: ShortEdgeResolution) => {
+  const ratio = ASPECT_PRESETS[aspect]?.ratio ?? (16 / 9);
+  if (ratio >= 1) {
+    const height = toEven(shortEdge);
+    const width = toEven(height * ratio);
+    return { width, height };
+  }
+  const width = toEven(shortEdge);
+  const height = toEven(width / ratio);
+  return { width, height };
+};
+
