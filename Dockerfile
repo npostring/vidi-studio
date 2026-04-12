@@ -8,7 +8,7 @@ RUN npm run build
 
 # Stage 2: Serve with Nginx
 FROM nginx:stable-alpine
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /app/dist/ /usr/share/nginx/html/vidi-studio/
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Add script to replace port in nginx.conf from environment variable
