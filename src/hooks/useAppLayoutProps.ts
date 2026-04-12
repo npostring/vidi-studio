@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { AppLayoutProps } from '../components/AppLayout';
 import type { MarkerShape, NoteLineStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
-import type { AspectPreset, ExportFps, ShortEdgeResolution, TrackSetting } from '../core/settings/settingsSchema';
+import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution, TrackSetting } from '../core/settings/settingsSchema';
 import type { PresetDef, PresetMenuKey } from '../app/presets';
 import type { MidiData } from '../core/audio/MidiParser';
 
@@ -175,6 +175,9 @@ type Args = {
   setShortEdgeResolution: React.Dispatch<React.SetStateAction<ShortEdgeResolution>>;
   exportFps: ExportFps;
   setExportFps: React.Dispatch<React.SetStateAction<ExportFps>>;
+  exportFormat: ExportFormat;
+  setExportFormat: React.Dispatch<React.SetStateAction<ExportFormat>>;
+  supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
   shortEdgePresets: ShortEdgeResolution[];
@@ -185,7 +188,7 @@ type Args = {
   liveOffset: number;
   appVersion: string;
   currentYear: number;
-  onExportMp4: () => void;
+  onExportVideo: () => void;
   isExportReady: boolean;
   startPaneResizeRight: (e: React.PointerEvent<HTMLDivElement>) => void;
   colorPickerTrack: number | null;
@@ -383,6 +386,9 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       setShortEdgeResolution: args.setShortEdgeResolution,
       exportFps: args.exportFps,
       setExportFps: args.setExportFps,
+      exportFormat: args.exportFormat,
+      setExportFormat: args.setExportFormat,
+      supportsMp4Export: args.supportsMp4Export,
       exportBitrateMbps: args.exportBitrateMbps,
       setExportBitrateMbps: args.setExportBitrateMbps,
       shortEdgePresets: args.shortEdgePresets,
@@ -397,7 +403,7 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       infoPrivacyTitle: args.text.infoPrivacyTitle,
       infoPrivacyBody: args.text.infoPrivacyBody,
       currentYear: args.currentYear,
-      onExportMp4: args.onExportMp4,
+      onExportVideo: args.onExportVideo,
       isExportReady: args.isExportReady,
       isExporting: args.isExporting,
       startPaneResizeRight: args.startPaneResizeRight,

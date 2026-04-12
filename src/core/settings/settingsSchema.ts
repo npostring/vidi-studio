@@ -4,6 +4,7 @@ export type SettingsTab = 'style' | 'fx' | 'project';
 export type AspectPreset = '16:9' | '4:3' | '1:1' | '9:16';
 export type ShortEdgeResolution = 480 | 720 | 1080;
 export type ExportFps = 30 | 60;
+export type ExportFormat = 'mp4' | 'webm';
 
 export type TrackSetting = {
   color?: number;
@@ -26,6 +27,7 @@ export type PersistedSettingsV4 = {
   activeSettingsTab: SettingsTab;
   exportBitrateMbps?: number;
   exportFps?: ExportFps;
+  exportFormat?: ExportFormat;
 };
 
 export type LegacyPersistedSettings = {
@@ -44,6 +46,7 @@ export type LegacyPersistedSettings = {
   activeSettingsTab?: SettingsTab | string;
   exportBitrateMbps?: number;
   exportFps?: ExportFps;
+  exportFormat?: ExportFormat;
 };
 
 export type AnyPersistedSettings = PersistedSettingsV4 | LegacyPersistedSettings;

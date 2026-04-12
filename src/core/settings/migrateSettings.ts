@@ -3,6 +3,7 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 import type {
   AnyPersistedSettings,
   AspectPreset,
+  ExportFormat,
   ExportFps,
   PersistedSettingsV4,
   SettingsTab,
@@ -25,6 +26,7 @@ type BuildArgs = {
   activeSettingsTab: SettingsTab;
   exportBitrateMbps: number;
   exportFps: ExportFps;
+  exportFormat: ExportFormat;
 };
 
 const normalizeRoundness = (v: number | undefined) => {
@@ -62,6 +64,11 @@ const normalizeMarkerShape = (shape: unknown): MarkerShape => {
   if (shape === 'diamond' || shape === 'heart' || shape === 'none' || shape === 'emoji') return shape;
   // Legacy value kept for compatibility, but retired from UI/rendering.
   return 'diamond';
+};
+
+const normalizeExportFormat = (value: unknown): ExportFormat => {
+  if (value === 'webm') return 'webm';
+  return 'mp4';
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -273,6 +280,7 @@ export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): Persist
     defaultMarkerShape: normalizeMarkerShape(input.defaultMarkerShape),
     trackSettings: buildTrackSettings(options, input.trackSettings),
     activeSettingsTab: normalizeSettingsTab(input.activeSettingsTab),
+    exportFormat: normalizeExportFormat(input.exportFormat),
     options,
   };
 };
@@ -300,6 +308,7 @@ export const migratePersistedSettings = (input: unknown): PersistedSettingsV4 =>
     activeSettingsTab: normalizeSettingsTab(parsed.activeSettingsTab),
     exportBitrateMbps: parsed.exportBitrateMbps,
     exportFps: parsed.exportFps,
+    exportFormat: normalizeExportFormat(parsed.exportFormat),
   };
   return sanitizePersistedSettingsV4(migrated);
 };
@@ -322,5 +331,6 @@ export const buildPersistedSettingsV4 = (args: BuildArgs): PersistedSettingsV4 =
     activeSettingsTab: args.activeSettingsTab,
     exportBitrateMbps: args.exportBitrateMbps,
     exportFps: args.exportFps,
+    exportFormat: args.exportFormat,
   });
 };

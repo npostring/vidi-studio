@@ -1,6 +1,6 @@
 import type { MutableRefObject } from 'react';
 import type { MarkerShape, NoteLineStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
-import type { AspectPreset, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
+import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
 import { InspectorPanel } from './InspectorPanel';
 import { StyleTabContent } from './StyleTabContent';
@@ -80,6 +80,9 @@ type InspectorWorkspaceProps = {
   setShortEdgeResolution: React.Dispatch<React.SetStateAction<ShortEdgeResolution>>;
   exportFps: ExportFps;
   setExportFps: React.Dispatch<React.SetStateAction<ExportFps>>;
+  exportFormat: ExportFormat;
+  setExportFormat: React.Dispatch<React.SetStateAction<ExportFormat>>;
+  supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
   shortEdgePresets: ShortEdgeResolution[];
@@ -94,7 +97,7 @@ type InspectorWorkspaceProps = {
   infoPrivacyTitle: string;
   infoPrivacyBody: string;
   currentYear: number;
-  onExportMp4: () => void;
+  onExportVideo: () => void;
   isExportReady: boolean;
   isExporting: boolean;
   startPaneResizeRight: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -168,6 +171,9 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     setShortEdgeResolution,
     exportFps,
     setExportFps,
+    exportFormat,
+    setExportFormat,
+    supportsMp4Export,
     exportBitrateMbps,
     setExportBitrateMbps,
     shortEdgePresets,
@@ -182,7 +188,7 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     infoPrivacyTitle,
     infoPrivacyBody,
     currentYear,
-    onExportMp4,
+    onExportVideo,
     isExportReady,
     isExporting,
     startPaneResizeRight,
@@ -286,6 +292,9 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 setShortEdgeResolution={setShortEdgeResolution}
                 exportFps={exportFps}
                 setExportFps={setExportFps}
+                exportFormat={exportFormat}
+                setExportFormat={setExportFormat}
+                supportsMp4Export={supportsMp4Export}
                 exportBitrateMbps={exportBitrateMbps}
                 setExportBitrateMbps={setExportBitrateMbps}
                 shortEdgePresets={shortEdgePresets}
@@ -306,7 +315,7 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
             )}
           </>
         )}
-        footer={<div className="inspector-footer"><button className="export-btn inspector-export-btn" onClick={onExportMp4} disabled={!isExportReady || isExporting}>Export MP4</button></div>}
+        footer={<div className="inspector-footer"><button className="export-btn inspector-export-btn" onClick={onExportVideo} disabled={!isExportReady || isExporting}>{exportFormat === 'webm' ? 'Export WebM' : 'Export MP4'}</button></div>}
       />
     </>
   );

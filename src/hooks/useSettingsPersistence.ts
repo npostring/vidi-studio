@@ -10,6 +10,7 @@ import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOpt
 import {
   SETTINGS_STORAGE_KEY,
   type AspectPreset,
+  type ExportFormat,
   type ExportFps,
   type PersistedSettingsV4,
   type SettingsTab,
@@ -38,6 +39,7 @@ type UseSettingsPersistenceArgs = {
   activeSettingsTab: SettingsTab;
   exportBitrateMbps: number;
   exportFps: ExportFps;
+  exportFormat: ExportFormat;
   setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
   setDefaultMarkerShape: Dispatch<SetStateAction<MarkerShape>>;
   setTrackSettings: Dispatch<SetStateAction<Record<number, TrackSetting>>>;
@@ -51,6 +53,7 @@ type UseSettingsPersistenceArgs = {
   setShortEdgeResolution: Dispatch<SetStateAction<ShortEdgeResolution>>;
   setExportBitrateMbps: Dispatch<SetStateAction<number>>;
   setExportFps: Dispatch<SetStateAction<ExportFps>>;
+  setExportFormat: Dispatch<SetStateAction<ExportFormat>>;
   setStatusMessage: Dispatch<SetStateAction<string>>;
   setCustomPresetDef: Dispatch<SetStateAction<PresetDef | null>>;
   setActivePreset: Dispatch<SetStateAction<PresetMenuKey>>;
@@ -74,6 +77,7 @@ export const useSettingsPersistence = ({
   activeSettingsTab,
   exportBitrateMbps,
   exportFps,
+  exportFormat,
   setOptions,
   setDefaultMarkerShape,
   setTrackSettings,
@@ -87,6 +91,7 @@ export const useSettingsPersistence = ({
   setShortEdgeResolution,
   setExportBitrateMbps,
   setExportFps,
+  setExportFormat,
   setStatusMessage,
   setCustomPresetDef,
   setActivePreset,
@@ -125,6 +130,7 @@ export const useSettingsPersistence = ({
       : (persistedBitrate !== undefined && persistedBitrate <= 12 ? 8 : persistedBitrate !== undefined && persistedBitrate <= 20 ? 16 : 24);
     setExportBitrateMbps(resolvedBitrate);
     setExportFps(persisted.exportFps === 30 ? 30 : 60);
+    setExportFormat(persisted.exportFormat === 'webm' ? 'webm' : 'mp4');
   }, [
     clamp,
     setActiveSettingsTab,
@@ -132,6 +138,7 @@ export const useSettingsPersistence = ({
     setDefaultMarkerShape,
     setExportBitrateMbps,
     setExportFps,
+    setExportFormat,
     setIsMuted,
     setOptions,
     setPitchSlider,
@@ -156,6 +163,7 @@ export const useSettingsPersistence = ({
     activeSettingsTab,
     exportBitrateMbps,
     exportFps,
+    exportFormat,
   }), [
     options,
     aspectPreset,
@@ -170,6 +178,7 @@ export const useSettingsPersistence = ({
     activeSettingsTab,
     exportBitrateMbps,
     exportFps,
+    exportFormat,
   ]);
 
   useAppPersistence({

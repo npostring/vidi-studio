@@ -1,5 +1,5 @@
 import { NumberScrubber } from './NumberScrubber';
-import type { AspectPreset, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
+import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
 import type { InspectorSectionId } from '../hooks/useInspectorState';
 
 type ProjectTabContentProps = {
@@ -12,6 +12,9 @@ type ProjectTabContentProps = {
   setShortEdgeResolution: (value: ShortEdgeResolution) => void;
   exportFps: ExportFps;
   setExportFps: (value: ExportFps) => void;
+  exportFormat: ExportFormat;
+  setExportFormat: (value: ExportFormat) => void;
+  supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: (value: number) => void;
   shortEdgePresets: readonly ShortEdgeResolution[];
@@ -40,6 +43,9 @@ export function ProjectTabContent({
   setShortEdgeResolution,
   exportFps,
   setExportFps,
+  exportFormat,
+  setExportFormat,
+  supportsMp4Export,
   exportBitrateMbps,
   setExportBitrateMbps,
   shortEdgePresets,
@@ -106,6 +112,21 @@ export function ProjectTabContent({
                     onClick={() => setExportFps(value)}
                   >{value}</button>
                 ))}
+              </div>
+            </div>
+            <div className="inspector-field inspector-field--row inspector-field--row-wrap">
+              <span className="inspector-label" title={tip('Selects export container format.', '書き出し形式を選択します。')}>Format</span>
+              <div className="settings-pill-group">
+                <button
+                  className={`settings-pill-btn${exportFormat === 'mp4' ? ' active' : ''}`}
+                  onClick={() => setExportFormat('mp4')}
+                  disabled={!supportsMp4Export}
+                  title={supportsMp4Export ? undefined : tip('MP4 export is unavailable in Firefox. Use WebM.', 'FirefoxではMP4書き出しは利用できません。WebMをご利用ください。')}
+                >MP4</button>
+                <button
+                  className={`settings-pill-btn${exportFormat === 'webm' ? ' active' : ''}`}
+                  onClick={() => setExportFormat('webm')}
+                >WebM</button>
               </div>
             </div>
             <div className="inspector-field inspector-field--row inspector-field--row-wrap">

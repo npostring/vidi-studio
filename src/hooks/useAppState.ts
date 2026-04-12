@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
-import { type AspectPreset, type ExportFps, type ShortEdgeResolution } from '../core/settings/settingsSchema';
+import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution } from '../core/settings/settingsSchema';
 import { createDefaultPreviewOptions, DEFAULT_VOLUME } from '../app/appConstants';
 import { TRACK_COLORS_UI } from '../app/presets';
 import { UI_TEXT, detectUiLang } from '../app/uiText';
@@ -51,6 +51,7 @@ export function useAppState() {
   const [shortEdgeResolution, setShortEdgeResolution] = useState<ShortEdgeResolution>(1080);
   const [exportBitrateMbps, setExportBitrateMbps] = useState<number>(24);
   const [exportFps, setExportFps] = useState<ExportFps>(60);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
   const [isMaxControlBarVisible, setIsMaxControlBarVisible] = useState(true);
   const [leftPaneWidth, setLeftPaneWidth] = useState(228);
@@ -140,6 +141,8 @@ export function useAppState() {
     setExportBitrateMbps,
     exportFps,
     setExportFps,
+    exportFormat,
+    setExportFormat,
     isPreviewMaximized,
     setIsPreviewMaximized,
     isMaxControlBarVisible,

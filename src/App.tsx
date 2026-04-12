@@ -54,15 +54,24 @@ import { useInputGateNode } from './hooks/useInputGateNode'
 import { useShellDismiss } from './hooks/useShellDismiss'
 import { useAppLayoutProps } from './hooks/useAppLayoutProps'
 import { clamp } from './utils/number'
+import type { ExportFormat } from './core/settings/settingsSchema'
 
 const createPreviewRenderer = async (options: PreviewRenderOptions) => {
   const mod = await import('./core/engine/VidiRenderer');
   return new mod.VidiRenderer(options);
 };
 
+const detectSupportsMp4Export = () => {
+  if (typeof window === 'undefined') return true;
+  const ua = window.navigator.userAgent;
+  const isFirefox = /firefox/i.test(ua) && !/seamonkey/i.test(ua);
+  return !isFirefox;
+};
+
 function App() {
   const [uiLang] = useState<UiLang>(detectUiLang);
   const [isMobileClient, setIsMobileClient] = useState(false);
+  const [supportsMp4Export] = useState(detectSupportsMp4Export);
   const text = UI_TEXT[uiLang];
   const tip = useCallback((en: string, ja: string) => (uiLang === 'ja' ? ja : en), [uiLang]);
   useEffect(() => {
@@ -183,6 +192,8 @@ function App() {
     setExportBitrateMbps,
     exportFps,
     setExportFps,
+    exportFormat,
+    setExportFormat,
     isPreviewMaximized,
     setIsPreviewMaximized,
     isMaxControlBarVisible,
@@ -372,6 +383,7 @@ function App() {
     activeSettingsTab,
     exportBitrateMbps,
     exportFps,
+    exportFormat,
     setOptions,
     setDefaultMarkerShape,
     setTrackSettings,
@@ -385,6 +397,7 @@ function App() {
     setShortEdgeResolution,
     setExportBitrateMbps,
     setExportFps,
+    setExportFormat,
     setStatusMessage,
     setCustomPresetDef,
     setActivePreset,
@@ -414,6 +427,11 @@ function App() {
     setProgress,
     setStatusMessage,
   });
+  useEffect(() => {
+    if (!supportsMp4Export && exportFormat !== 'webm') {
+      setExportFormat('webm');
+    }
+  }, [supportsMp4Export, exportFormat, setExportFormat]);
 
   const { applyPreviewViewport } = usePreviewLayout({
     aspectPreset,
@@ -715,6 +733,7 @@ function App() {
   });
 
   const isExportReady = !!audioFile && !!midiData;
+  const effectiveExportFormat: ExportFormat = supportsMp4Export ? exportFormat : 'webm';
   const hasRequiredInputs = !!audioFile && !!midiData;
   const playbackSeekPct = duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0;
   const {
@@ -963,6 +982,9 @@ function App() {
     setShortEdgeResolution,
     exportFps,
     setExportFps,
+    exportFormat: effectiveExportFormat,
+    setExportFormat,
+    supportsMp4Export,
     exportBitrateMbps,
     setExportBitrateMbps,
     shortEdgePresets: SHORT_EDGE_PRESETS,
@@ -973,7 +995,7 @@ function App() {
     liveOffset,
     appVersion: APP_VERSION,
     currentYear,
-    onExportMp4: () => startExport('mp4'),
+    onExportVideo: () => startExport(effectiveExportFormat),
     isExportReady,
     startPaneResizeRight: startPaneResize('right'),
     colorPickerTrack,
