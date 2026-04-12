@@ -57,7 +57,7 @@ export function ProjectTabContent({
   infoPrivacyBody,
   currentYear,
 }: ProjectTabContentProps) {
-  const thirdPartyNoticesHref = `${import.meta.env.BASE_URL}THIRD_PARTY_NOTICES.txt`;
+  const thirdPartyNoticesHref = `${import.meta.env.BASE_URL}oss-licenses.txt`;
 
   return (
     <>
