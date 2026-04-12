@@ -57,6 +57,8 @@ export function ProjectTabContent({
   infoPrivacyBody,
   currentYear,
 }: ProjectTabContentProps) {
+  const thirdPartyNoticesHref = `${import.meta.env.BASE_URL}THIRD_PARTY_NOTICES.txt`;
+
   return (
     <>
       <section className="inspector-section">
@@ -169,6 +171,18 @@ export function ProjectTabContent({
             <p className="info-note">{infoDisclaimerBody}</p>
             <p className="info-note">{infoPrivacyTitle}</p>
             <p className="info-note">{infoPrivacyBody}</p>
+            <p className="info-note">{tip('Third-party Licenses', '著作権表示（サードパーティライブラリ）')}</p>
+            <p className="info-note">
+              {tip(
+                'This app uses open-source libraries. See the full notices for complete license and copyright information.',
+                'このアプリはオープンソースライブラリを利用しています。ライセンスと著作権表示の完全版はサードパーティ表記（全文）をご確認ください。',
+              )}
+            </p>
+            <p className="info-note">
+              <a href={thirdPartyNoticesHref} target="_blank" rel="noreferrer">
+                {tip('Full Third-Party Notices', 'サードパーティ表記（全文）')}
+              </a>
+            </p>
             <p className="info-copy">© {currentYear} <a href="https://www.dozingwhale.net/" target="_blank" rel="noreferrer">DOZING WHALE</a></p>
           </div>
         )}

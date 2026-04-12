@@ -298,12 +298,12 @@ export const useMediaImport = ({
     e.target.value = '';
   }, [processMidiFile]);
 
-  const handleGateDragOver = useCallback((e: DragEvent<HTMLLabelElement>) => {
+  const handleGateDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
   }, []);
 
-  const handleAudioDrop = useCallback((e: DragEvent<HTMLLabelElement>) => {
+  const handleAudioDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setAudioDropActive(false);
@@ -312,7 +312,7 @@ export const useMediaImport = ({
     processAudioFile(file);
   }, [processAudioFile, setAudioDropActive]);
 
-  const handleMidiDrop = useCallback((e: DragEvent<HTMLLabelElement>) => {
+  const handleMidiDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setMidiDropActive(false);

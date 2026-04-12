@@ -2696,6 +2696,27 @@ body {
   border-bottom-color: rgba(165, 243, 252, 0.75);
 }
 
+.info-disclosure {
+  border: 1px solid rgba(127, 150, 176, 0.28);
+  border-radius: 8px;
+  background: rgba(11, 18, 31, 0.55);
+  padding: 6px 8px;
+}
+
+.info-disclosure-summary {
+  font-size: 0.62rem;
+  color: #d5dfef;
+  letter-spacing: 0.03em;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+
+.info-license-list {
+  margin: 6px 0 4px;
+  padding-left: 1rem;
+}
+
 .bg-tile.disabled {
   opacity: 0.35;
   cursor: not-allowed;

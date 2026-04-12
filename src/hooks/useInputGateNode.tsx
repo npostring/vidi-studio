@@ -13,12 +13,12 @@ type Args = {
   subtitle: string;
   shouldHighlight: boolean;
   tip: (en: string, ja: string) => string;
-  onGateDragOver: (e: React.DragEvent<HTMLLabelElement>) => void;
+  onGateDragOver: (e: React.DragEvent<HTMLDivElement>) => void;
   setAudioDropActive: React.Dispatch<React.SetStateAction<boolean>>;
-  onAudioDrop: (e: React.DragEvent<HTMLLabelElement>) => void;
+  onAudioDrop: (e: React.DragEvent<HTMLDivElement>) => void;
   onAudioUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   setMidiDropActive: React.Dispatch<React.SetStateAction<boolean>>;
-  onMidiDrop: (e: React.DragEvent<HTMLLabelElement>) => void;
+  onMidiDrop: (e: React.DragEvent<HTMLDivElement>) => void;
   onMidiUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
 };
 
