@@ -9,6 +9,7 @@ type InputGateProps = {
   midiDropActive: boolean;
   title: string;
   subtitle: string;
+  shouldHighlight: boolean;
   tip: (en: string, ja: string) => string;
   truncateFileName: (name: string, max?: number) => string;
   onGateDragOver: (e: DragEvent<HTMLLabelElement>) => void;
@@ -30,6 +31,7 @@ export function InputGate({
   midiDropActive,
   title,
   subtitle,
+  shouldHighlight,
   tip,
   truncateFileName,
   onGateDragOver,
@@ -43,7 +45,7 @@ export function InputGate({
   onMidiUpload,
 }: InputGateProps) {
   return (
-    <div className="input-gate" onClick={(e) => e.stopPropagation()}>
+    <div className={`input-gate${shouldHighlight ? ' input-gate--highlight' : ''}`} onClick={(e) => e.stopPropagation()}>
       <div className="input-gate-card">
         <div className="input-gate-title">{title}</div>
         <div className="input-gate-subtitle">{subtitle}</div>

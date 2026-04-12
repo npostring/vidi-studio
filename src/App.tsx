@@ -790,6 +790,7 @@ function App() {
     midiDropActive,
     title: text.startProject,
     subtitle: text.gateSubtitle,
+    shouldHighlight: !hasRequiredInputs,
     tip,
     onGateDragOver: handleGateDragOver,
     setAudioDropActive,

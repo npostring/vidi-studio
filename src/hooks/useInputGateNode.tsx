@@ -11,6 +11,7 @@ type Args = {
   midiDropActive: boolean;
   title: string;
   subtitle: string;
+  shouldHighlight: boolean;
   tip: (en: string, ja: string) => string;
   onGateDragOver: (e: React.DragEvent<HTMLLabelElement>) => void;
   setAudioDropActive: React.Dispatch<React.SetStateAction<boolean>>;
@@ -29,6 +30,7 @@ export function useInputGateNode({
   midiDropActive,
   title,
   subtitle,
+  shouldHighlight,
   tip,
   onGateDragOver,
   setAudioDropActive,
@@ -47,6 +49,7 @@ export function useInputGateNode({
       midiDropActive={midiDropActive}
       title={title}
       subtitle={subtitle}
+      shouldHighlight={shouldHighlight}
       tip={tip}
       truncateFileName={truncateFileName}
       onGateDragOver={onGateDragOver}
@@ -72,6 +75,7 @@ export function useInputGateNode({
     onMidiUpload,
     setAudioDropActive,
     setMidiDropActive,
+    shouldHighlight,
     subtitle,
     tip,
     title,
