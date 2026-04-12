@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import './App.css'
 import { AdvancedColorEditor } from './components/AdvancedColorEditor'
 import { AppLayout } from './components/AppLayout'
@@ -62,8 +62,21 @@ const createPreviewRenderer = async (options: PreviewRenderOptions) => {
 
 function App() {
   const [uiLang] = useState<UiLang>(detectUiLang);
+  const [isMobileClient, setIsMobileClient] = useState(false);
   const text = UI_TEXT[uiLang];
   const tip = useCallback((en: string, ja: string) => (uiLang === 'ja' ? ja : en), [uiLang]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mobileMedia = window.matchMedia('(max-width: 900px), (pointer: coarse)');
+    const updateMobileState = () => setIsMobileClient(mobileMedia.matches);
+    updateMobileState();
+    if (typeof mobileMedia.addEventListener === 'function') {
+      mobileMedia.addEventListener('change', updateMobileState);
+      return () => mobileMedia.removeEventListener('change', updateMobileState);
+    }
+    mobileMedia.addListener(updateMobileState);
+    return () => mobileMedia.removeListener(updateMobileState);
+  }, []);
   const {
     options,
     setOptions,
@@ -800,6 +813,7 @@ function App() {
 
   const layoutProps = useAppLayoutProps({
     isPreviewMaximized,
+    mobileBannerText: isMobileClient ? text.mobileDesktopRecommended : null,
     leftPaneWidth,
     rightPaneWidth,
     appShellRef,

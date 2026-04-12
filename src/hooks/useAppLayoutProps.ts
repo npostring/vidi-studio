@@ -10,6 +10,7 @@ type TipFn = (en: string, ja: string) => string;
 
 type Args = {
   isPreviewMaximized: boolean;
+  mobileBannerText: string | null;
   leftPaneWidth: number;
   rightPaneWidth: number;
   appShellRef: React.RefObject<HTMLDivElement | null>;
@@ -213,6 +214,7 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
 
   return {
     isPreviewMaximized: args.isPreviewMaximized,
+    mobileBannerText: args.mobileBannerText,
     appShellRef: args.appShellRef,
     shellStyle,
     onShellClick: args.onShellClick,

@@ -42,6 +42,7 @@ export const UI_TEXT = {
     statusSettingsImportError: (message: string) => `Settings import error: ${message}`,
     statusSettingsExportError: (message: string) => `Settings export error: ${message}`,
     toastUploaded: (name: string) => `${name} uploaded.`,
+    mobileDesktopRecommended: 'Desktop Recommended: For the best experience, use a desktop browser.',
     infoSection: 'Info',
     infoDisclaimerTitle: 'Disclaimer',
     infoDisclaimerBody: 'This tool is provided as-is. The developer assumes no responsibility for any damages resulting from its use.',
@@ -83,6 +84,7 @@ export const UI_TEXT = {
     statusSettingsImportError: (message: string) => `設定読み込みエラー: ${message}`,
     statusSettingsExportError: (message: string) => `設定エクスポートエラー: ${message}`,
     toastUploaded: (name: string) => `${name}がアップロードされました`,
+    mobileDesktopRecommended: 'Desktop推奨: 最適な表示と操作のため、PCブラウザの利用をおすすめします。',
     infoSection: '情報',
     infoDisclaimerTitle: '免責事項',
     infoDisclaimerBody: '本ツールは現状有姿で提供されます。利用により生じた損害について、開発者は一切の責任を負いません。',
@@ -92,4 +94,3 @@ export const UI_TEXT = {
 } as const;
 
 export type UiText = (typeof UI_TEXT)[UiLang];
-

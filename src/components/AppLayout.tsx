@@ -7,6 +7,7 @@ import { TrackWorkspace } from './TrackWorkspace';
 
 export type AppLayoutProps = {
   isPreviewMaximized: boolean;
+  mobileBannerText: string | null;
   appShellRef: React.RefObject<HTMLDivElement | null>;
   shellStyle: CSSProperties;
   onShellClick: () => void;
@@ -20,6 +21,7 @@ export type AppLayoutProps = {
 
 export function AppLayout({
   isPreviewMaximized,
+  mobileBannerText,
   appShellRef,
   shellStyle,
   onShellClick,
@@ -32,6 +34,11 @@ export function AppLayout({
 }: AppLayoutProps) {
   return (
     <div className={`app-shell${isPreviewMaximized ? ' preview-maximized' : ''}`} ref={appShellRef} style={shellStyle} onClick={onShellClick}>
+      {mobileBannerText && (
+        <div className="mobile-recommended-banner" role="note" aria-live="polite">
+          {mobileBannerText}
+        </div>
+      )}
       <AppHeaderBar {...headerProps} />
 
       <div className="workspace-main">

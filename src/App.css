@@ -58,6 +58,23 @@ body {
   flex-direction: column;
 }
 
+.mobile-recommended-banner {
+  width: 100%;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-bottom: none;
+  background: rgba(251, 191, 36, 0.12);
+  color: #fef3c7;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
 .input-gate {
   position: absolute;
   inset: 0;
