@@ -76,8 +76,8 @@ type MarkerInfo = { cy: number; dt: number; duration: number };
 
 export interface MidiRenderData {
     notes: NoteRenderData[];
-    cc1?: Map<number, number> | Record<number, number>;
-    pitchBend?: Map<number, number> | Record<number, number>;
+    cc1?: Map<number, Map<number, number>> | Record<number, Record<number, number>>;
+    pitchBend?: Map<number, Map<number, number>> | Record<number, Record<number, number>>;
     bpm?: number;
 }
 
@@ -103,6 +103,8 @@ export class VidiRenderer2D {
         sparks?: Array<{ angle: number; length: number; speed: number; phase: number }>;
     }> = [];
     private triggeredRippleIds = new Map<string, number>();
+    private releasedModulationByNote = new Map<string, { value: number; expiresAt: number }>();
+    private lastActiveModulationByNote = new Map<string, number>();
     private noteWindowIndex: NoteWindowIndex<NoteRenderData> | null = null;
     private noteWindowSource: MidiRenderData | null = null;
     private inactiveByTrack = new Map<number, NoteRect[]>();
@@ -391,11 +393,15 @@ export class VidiRenderer2D {
                 const v1 = getVal(data, k1);
                 return v0 + (v1 - v0) * (t - k0) * 10;
             };
-
-            const vibrato = getInterpolated(midiData.cc1, adjustedTime);
-            const waveBase = Math.sin(adjustedTime * 12 * Math.PI) * (vibrato / 127) * 7;
-            const pitchBend = getInterpolated(midiData.pitchBend, adjustedTime);
-            const pbBase = -pitchBend * 2 * SEMITONE;
+            const getTrackAutomation = (
+                source: Map<number, Map<number, number>> | Record<number, Record<number, number>> | undefined,
+                trackId: number,
+            ): Map<number, number> | Record<number, number> | undefined => {
+                if (!source) return undefined;
+                if (source instanceof Map) return source.get(trackId);
+                return source[trackId];
+            };
+            const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
 
             this.resetBuckets();
 
@@ -425,6 +431,11 @@ export class VidiRenderer2D {
             }
 
             const prevTime = this.lastRippleTime;
+            if (this.releasedModulationByNote.size > 0) {
+                for (const [id, entry] of this.releasedModulationByNote.entries()) {
+                    if (adjustedTime > entry.expiresAt) this.releasedModulationByNote.delete(id);
+                }
+            }
             const rippleIdKeepWindowSec = 2;
             if (this.triggeredRippleIds.size > 0) {
                 const expireBefore = adjustedTime - rippleIdKeepWindowSec;
@@ -435,6 +446,8 @@ export class VidiRenderer2D {
             if (prevTime !== null && adjustedTime < prevTime - 0.001) {
                 this.triggeredRippleIds.clear();
                 this.rippleEffects = [];
+                this.releasedModulationByNote.clear();
+                this.lastActiveModulationByNote.clear();
                 this.cameraState.x = 0;
                 this.cameraState.y = 0;
                 this.cameraState.vx = 0;
@@ -474,6 +487,13 @@ export class VidiRenderer2D {
                 const dt = adjustedTime - note.time;
                 const isActive = dt >= 0 && dt < note.duration;
                 const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
+                const noteEndTime = note.time + note.duration;
+                const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
+                const rawVibratoNow = getInterpolated(getTrackAutomation(midiData.cc1, track), adjustedTime);
+                const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
+                const waveBaseNow = wavePhase * vibratoNow * 7;
+                const pitchBendNow = getInterpolated(getTrackAutomation(midiData.pitchBend, track), adjustedTime);
+                const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
 
                 let sinkOffset = 0;
                 let stretchHeightScale = 1;
@@ -493,7 +513,28 @@ export class VidiRenderer2D {
                     }
                 }
 
-                const rawY = baseY + waveBase * depthScale + pbBase * depthScale + sinkOffset;
+                let modulationOffset = 0;
+                if (isActive) {
+                    this.releasedModulationByNote.delete(modulationKey);
+                    modulationOffset = (waveBaseNow + pbBaseNow) * depthScale;
+                    this.lastActiveModulationByNote.set(modulationKey, modulationOffset);
+                } else if (isJustReleased) {
+                    if (!this.releasedModulationByNote.has(modulationKey)) {
+                        const seedValue = this.lastActiveModulationByNote.get(modulationKey) ?? 0;
+                        this.releasedModulationByNote.set(modulationKey, {
+                            value: seedValue,
+                            expiresAt: noteEndTime + RELEASE_TIME + 0.5,
+                        });
+                    }
+                    const releaseProgress = Math.max(0, Math.min(1, (dt - note.duration) / RELEASE_TIME));
+                    const releaseFade = 1 - Math.pow(releaseProgress, 1.5);
+                    const released = this.releasedModulationByNote.get(modulationKey);
+                    modulationOffset = (released?.value ?? 0) * releaseFade;
+                } else {
+                    this.releasedModulationByNote.delete(modulationKey);
+                    this.lastActiveModulationByNote.delete(modulationKey);
+                }
+                const rawY = baseY + modulationOffset + sinkOffset;
                 const stretchedNoteH = noteH * stretchHeightScale;
                 // Perspective Y compression toward vertical vanishing point (screen center)
                 const noteMid = rawY + noteH / 2;

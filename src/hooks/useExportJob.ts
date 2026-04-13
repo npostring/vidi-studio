@@ -90,10 +90,16 @@ export const useExportJob = ({
       if (!sourceMidi) {
         throw new Error('MIDI data unavailable');
       }
+      const encodeTrackAutomation = (automation: Map<number, Map<number, number>> | undefined) => {
+        if (!automation) return {};
+        return Object.fromEntries(
+          Array.from(automation.entries(), ([track, points]) => [track, Object.fromEntries(points)]),
+        );
+      };
       const sanitizedMidi = {
         ...sourceMidi,
-        pitchBend: Object.fromEntries(sourceMidi.pitchBend || []),
-        cc1: Object.fromEntries(sourceMidi.cc1 || []),
+        pitchBend: encodeTrackAutomation(sourceMidi.pitchBend),
+        cc1: encodeTrackAutomation(sourceMidi.cc1),
       };
 
       terminateExportWorker('replacing active worker');

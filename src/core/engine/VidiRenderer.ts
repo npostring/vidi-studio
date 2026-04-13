@@ -112,6 +112,8 @@ export class VidiRenderer {
     sparks?: Array<{ angle: number; length: number; speed: number; phase: number }>;
   }> = [];
   private triggeredRippleIds = new Map<string, number>();
+  private releasedModulationByNote = new Map<string, { value: number; expiresAt: number }>();
+  private lastActiveModulationByNote = new Map<string, number>();
   private lastRippleTime: number | null = null;
   private ambientParticles: Array<{
     resetCount: number;
@@ -515,7 +517,8 @@ export class VidiRenderer {
     const DEPTH_FALLOFF = 0.25;
 
     // Smooth interpolation between 0.1s-resolution stored MIDI values
-    const getInterpolated = (map: Map<number, number>, t: number): number => {
+    const getInterpolated = (map: Map<number, number> | undefined, t: number): number => {
+      if (!map) return 0;
       const k0 = Math.floor(t * 10) / 10;
       const k1 = Math.round((k0 + 0.1) * 10) / 10;
       const v0 = map.get(k0) ?? 0;
@@ -523,11 +526,7 @@ export class VidiRenderer {
       const v1 = map.get(k1) ?? 0;
       return v0 + (v1 - v0) * (t - k0) * 10;
     };
-
-    const vibrato = getInterpolated(midiData.cc1, time);
-    const waveBase = Math.sin(time * 12 * Math.PI) * (vibrato / 127) * 7;
-    const pitchBend = getInterpolated(midiData.pitchBend, time);
-    const pbBase = -pitchBend * 2 * SEMITONE;
+    const wavePhase = Math.sin(time * 12 * Math.PI);
 
     this.resetBuckets();
     let markerEmojiIndex = 0;
@@ -551,6 +550,11 @@ export class VidiRenderer {
     }
 
     const prevTime = this.lastRippleTime;
+    if (this.releasedModulationByNote.size > 0) {
+      for (const [id, entry] of this.releasedModulationByNote.entries()) {
+        if (time > entry.expiresAt) this.releasedModulationByNote.delete(id);
+      }
+    }
     const rippleIdKeepWindowSec = 2;
     if (this.triggeredRippleIds.size > 0) {
       const expireBefore = time - rippleIdKeepWindowSec;
@@ -561,6 +565,8 @@ export class VidiRenderer {
     if (prevTime !== null && time < prevTime - 0.001) {
       this.triggeredRippleIds.clear();
       this.rippleEffects = [];
+      this.releasedModulationByNote.clear();
+      this.lastActiveModulationByNote.clear();
       this.cameraState.x = 0;
       this.cameraState.y = 0;
       this.cameraState.vx = 0;
@@ -600,6 +606,13 @@ export class VidiRenderer {
       const dt = time - note.time;
       const isActive = dt >= 0 && dt < note.duration;
       const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
+      const noteEndTime = note.time + note.duration;
+      const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
+      const rawVibratoNow = getInterpolated(midiData.cc1.get(track), time);
+      const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
+      const waveBaseNow = wavePhase * vibratoNow * 7;
+      const pitchBendNow = getInterpolated(midiData.pitchBend.get(track), time);
+      const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
 
       let sinkOffset = 0;
       let stretchHeightScale = 1;
@@ -619,7 +632,28 @@ export class VidiRenderer {
         }
       }
 
-      const rawY = baseY + waveBase * depthScale + pbBase * depthScale + sinkOffset;
+      let modulationOffset = 0;
+      if (isActive) {
+        this.releasedModulationByNote.delete(modulationKey);
+        modulationOffset = (waveBaseNow + pbBaseNow) * depthScale;
+        this.lastActiveModulationByNote.set(modulationKey, modulationOffset);
+      } else if (isJustReleased) {
+        if (!this.releasedModulationByNote.has(modulationKey)) {
+          const seedValue = this.lastActiveModulationByNote.get(modulationKey) ?? 0;
+          this.releasedModulationByNote.set(modulationKey, {
+            value: seedValue,
+            expiresAt: noteEndTime + RELEASE_TIME + 0.5,
+          });
+        }
+        const releaseProgress = Math.max(0, Math.min(1, (dt - note.duration) / RELEASE_TIME));
+        const releaseFade = 1 - Math.pow(releaseProgress, 1.5);
+        const released = this.releasedModulationByNote.get(modulationKey);
+        modulationOffset = (released?.value ?? 0) * releaseFade;
+      } else {
+        this.releasedModulationByNote.delete(modulationKey);
+        this.lastActiveModulationByNote.delete(modulationKey);
+      }
+      const rawY = baseY + modulationOffset + sinkOffset;
       const stretchedNoteH = noteH * stretchHeightScale;
       // Perspective Y compression toward vertical vanishing point (screen center)
       const noteMid = rawY + noteH / 2;

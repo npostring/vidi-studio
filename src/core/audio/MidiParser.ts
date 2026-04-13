@@ -10,8 +10,8 @@ export interface NoteData {
 
 export interface MidiData {
   notes: NoteData[];
-  pitchBend: Map<number, number>;
-  cc1: Map<number, number>;
+  pitchBend: Map<number, Map<number, number>>;
+  cc1: Map<number, Map<number, number>>;
   duration: number;
   trackNames: string[];
   bpm: number;
@@ -23,8 +23,8 @@ export class MidiParser {
     const midi = new Midi(arrayBuffer);
     
     const notes: NoteData[] = [];
-    const pitchBend = new Map<number, number>();
-    const cc1 = new Map<number, number>();
+    const pitchBend = new Map<number, Map<number, number>>();
+    const cc1 = new Map<number, Map<number, number>>();
     
     midi.tracks.forEach((track, trackIndex) => {
       // Notes
@@ -40,13 +40,17 @@ export class MidiParser {
       
       // Pitch Bend (Using time in seconds)
       track.pitchBends.forEach(pb => {
-        pitchBend.set(Math.floor(pb.time * 10) / 10, pb.value);
+        const trackMap = pitchBend.get(trackIndex) ?? new Map<number, number>();
+        trackMap.set(Math.floor(pb.time * 10) / 10, pb.value);
+        pitchBend.set(trackIndex, trackMap);
       });
       
       // CC1 (Modulation Wheel)
       if (track.controlChanges[1]) {
         track.controlChanges[1].forEach(cc => {
-          cc1.set(Math.floor(cc.time * 10) / 10, cc.value);
+          const trackMap = cc1.get(trackIndex) ?? new Map<number, number>();
+          trackMap.set(Math.floor(cc.time * 10) / 10, cc.value);
+          cc1.set(trackIndex, trackMap);
         });
       }
     });
