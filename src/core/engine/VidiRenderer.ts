@@ -553,7 +553,6 @@ export class VidiRenderer {
 
     // Unified perspective decay (orderIdx = visual position, 0 = closest)
     const decay = (orderIdx: number) => 1 - Math.exp(-orderIdx * DEPTH_FALLOFF);
-    const depthScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.65;
     const sizeScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.28;
     const scrollScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.45;
     const centerY = height / 2;
@@ -614,7 +613,6 @@ export class VidiRenderer {
 
       if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) continue;
 
-      const depthScale = depthScaleFor(orderIdx);
       const sizeScale = sizeScaleFor(orderIdx);
       const noteH = NOTE_H * sizeScale;
       const baseY_center = (pMax - note.pitch) * SEMITONE;
@@ -626,7 +624,7 @@ export class VidiRenderer {
       const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, time));
       const rawVibratoNow = getInterpolated(midiData.cc1.get(track), automationTime);
       const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
-      const waveBaseNow = wavePhase * vibratoNow * 2;
+      const waveBaseNow = wavePhase * vibratoNow * (1.2 + SEMITONE * 0.1);
       const pitchBendNow = getInterpolated(midiData.pitchBend.get(track), automationTime);
       const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
 
@@ -637,13 +635,13 @@ export class VidiRenderer {
           if (noteAnimationStyle === 'stretch') {
             stretchHeightScale = computeStretchScale(dt);
           } else {
-            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
+            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration);
           }
         } else {
           if (noteAnimationStyle === 'stretch') {
             stretchHeightScale = computeStretchScale(dt);
           } else if (noteAnimationStyle === 'sink') {
-            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
+            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration);
           }
         }
       }
@@ -651,7 +649,7 @@ export class VidiRenderer {
       let modulationOffset = 0;
       if (isActive) {
         this.releasedModulationByNote.delete(modulationKey);
-        modulationOffset = (waveBaseNow + pbBaseNow) * depthScale;
+        modulationOffset = (waveBaseNow + pbBaseNow);
         this.lastActiveModulationByNote.set(modulationKey, modulationOffset);
       } else if (isJustReleased) {
         if (!this.releasedModulationByNote.has(modulationKey)) {
