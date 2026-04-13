@@ -503,9 +503,9 @@ export class VidiRenderer {
     const height = this.options.height;
     const centerX = width / 2;
     const scrollStep = 270 * this.options.scrollSpeed;
-    const pMin = this.options.pitchMin ?? 0;
-    const pMax = this.options.pitchMax ?? 127;
-    const pitchRange = Math.max(1, pMax - pMin);
+    const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
+    const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
+    const pitchRange = Math.max(1, pMax - pMin + 1);
     const SEMITONE = height / pitchRange;
     // Note height scales inversely with pitch range (wider range → thinner notes)
     const noteScale = 36 / pitchRange;
@@ -516,15 +516,30 @@ export class VidiRenderer {
     const RELEASE_TIME = 0.34;
     const DEPTH_FALLOFF = 0.25;
 
-    // Smooth interpolation between 0.1s-resolution stored MIDI values
-    const getInterpolated = (map: Map<number, number> | undefined, t: number): number => {
-      if (!map) return 0;
-      const k0 = Math.floor(t * 10) / 10;
-      const k1 = Math.round((k0 + 0.1) * 10) / 10;
-      const v0 = map.get(k0) ?? 0;
-      if (k0 === k1) return v0;
-      const v1 = map.get(k1) ?? 0;
-      return v0 + (v1 - v0) * (t - k0) * 10;
+    // High-precision linear interpolation from raw event arrays using binary search
+    const getInterpolated = (events: { time: number; value: number }[] | undefined, t: number): number => {
+      if (!events || events.length === 0) return 0;
+      if (t < events[0].time) return 0;
+      if (t >= events[events.length - 1].time) return events[events.length - 1].value;
+
+      let low = 0;
+      let high = events.length - 2;
+      let index = 0;
+      while (low <= high) {
+        const mid = (low + high) >> 1;
+        if (events[mid].time <= t) {
+          index = mid;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
+      const e0 = events[index];
+      const e1 = events[index + 1];
+      const dt = e1.time - e0.time;
+      if (dt < 0.000001) return e1.value;
+      const ratio = (t - e0.time) / dt;
+      return e0.value + (e1.value - e0.value) * ratio;
     };
     const wavePhase = Math.sin(time * 12 * Math.PI);
 
@@ -602,16 +617,17 @@ export class VidiRenderer {
       const depthScale = depthScaleFor(orderIdx);
       const sizeScale = sizeScaleFor(orderIdx);
       const noteH = NOTE_H * sizeScale;
-      const baseY = (pMax - note.pitch) * SEMITONE - (noteH - NOTE_H) / 2;
+      const baseY_center = (pMax - note.pitch) * SEMITONE;
       const dt = time - note.time;
       const isActive = dt >= 0 && dt < note.duration;
       const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
       const noteEndTime = note.time + note.duration;
       const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
-      const rawVibratoNow = getInterpolated(midiData.cc1.get(track), time);
+      const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, time));
+      const rawVibratoNow = getInterpolated(midiData.cc1.get(track), automationTime);
       const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
       const waveBaseNow = wavePhase * vibratoNow * 7;
-      const pitchBendNow = getInterpolated(midiData.pitchBend.get(track), time);
+      const pitchBendNow = getInterpolated(midiData.pitchBend.get(track), automationTime);
       const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
 
       let sinkOffset = 0;
@@ -653,11 +669,10 @@ export class VidiRenderer {
         this.releasedModulationByNote.delete(modulationKey);
         this.lastActiveModulationByNote.delete(modulationKey);
       }
-      const rawY = baseY + modulationOffset + sinkOffset;
+      const rawY_center = baseY_center + modulationOffset + sinkOffset;
       const stretchedNoteH = noteH * stretchHeightScale;
       // Perspective Y compression toward vertical vanishing point (screen center)
-      const noteMid = rawY + noteH / 2;
-      const compressedMid = centerY + (noteMid - centerY) * sizeScale;
+      const compressedMid = centerY + (rawY_center - centerY) * sizeScale;
       const noteX = baseNoteX;
       const noteY = compressedMid - stretchedNoteH / 2;
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { safeCloseAudioContext } from '../core/audio/audioContextUtils';
-import type { MidiData } from '../core/audio/MidiParser';
+import type { AutomationEvent, MidiData } from '../core/audio/MidiParser';
 import type { ExportRenderOptions, PreviewRenderOptions } from '../core/engine/renderOptions';
 
 type ExportType = 'mp4' | 'webm';
@@ -90,16 +90,16 @@ export const useExportJob = ({
       if (!sourceMidi) {
         throw new Error('MIDI data unavailable');
       }
-      const encodeTrackAutomation = (automation: Map<number, Map<number, number>> | undefined) => {
+      const encodeTrackAutomation = (automation: Map<number, AutomationEvent[]> | undefined) => {
         if (!automation) return {};
-        return Object.fromEntries(
-          Array.from(automation.entries(), ([track, points]) => [track, Object.fromEntries(points)]),
-        );
+        return Object.fromEntries(automation.entries());
       };
       const sanitizedMidi = {
         ...sourceMidi,
         pitchBend: encodeTrackAutomation(sourceMidi.pitchBend),
         cc1: encodeTrackAutomation(sourceMidi.cc1),
+        pitchMin: sourceMidi.pitchMin,
+        pitchMax: sourceMidi.pitchMax,
       };
 
       terminateExportWorker('replacing active worker');

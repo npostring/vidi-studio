@@ -8,13 +8,20 @@ export interface NoteData {
   track: number;
 }
 
+export interface AutomationEvent {
+  time: number;
+  value: number;
+}
+
 export interface MidiData {
   notes: NoteData[];
-  pitchBend: Map<number, Map<number, number>>;
-  cc1: Map<number, Map<number, number>>;
+  pitchBend: Map<number, AutomationEvent[]>;
+  cc1: Map<number, AutomationEvent[]>;
   duration: number;
   trackNames: string[];
   bpm: number;
+  pitchMin: number;
+  pitchMax: number;
 }
 
 export class MidiParser {
@@ -23,9 +30,12 @@ export class MidiParser {
     const midi = new Midi(arrayBuffer);
     
     const notes: NoteData[] = [];
-    const pitchBend = new Map<number, Map<number, number>>();
-    const cc1 = new Map<number, Map<number, number>>();
+    const pitchBend = new Map<number, AutomationEvent[]>();
+    const cc1 = new Map<number, AutomationEvent[]>();
     
+    let minPitch = 127;
+    let maxPitch = 0;
+
     midi.tracks.forEach((track, trackIndex) => {
       // Notes
       track.notes.forEach(note => {
@@ -36,26 +46,39 @@ export class MidiParser {
           velocity: note.velocity,
           track: trackIndex
         });
+        
+        if (note.midi < minPitch) minPitch = note.midi;
+        if (note.midi > maxPitch) maxPitch = note.midi;
       });
       
-      // Pitch Bend (Using time in seconds)
-      track.pitchBends.forEach(pb => {
-        const trackMap = pitchBend.get(trackIndex) ?? new Map<number, number>();
-        trackMap.set(Math.floor(pb.time * 10) / 10, pb.value);
-        pitchBend.set(trackIndex, trackMap);
-      });
+      // Pitch Bend (Store as raw events for high-precision binary search)
+      const pbEvents: AutomationEvent[] = track.pitchBends.map(pb => ({
+        time: pb.time,
+        value: pb.value
+      })).sort((a, b) => a.time - b.time);
+      if (pbEvents.length > 0) {
+        pitchBend.set(trackIndex, pbEvents);
+      }
       
       // CC1 (Modulation Wheel)
       if (track.controlChanges[1]) {
-        track.controlChanges[1].forEach(cc => {
-          const trackMap = cc1.get(trackIndex) ?? new Map<number, number>();
-          trackMap.set(Math.floor(cc.time * 10) / 10, cc.value);
-          cc1.set(trackIndex, trackMap);
-        });
+        const ccEvents: AutomationEvent[] = track.controlChanges[1].map(cc => ({
+          time: cc.time,
+          value: cc.value
+        })).sort((a, b) => a.time - b.time);
+        if (ccEvents.length > 0) {
+          cc1.set(trackIndex, ccEvents);
+        }
       }
     });
 
     const bpm = midi.header.tempos[0]?.bpm ?? 120;
+
+    // Default to a reasonable range if no notes found
+    if (notes.length === 0) {
+      minPitch = 21; // A0
+      maxPitch = 108; // C8
+    }
 
     return {
       notes: notes.sort((a, b) => a.time - b.time),
@@ -64,6 +87,8 @@ export class MidiParser {
       duration: midi.duration,
       trackNames: midi.tracks.map(t => t.name ?? ''),
       bpm: Math.round(bpm),
+      pitchMin: minPitch,
+      pitchMax: maxPitch,
     };
   }
 }
