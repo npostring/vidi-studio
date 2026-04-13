@@ -60,7 +60,7 @@ self.onmessage = async (e: MessageEvent) => {
             codec: type === 'mp4' ? 'mp4a.40.2' : 'opus', 
             sampleRate: audioData.sampleRate,
             numberOfChannels: audioData.channels.length,
-            bitrate: 128000
+            bitrate: 320000
         });
     }
 
