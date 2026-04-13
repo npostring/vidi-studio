@@ -32,7 +32,60 @@ type FloatingOverlaysProps = {
   tip: (en: string, ja: string) => string;
   onSelectEmoji: (emoji: string) => void;
   statusMessage: string;
+  infoTermsModalOpen: boolean;
+  setInfoTermsModalOpen: (value: boolean) => void;
+  infoTermsTitle: string;
+  infoTermsBody: string;
 };
+
+function renderMarkdownish(text: string) {
+  return text.split('\n').map((line, i) => {
+    if (line.startsWith('### ')) {
+      return <h3 key={i} className="terms-h3">{line.replace('### ', '')}</h3>;
+    }
+    if (line.trim() === '---') {
+      return <hr key={i} className="terms-hr" />;
+    }
+
+    let content = line;
+    let isBullet = false;
+    let isNumbered = false;
+    // Bullet or numbered list detection
+    if (line.trim().startsWith('* ')) {
+      content = line.trim().replace('* ', '');
+      isBullet = true;
+    } else if (line.trim().match(/^\d+\.\s/)) {
+      isNumbered = true;
+    }
+
+    // Bold processing: **text** -> <strong>text</strong>
+    const parts = content.split(/(\*\*.*?\*\*)/g);
+    const elements = parts.flatMap((part, j) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return [<strong key={j}>{part.slice(2, -2)}</strong>];
+      }
+      
+      // Link processing: [text](url)
+      const linkParts = part.split(/(\[.*?\]\(.*?\))/g);
+      return linkParts.map((lp, k) => {
+        const m = lp.match(/\[(.*?)\]\((.*?)\)/);
+        if (m) {
+          return <a key={`${j}-${k}`} href={m[2]} target="_blank" rel="noreferrer" className="info-link">{m[1]}</a>;
+        }
+        return lp;
+      });
+    });
+
+    if (isBullet) {
+      return <li key={i} className="terms-li terms-li--bullet">{elements}</li>;
+    }
+    if (isNumbered) {
+      return <li key={i} className="terms-li terms-li--numbered">{elements}</li>;
+    }
+
+    return <p key={i} className="terms-p">{elements}</p>;
+  });
+}
 
 export function FloatingOverlays({
   colorPickerTrack,
@@ -53,6 +106,10 @@ export function FloatingOverlays({
   tip,
   onSelectEmoji,
   statusMessage,
+  infoTermsModalOpen,
+  setInfoTermsModalOpen,
+  infoTermsTitle,
+  infoTermsBody,
 }: FloatingOverlaysProps) {
   return (
     <>
@@ -115,6 +172,24 @@ export function FloatingOverlays({
               height={360}
             />
           </Suspense>
+        </div>
+      )}
+      {infoTermsModalOpen && (
+        <div className="app-modal-overlay" onClick={() => setInfoTermsModalOpen(false)}>
+          <div className="app-modal-card" onClick={e => e.stopPropagation()}>
+            <div className="app-modal-header">
+              <h2 className="app-modal-title">{infoTermsTitle}</h2>
+              <button className="app-modal-close" onClick={() => setInfoTermsModalOpen(false)} aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="13.5" y1="4.5" x2="4.5" y2="13.5"></line>
+                  <line x1="4.5" y1="4.5" x2="13.5" y2="13.5"></line>
+                </svg>
+              </button>
+            </div>
+            <div className="app-modal-body">
+              {renderMarkdownish(infoTermsBody)}
+            </div>
+          </div>
         </div>
       )}
       <span className="status-hidden" aria-live="polite">{statusMessage}</span>

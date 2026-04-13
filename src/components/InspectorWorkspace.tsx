@@ -92,11 +92,9 @@ type InspectorWorkspaceProps = {
   liveIntroDelay: number;
   liveOffset: number;
   appVersion: string;
-  infoDisclaimerTitle: string;
-  infoDisclaimerBody: string;
-  infoPrivacyTitle: string;
-  infoPrivacyBody: string;
+  infoTermsTitle: string;
   currentYear: number;
+  onOpenTermsModal: () => void;
   onExportVideo: () => void;
   isExportReady: boolean;
   isExporting: boolean;
@@ -183,10 +181,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     liveIntroDelay,
     liveOffset,
     appVersion,
-    infoDisclaimerTitle,
-    infoDisclaimerBody,
-    infoPrivacyTitle,
-    infoPrivacyBody,
+    infoTermsTitle,
+    onOpenTermsModal,
     currentYear,
     onExportVideo,
     isExportReady,
@@ -306,10 +302,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 previewScrubOption={previewScrubOption}
                 commitScrubOption={commitScrubOption}
                 appVersion={appVersion}
-                infoDisclaimerTitle={infoDisclaimerTitle}
-                infoDisclaimerBody={infoDisclaimerBody}
-                infoPrivacyTitle={infoPrivacyTitle}
-                infoPrivacyBody={infoPrivacyBody}
+                infoTermsTitle={infoTermsTitle}
+                onOpenTermsModal={onOpenTermsModal}
                 currentYear={currentYear}
               />
             )}

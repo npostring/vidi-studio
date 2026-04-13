@@ -213,6 +213,8 @@ function App() {
     uploadToast,
     uploadToastTimerRef,
     showUploadToast,
+    infoTermsModalOpen,
+    setInfoTermsModalOpen,
   } = useAppState();
 
   const {
@@ -1012,6 +1014,8 @@ function App() {
     markerEmojiPickerRef,
     selectEmojiMarker,
     statusMessage,
+    infoTermsModalOpen,
+    setInfoTermsModalOpen,
   });
 
   return <AppLayout {...layoutProps} />;

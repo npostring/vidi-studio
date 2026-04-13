@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution } from '../core/settings/settingsSchema';
@@ -60,6 +60,18 @@ export function useAppState() {
   const [viewDuration, setViewDuration] = useState(1);
   const [previewCanvasSize, setPreviewCanvasSize] = useState({ width: 1, height: 1 });
   const [safeAreaSize, setSafeAreaSize] = useState({ width: 1, height: 1 });
+  const [infoTermsModalOpen, setInfoTermsModalOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === '#terms');
+  
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (window.location.hash === '#terms') {
+        setInfoTermsModalOpen(true);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
   const uploadToastState = useUploadToast();
 
   return {
@@ -162,5 +174,7 @@ export function useAppState() {
     ...trackVisualState,
     ...inspectorState,
     ...uploadToastState,
+    infoTermsModalOpen,
+    setInfoTermsModalOpen,
   };
 }

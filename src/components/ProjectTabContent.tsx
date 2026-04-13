@@ -26,10 +26,8 @@ type ProjectTabContentProps = {
   previewScrubOption: (patch: { introDelay?: number; offsetTime?: number }) => void;
   commitScrubOption: (patch: { introDelay?: number; offsetTime?: number }) => void;
   appVersion: string;
-  infoDisclaimerTitle: string;
-  infoDisclaimerBody: string;
-  infoPrivacyTitle: string;
-  infoPrivacyBody: string;
+  infoTermsTitle: string;
+  onOpenTermsModal: () => void;
   currentYear: number;
 };
 
@@ -57,13 +55,11 @@ export function ProjectTabContent({
   previewScrubOption,
   commitScrubOption,
   appVersion,
-  infoDisclaimerTitle,
-  infoDisclaimerBody,
-  infoPrivacyTitle,
-  infoPrivacyBody,
+  infoTermsTitle,
+  onOpenTermsModal,
   currentYear,
 }: ProjectTabContentProps) {
-  const thirdPartyNoticesHref = `${import.meta.env.BASE_URL}oss-licenses.txt`;
+
 
   return (
     <>
@@ -188,22 +184,11 @@ export function ProjectTabContent({
         {sectionOpen.project_storage && (
           <div className="inspector-section-body">
             <p className="info-copy">VIDI STUDIO v{appVersion}</p>
-            <p className="info-note">{infoDisclaimerTitle}</p>
-            <p className="info-note">{infoDisclaimerBody}</p>
-            <p className="info-note">{infoPrivacyTitle}</p>
-            <p className="info-note">{infoPrivacyBody}</p>
-            <p className="info-note">{tip('Third-party Licenses', '著作権表示（サードパーティライブラリ）')}</p>
-            <p className="info-note">
-              {tip(
-                'This app uses open-source libraries. See the full notices for complete license and copyright information.',
-                'このアプリはオープンソースライブラリを利用しています。ライセンスと著作権表示の完全版はサードパーティ表記（全文）をご確認ください。',
-              )}
-            </p>
-            <p className="info-note">
-              <a href={thirdPartyNoticesHref} target="_blank" rel="noreferrer">
-                {tip('Full Third-Party Notices', 'サードパーティ表記（全文）')}
-              </a>
-            </p>
+            <div className="info-terms-row">
+              <button className="settings-pill-btn settings-pill-btn--info" onClick={onOpenTermsModal}>
+                {infoTermsTitle}
+              </button>
+            </div>
             <p className="info-copy">© {currentYear} <a href="https://www.dozingwhale.net/" target="_blank" rel="noreferrer">DOZING WHALE</a></p>
           </div>
         )}

@@ -41,10 +41,8 @@ type Args = {
     tooltipRepeat: string;
     tooltipUnmuteAudio: string;
     tooltipMuteAudio: string;
-    infoDisclaimerTitle: string;
-    infoDisclaimerBody: string;
-    infoPrivacyTitle: string;
-    infoPrivacyBody: string;
+    infoTermsTitle: string;
+    infoTermsBody: string;
   };
   toHexColor: (n: number) => string;
   finalizeDrop: (targetTrackId: number) => void;
@@ -205,6 +203,8 @@ type Args = {
   markerEmojiPickerRef: React.RefObject<HTMLDivElement | null>;
   selectEmojiMarker: (emoji: string) => void;
   statusMessage: string;
+  infoTermsModalOpen: boolean;
+  setInfoTermsModalOpen: (value: boolean) => void;
 };
 
 export function useAppLayoutProps(args: Args): AppLayoutProps {
@@ -398,10 +398,8 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       liveIntroDelay: args.liveIntroDelay,
       liveOffset: args.liveOffset,
       appVersion: args.appVersion,
-      infoDisclaimerTitle: args.text.infoDisclaimerTitle,
-      infoDisclaimerBody: args.text.infoDisclaimerBody,
-      infoPrivacyTitle: args.text.infoPrivacyTitle,
-      infoPrivacyBody: args.text.infoPrivacyBody,
+      infoTermsTitle: args.text.infoTermsTitle,
+      onOpenTermsModal: () => args.setInfoTermsModalOpen(true),
       currentYear: args.currentYear,
       onExportVideo: args.onExportVideo,
       isExportReady: args.isExportReady,
@@ -427,6 +425,10 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       tip: args.tip,
       onSelectEmoji: args.selectEmojiMarker,
       statusMessage: args.statusMessage,
+      infoTermsModalOpen: args.infoTermsModalOpen,
+      setInfoTermsModalOpen: args.setInfoTermsModalOpen,
+      infoTermsTitle: args.text.infoTermsTitle,
+      infoTermsBody: args.text.infoTermsBody,
     },
   };
 }
