@@ -91,7 +91,7 @@ export function InputGate({
             }}
             onKeyDown={(e) => onUploadKeyDown(e, audioInputRef.current)}
           >
-            <input ref={audioInputRef} type="file" hidden accept="audio/*" onChange={onAudioUpload} />
+            <input ref={audioInputRef} type="file" hidden accept=".mp3,.wav,.m4a,.ogg,audio/*" onChange={onAudioUpload} />
             <span className="input-gate-icon">{audioFile ? '✓' : '♪'}</span>
             <span>{audioFile ? 'AUDIO LOADED' : 'LOAD AUDIO'}</span>
             <span className="input-gate-upload-hint">

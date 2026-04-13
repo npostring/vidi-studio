@@ -626,7 +626,7 @@ export class VidiRenderer {
       const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, time));
       const rawVibratoNow = getInterpolated(midiData.cc1.get(track), automationTime);
       const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
-      const waveBaseNow = wavePhase * vibratoNow * 7;
+      const waveBaseNow = wavePhase * vibratoNow * 2;
       const pitchBendNow = getInterpolated(midiData.pitchBend.get(track), automationTime);
       const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
 

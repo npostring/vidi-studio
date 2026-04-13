@@ -69,7 +69,7 @@ const isMidiFile = (file: File) => {
 const getDroppedFile = (files: FileList, kind: 'audio' | 'midi') => {
   const candidates = Array.from(files);
   if (kind === 'audio') {
-    return candidates.find(file => file.type.startsWith('audio/')) ?? candidates[0] ?? null;
+    return candidates.find(file => file.type.startsWith('audio/') && !isMidiFile(file)) ?? candidates[0] ?? null;
   }
   return candidates.find(isMidiFile) ?? candidates[0] ?? null;
 };
@@ -118,7 +118,7 @@ export const useMediaImport = ({
 }: UseMediaImportArgs) => {
   const processAudioFile = useCallback((file: File) => {
     if (!file) return;
-    if (!file.type.startsWith('audio/')) {
+    if (!file.type.startsWith('audio/') || isMidiFile(file)) {
       setStatusMessage(text.statusInvalidAudio);
       return;
     }

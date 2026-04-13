@@ -262,7 +262,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       startPaneResizeLeft: args.startPaneResizeLeft,
     },
     previewWorkspaceProps: {
-      hasRequiredInputs: args.hasRequiredInputs,
       previewFileDropActive: args.previewFileDropActive,
       previewRef: args.previewRef,
       handlePreviewClick: args.handlePreviewClick,
@@ -271,7 +270,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       handlePreviewFileDragOver: args.handlePreviewFileDragOver,
       handlePreviewFileDragLeave: args.handlePreviewFileDragLeave,
       handlePreviewFileDrop: args.handlePreviewFileDrop,
-      inputGate: args.inputGateNode,
       previewCanvasSize: args.previewCanvasSize,
       canvasRef: args.canvasRef,
       cropPadX: args.cropPadX,
@@ -355,7 +353,7 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       bgPickerAdvancedOpen: args.bgPickerAdvancedOpen,
       bgPalette: args.bgPalette,
       handleImageUpload: args.handleImageUpload,
-      clearBackgroundImage: args.clearBackgroundImage,
+      clearBackgroundImage: () => args.clearBackgroundImage(),
       liveBgImageOpacity: args.liveBgImageOpacity,
       livePerspective: args.livePerspective,
       playheadColorControlRef: args.playheadColorControlRef,
@@ -430,5 +428,7 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       infoTermsTitle: args.text.infoTermsTitle,
       infoTermsBody: args.text.infoTermsBody,
     },
+    inputGateNode: args.inputGateNode,
+    hasRequiredInputs: args.hasRequiredInputs,
   };
 }

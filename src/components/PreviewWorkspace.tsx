@@ -1,4 +1,4 @@
-import type { MutableRefObject, ReactNode } from 'react';
+import type { MutableRefObject } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import { PlaybackPanel } from './PlaybackPanel';
 import { PlaybackControls } from './PlaybackControls';
@@ -9,7 +9,6 @@ type VolumeHint = { percent: number; key: number } | null;
 type UploadToast = { message: string; key: number } | null;
 
 type PreviewWorkspaceProps = {
-  hasRequiredInputs: boolean;
   previewFileDropActive: boolean;
   previewRef: MutableRefObject<HTMLDivElement | null>;
   handlePreviewClick: () => void;
@@ -18,7 +17,6 @@ type PreviewWorkspaceProps = {
   handlePreviewFileDragOver: (e: React.DragEvent<HTMLDivElement>) => void;
   handlePreviewFileDragLeave: (e: React.DragEvent<HTMLDivElement>) => void;
   handlePreviewFileDrop: (e: React.DragEvent<HTMLDivElement>) => void;
-  inputGate: ReactNode;
   previewCanvasSize: { width: number; height: number };
   canvasRef: MutableRefObject<HTMLCanvasElement | null>;
   cropPadX: number;
@@ -72,7 +70,6 @@ type PreviewWorkspaceProps = {
 };
 
 export function PreviewWorkspace({
-  hasRequiredInputs,
   previewFileDropActive,
   previewRef,
   handlePreviewClick,
@@ -81,7 +78,6 @@ export function PreviewWorkspace({
   handlePreviewFileDragOver,
   handlePreviewFileDragLeave,
   handlePreviewFileDrop,
-  inputGate,
   previewCanvasSize,
   canvasRef,
   cropPadX,
@@ -122,7 +118,6 @@ export function PreviewWorkspace({
           onDrop={handlePreviewFileDrop}
           style={{ cursor: 'pointer' }}
         >
-          {!hasRequiredInputs && inputGate}
           <div className="preview-safe-wrap">
             <div className="preview-safe-area" style={{ width: `${previewCanvasSize.width}px`, height: `${previewCanvasSize.height}px` }}>
               <canvas ref={canvasRef} className="preview-canvas" />

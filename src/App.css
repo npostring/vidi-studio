@@ -76,15 +76,16 @@ body {
 }
 
 .input-gate {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 90;
-  background: rgba(5, 9, 16, 0.8);
-  backdrop-filter: blur(2px);
+  z-index: 9000;
+  background: rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
+  animation: fadeIn 0.4s ease-out;
 }
+
 
 .input-gate--highlight .input-gate-card {
   animation: inputGateCardPulse 2.2s ease-in-out infinite;
@@ -92,12 +93,15 @@ body {
 }
 
 .input-gate-card {
-  width: min(700px, calc(100% - 40px));
-  background: linear-gradient(160deg, rgba(12, 17, 29, 0.95), rgba(14, 23, 40, 0.95));
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 26px 28px;
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.45);
+  position: relative;
+  width: min(720px, calc(100% - 40px));
+  background: linear-gradient(165deg, rgba(15, 23, 42, 0.98), rgba(10, 15, 28, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 32px 36px;
+  box-shadow: 
+    0 25px 50px -12px rgba(0, 0, 0, 0.6),
+    0 0 20px rgba(6, 182, 212, 0.08);
 }
 
 .input-gate-title {

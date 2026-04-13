@@ -42,7 +42,7 @@ export const UI_TEXT = {
     statusSettingsImportError: (message: string) => `Settings import error: ${message}`,
     statusSettingsExportError: (message: string) => `Settings export error: ${message}`,
     toastUploaded: (name: string) => `${name} uploaded.`,
-    mobileDesktopRecommended: 'Desktop Recommended: For the best experience, use a desktop browser.',
+    mobileDesktopRecommended: 'For the best performance and experience, please use a desktop browser.',
     infoSection: 'Info',
     infoTermsTitle: 'Terms of Service',
     infoTermsBody: `This term defines the usage conditions of this service "VIDI STUDIO" (hereinafter referred to as "the service"). By using this service, users are deemed to have agreed to all the contents of these terms.
@@ -118,7 +118,7 @@ Enacted April 13, 2026`,
     statusSettingsImportError: (message: string) => `設定読み込みエラー: ${message}`,
     statusSettingsExportError: (message: string) => `設定エクスポートエラー: ${message}`,
     toastUploaded: (name: string) => `${name}がアップロードされました`,
-    mobileDesktopRecommended: 'Desktop推奨: 最適な表示と操作のため、PCブラウザの利用をおすすめします。',
+    mobileDesktopRecommended: '最適なパフォーマンスのため、PCブラウザからご利用ください。',
     infoSection: '情報',
     infoTermsTitle: '利用規約',
     infoTermsBody: `本規約は、本サービス「VIDI STUDIO」（以下「本サービス」）の利用条件を定めるものです。利用者は、本サービスを利用することで、本規約のすべての内容に同意したものとみなされます。

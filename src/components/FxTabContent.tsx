@@ -149,7 +149,6 @@ export function FxTabContent({
                 <select
                   className="inspector-select"
                   value={liveCameraReactionSourceTrack ?? trackOrder[0] ?? -1}
-                  disabled={trackList.length === 0}
                   onChange={e => {
                     const next = Number.parseInt(e.target.value, 10);
                     if (Number.isFinite(next)) {

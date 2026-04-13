@@ -370,525 +370,525 @@ export class VidiRenderer2D {
 
             this.renderAmbientParticles(ctx, adjustedTime, width, height);
 
-        // 3. Piano Roll
-        if (midiData && midiData.notes) {
-            const centerX = width / 2;
-            const scrollStep = 270 * scrollSpeed;
-            const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
-            const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
-            const pitchRange = Math.max(1, pMax - pMin + 1);
-            const SEMITONE = height / pitchRange;
-            // Note height scales inversely with pitch range (wider range → thinner notes)
-            const noteScale = 36 / pitchRange;
-            const NOTE_H = (this.options.noteHeight ?? 10) * noteScale;
-            const MARKER_PAD = 8;
-            const MARKER_SIZE_MULTIPLIER = 1.3;
-            const SINK_AMOUNT = 12;
-            const RELEASE_TIME = 0.34;
-            const DEPTH_FALLOFF = 0.25;
+            // 3. Piano Roll
+            if (midiData && midiData.notes) {
+                const centerX = width / 2;
+                const scrollStep = 270 * scrollSpeed;
+                const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
+                const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
+                const pitchRange = Math.max(1, pMax - pMin + 1);
+                const SEMITONE = height / pitchRange;
+                // Note height scales inversely with pitch range (wider range → thinner notes)
+                const noteScale = 36 / pitchRange;
+                const NOTE_H = (this.options.noteHeight ?? 10) * noteScale;
+                const MARKER_PAD = 8;
+                const MARKER_SIZE_MULTIPLIER = 1.3;
+                const SINK_AMOUNT = 12;
+                const RELEASE_TIME = 0.34;
+                const DEPTH_FALLOFF = 0.25;
 
 
-            const getInterpolated = (events: { time: number; value: number }[] | undefined, t: number): number => {
-                if (!events || events.length === 0) return 0;
-                if (t < events[0].time) return 0;
-                if (t >= events[events.length - 1].time) return events[events.length - 1].value;
+                const getInterpolated = (events: { time: number; value: number }[] | undefined, t: number): number => {
+                    if (!events || events.length === 0) return 0;
+                    if (t < events[0].time) return 0;
+                    if (t >= events[events.length - 1].time) return events[events.length - 1].value;
 
-                let low = 0;
-                let high = events.length - 2;
-                let index = 0;
-                while (low <= high) {
-                    const mid = (low + high) >> 1;
-                    if (events[mid].time <= t) {
-                        index = mid;
-                        low = mid + 1;
-                    } else {
-                        high = mid - 1;
-                    }
-                }
-                const e0 = events[index];
-                const e1 = events[index + 1];
-                const dt = e1.time - e0.time;
-                if (dt < 0.000001) return e1.value;
-                const ratio = (t - e0.time) / dt;
-                return e0.value + (e1.value - e0.value) * ratio;
-            };
-            const getTrackAutomation = (
-                source: Map<number, AutomationEvent[]> | Record<number, AutomationEvent[]> | undefined,
-                trackId: number,
-            ): AutomationEvent[] | undefined => {
-                if (!source) return undefined;
-                if (source instanceof Map) return source.get(trackId);
-                return source[trackId];
-            };
-            const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
-
-            this.resetBuckets();
-
-            const mutedTracks = this.options.mutedTracks;
-            const trackOrderMap = this.options.trackOrder;
-            // Slider value (0..1) maps to internal strength 0..2, so default 0.5 = previous 1.0 look
-            const perspective = (this.options.perspectiveAmount ?? 0.5) * 2;
-
-            // Unified perspective decay (orderIdx = visual position, 0 = closest)
-            const decay = (orderIdx: number) => 1 - Math.exp(-orderIdx * DEPTH_FALLOFF);
-            const depthScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.65;
-            const sizeScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.28;
-            const scrollScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.45;
-            const centerY = height / 2;
-
-            if (this.options.showPlayheadLine) {
-                ctx.save();
-                ctx.strokeStyle = toHex(this.options.playheadColor ?? 0xffffff);
-                ctx.globalAlpha = 0.32;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(centerX, 0);
-                ctx.lineTo(centerX, height);
-                ctx.stroke();
-                ctx.globalAlpha = 1;
-                ctx.restore();
-            }
-
-            const prevTime = this.lastRippleTime;
-            if (this.releasedModulationByNote.size > 0) {
-                for (const [id, entry] of this.releasedModulationByNote.entries()) {
-                    if (adjustedTime > entry.expiresAt) this.releasedModulationByNote.delete(id);
-                }
-            }
-            const rippleIdKeepWindowSec = 2;
-            if (this.triggeredRippleIds.size > 0) {
-                const expireBefore = adjustedTime - rippleIdKeepWindowSec;
-                for (const [id, noteTime] of this.triggeredRippleIds.entries()) {
-                    if (noteTime < expireBefore) this.triggeredRippleIds.delete(id);
-                }
-            }
-            if (prevTime !== null && adjustedTime < prevTime - 0.001) {
-                this.triggeredRippleIds.clear();
-                this.rippleEffects = [];
-                this.releasedModulationByNote.clear();
-                this.lastActiveModulationByNote.clear();
-                this.cameraState.x = 0;
-                this.cameraState.y = 0;
-                this.cameraState.vx = 0;
-                this.cameraState.vy = 0;
-                this.cameraState.punch = 0;
-                this.cameraState.punchV = 0;
-                this.cameraState.lastTime = adjustedTime;
-            }
-            const allowTriggerByTime = prevTime === null || (adjustedTime - prevTime) <= 0.18;
-            const rippleStyle = this.options.noteRippleStyle ?? 'ring';
-            const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
-
-            if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
-                this.noteWindowSource = midiData;
-                this.noteWindowIndex = buildNoteIndex(midiData.notes);
-            }
-            const noteWindowSec = width / Math.max(1, scrollStep) + 2;
-            const visibleRange = getVisibleRange(this.noteWindowIndex, adjustedTime, noteWindowSec, this.options.scrollSpeed, width, 0.8);
-            for (let noteIdx = visibleRange.start; noteIdx < visibleRange.end; noteIdx++) {
-                const note = midiData.notes[noteIdx];
-                const track = note.track ?? 0;
-                if (mutedTracks?.[track]) continue;
-                const orderIdx = trackOrderMap?.[track] ?? track;
-                const baseTrackColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
-                const triggerColor = mixColor(lightenColor(baseTrackColor, 152), 0xffffff, 0.52);
-
-                const trackScroll = scrollStep * scrollScaleFor(orderIdx);
-                const baseNoteX = centerX + (note.time - adjustedTime) * trackScroll;
-                const baseNoteW = Math.max(4, note.duration * trackScroll);
-
-                if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) continue;
-
-                const depthScale = depthScaleFor(orderIdx);
-                const sizeScale = sizeScaleFor(orderIdx);
-                const noteH = NOTE_H * sizeScale;
-                const baseY_center = (pMax - note.pitch) * SEMITONE;
-                const dt = adjustedTime - note.time;
-                const isActive = dt >= 0 && dt < note.duration;
-                const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
-                const noteEndTime = note.time + note.duration;
-                const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
-                const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, adjustedTime));
-                const rawVibratoNow = getInterpolated(getTrackAutomation(midiData.cc1, track), automationTime);
-                const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
-                const waveBaseNow = wavePhase * vibratoNow * 7;
-                const pitchBendNow = getInterpolated(getTrackAutomation(midiData.pitchBend, track), automationTime);
-                const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
-
-                let sinkOffset = 0;
-                let stretchHeightScale = 1;
-                if (isActive || isJustReleased) {
-                    if (isActive) {
-                        if (noteAnimationStyle === 'stretch') {
-                            stretchHeightScale = computeStretchScale(dt);
+                    let low = 0;
+                    let high = events.length - 2;
+                    let index = 0;
+                    while (low <= high) {
+                        const mid = (low + high) >> 1;
+                        if (events[mid].time <= t) {
+                            index = mid;
+                            low = mid + 1;
                         } else {
-                            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
-                        }
-                    } else {
-                        if (noteAnimationStyle === 'stretch') {
-                            stretchHeightScale = computeStretchScale(dt);
-                        } else if (noteAnimationStyle === 'sink') {
-                            sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
+                            high = mid - 1;
                         }
                     }
-                }
-
-                let modulationOffset = 0;
-                if (isActive) {
-                    this.releasedModulationByNote.delete(modulationKey);
-                    modulationOffset = (waveBaseNow + pbBaseNow) * depthScale;
-                    this.lastActiveModulationByNote.set(modulationKey, modulationOffset);
-                } else if (isJustReleased) {
-                    if (!this.releasedModulationByNote.has(modulationKey)) {
-                        const seedValue = this.lastActiveModulationByNote.get(modulationKey) ?? 0;
-                        this.releasedModulationByNote.set(modulationKey, {
-                            value: seedValue,
-                            expiresAt: noteEndTime + RELEASE_TIME + 0.5,
-                        });
-                    }
-                    const releaseProgress = Math.max(0, Math.min(1, (dt - note.duration) / RELEASE_TIME));
-                    const releaseFade = 1 - Math.pow(releaseProgress, 1.5);
-                    const released = this.releasedModulationByNote.get(modulationKey);
-                    modulationOffset = (released?.value ?? 0) * releaseFade;
-                } else {
-                    this.releasedModulationByNote.delete(modulationKey);
-                    this.lastActiveModulationByNote.delete(modulationKey);
-                }
-                const rawY_center = baseY_center + modulationOffset + sinkOffset;
-                const stretchedNoteH = noteH * stretchHeightScale;
-                // Perspective Y compression toward vertical vanishing point (screen center)
-                const compressedMid = centerY + (rawY_center - centerY) * sizeScale;
-                const noteX = baseNoteX;
-                const noteY = compressedMid - stretchedNoteH / 2;
-
-                if (allowTriggerByTime) {
-                    const crossed = didCrossNoteTime(prevTime, adjustedTime, note.time);
-                    if (crossed) {
-                        const triggerId = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
-                        if (!this.triggeredRippleIds.has(triggerId)) {
-                            this.triggeredRippleIds.set(triggerId, note.time);
-                            const noteSeed = hashSeed(track, noteIdx, note.time, note.pitch);
-                            this.triggerCameraReaction(track, noteSeed);
-                            if (rippleStyle === 'none') continue;
-                            if (rippleStyle === 'spark') {
-                                const sparkCount = 6 + Math.floor(hash01(track, noteIdx, note.time, note.pitch) * 3);
-                                const sparks = Array.from({ length: sparkCount }, (_, i) => ({
-                                    angle: (Math.PI * 2 * i) / sparkCount + (hash01(track, noteIdx, i, 1) - 0.5) * 0.34,
-                                    length: 20 + hash01(track, noteIdx, i, 2) * 22,
-                                    speed: 24 + hash01(track, noteIdx, i, 3) * 38,
-                                    phase: hash01(track, noteIdx, i, 4) * Math.PI * 2,
-                                }));
-                                this.rippleEffects.push({
-                                    kind: 'spark',
-                                    x: centerX,
-                                    y: compressedMid,
-                                    color: triggerColor,
-                                    scale: Math.max(0.55, Math.min(1, sizeScale)),
-                                    createdAt: adjustedTime,
-                                    duration: 0.34,
-                                    sparks,
-                                });
-                            } else if (rippleStyle === 'flare') {
-                                this.rippleEffects.push({
-                                    kind: 'flare',
-                                    x: centerX,
-                                    y: compressedMid,
-                                    color: triggerColor,
-                                    scale: Math.max(0.55, Math.min(1, sizeScale)),
-                                    createdAt: adjustedTime,
-                                    duration: 0.42,
-                                    radius: 10 + Math.min(24, noteH * 1.5),
-                                });
-                            } else {
-                                this.rippleEffects.push({
-                                    kind: 'ring',
-                                    x: centerX,
-                                    y: compressedMid,
-                                    color: triggerColor,
-                                    scale: Math.max(0.55, Math.min(1, sizeScale)),
-                                    createdAt: adjustedTime,
-                                    duration: 0.3,
-                                    radius: 22 + Math.min(20, noteH * 1.8),
-                                });
-                            }
-                        }
-                    }
-                }
-
-                const alpha = 1;
-                const glowAlpha = computeGlowAlpha(dt, note.duration);
-
-                if (isActive) {
-                    this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
-                    this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
-                    this.trackPresence.add(track);
-                } else if (isJustReleased) {
-                    this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
-                    this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
-                    this.trackPresence.add(track);
-                    if (glowAlpha > 0.01) {
-                        this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
-                    }
-                } else {
-                    this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
-                    this.trackPresence.add(track);
-                }
-            }
-
-            // Draw farthest (highest visual order) first → closest (order 0) last
-            const orderOf = (t: number) => trackOrderMap?.[t] ?? t;
-            this.trackPresence.forEach((t) => this.sortedTracksScratch.push(t));
-            this.sortedTracksScratch.sort((a, b) => orderOf(b) - orderOf(a));
-            const allTracks = this.sortedTracksScratch;
-
-            for (const track of allTracks) {
-                ctx.save();
-                ctx.filter = 'none';
-                const baseColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
-                const brightColor = lightenColor(baseColor);
-                const lineStyle = resolveTrackLineStyle(this.options, track);
-                const roundnessFactor = Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));
-                const outlineWidth = 2;
-                const gradientStart = mixColor(baseColor, 0xffffff, 0.3);
-                const gradientEnd = mixColor(baseColor, 0x000000, 0.24);
-                const brightGradientStart = mixColor(brightColor, 0xffffff, 0.24);
-                const brightGradientEnd = mixColor(brightColor, 0x000000, 0.2);
-                const drawNote = (note: NoteRect, color: number, alphaMul = 1) => {
-                    const finalAlpha = Math.max(0, Math.min(1, note.alpha * alphaMul));
-                    if (finalAlpha <= 0) return;
-                    const drawSegment = (x: number, w: number, segmentColor: number) => {
-                        if (w <= 0) return;
-                        ctx.save();
-                        ctx.globalAlpha = finalAlpha;
-                        const radius = Math.min(note.noteH / 2, w / 2) * roundnessFactor;
-                        if (lineStyle === 'outline') {
-                            ctx.strokeStyle = toHex(segmentColor);
-                            ctx.lineWidth = outlineWidth;
-                            if (radius > 0) {
-                                ctx.beginPath();
-                                ctx.roundRect(x, note.noteY, w, note.noteH, radius);
-                                ctx.stroke();
-                            } else {
-                                ctx.strokeRect(x + outlineWidth / 2, note.noteY + outlineWidth / 2, Math.max(0, w - outlineWidth), Math.max(0, note.noteH - outlineWidth));
-                            }
-                        } else {
-                            if (lineStyle === 'gradient') {
-                                const grad = ctx.createLinearGradient(x, note.noteY, x + w, note.noteY);
-                                const start = color === brightColor ? brightGradientStart : gradientStart;
-                                const end = color === brightColor ? brightGradientEnd : gradientEnd;
-                                grad.addColorStop(0, toHex(start));
-                                grad.addColorStop(1, toHex(end));
-                                ctx.fillStyle = grad;
-                            } else {
-                                ctx.fillStyle = toHex(segmentColor);
-                            }
-                            if (radius > 0) {
-                                ctx.beginPath();
-                                ctx.roundRect(x, note.noteY, w, note.noteH, radius);
-                                ctx.fill();
-                            } else {
-                                ctx.fillRect(x, note.noteY, w, note.noteH);
-                            }
-                        }
-                        ctx.restore();
-                    };
-                    if (lineStyle === 'dashed' && note.noteW > 8) {
-                        const { dash, gap } = getDashedPattern(note.noteH);
-                        let x = note.noteX;
-                        const end = note.noteX + note.noteW;
-                        while (x < end) {
-                            const segW = Math.min(dash, end - x);
-                            drawSegment(x, segW, color);
-                            x += dash + gap;
-                        }
-                    } else {
-                        drawSegment(note.noteX, note.noteW, color);
-                    }
+                    const e0 = events[index];
+                    const e1 = events[index + 1];
+                    const dt = e1.time - e0.time;
+                    if (dt < 0.000001) return e1.value;
+                    const ratio = (t - e0.time) / dt;
+                    return e0.value + (e1.value - e0.value) * ratio;
                 };
-                // Inactive
-                const inactive = this.inactiveByTrack.get(track);
-                if (inactive?.length) {
-                    for (const note of inactive) {
-                        drawNote(note, baseColor);
-                    }
+                const getTrackAutomation = (
+                    source: Map<number, AutomationEvent[]> | Record<number, AutomationEvent[]> | undefined,
+                    trackId: number,
+                ): AutomationEvent[] | undefined => {
+                    if (!source) return undefined;
+                    if (source instanceof Map) return source.get(trackId);
+                    return source[trackId];
+                };
+                const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
+
+                this.resetBuckets();
+
+                const mutedTracks = this.options.mutedTracks;
+                const trackOrderMap = this.options.trackOrder;
+                // Slider value (0..1) maps to internal strength 0..2, so default 0.5 = previous 1.0 look
+                const perspective = (this.options.perspectiveAmount ?? 0.5) * 2;
+
+                // Unified perspective decay (orderIdx = visual position, 0 = closest)
+                const decay = (orderIdx: number) => 1 - Math.exp(-orderIdx * DEPTH_FALLOFF);
+                const depthScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.65;
+                const sizeScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.28;
+                const scrollScaleFor = (orderIdx: number) => 1 - perspective * decay(orderIdx) * 0.45;
+                const centerY = height / 2;
+
+                if (this.options.showPlayheadLine) {
+                    ctx.save();
+                    ctx.strokeStyle = toHex(this.options.playheadColor ?? 0xffffff);
+                    ctx.globalAlpha = 0.32;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, 0);
+                    ctx.lineTo(centerX, height);
+                    ctx.stroke();
+                    ctx.globalAlpha = 1;
+                    ctx.restore();
                 }
 
-                // Active (bright)
-                const active = this.activeByTrack.get(track);
-                if (active?.length) {
-                    for (const note of active) {
-                        drawNote(note, brightColor);
+                const prevTime = this.lastRippleTime;
+                if (this.releasedModulationByNote.size > 0) {
+                    for (const [id, entry] of this.releasedModulationByNote.entries()) {
+                        if (adjustedTime > entry.expiresAt) this.releasedModulationByNote.delete(id);
                     }
                 }
+                const rippleIdKeepWindowSec = 2;
+                if (this.triggeredRippleIds.size > 0) {
+                    const expireBefore = adjustedTime - rippleIdKeepWindowSec;
+                    for (const [id, noteTime] of this.triggeredRippleIds.entries()) {
+                        if (noteTime < expireBefore) this.triggeredRippleIds.delete(id);
+                    }
+                }
+                if (prevTime !== null && adjustedTime < prevTime - 0.001) {
+                    this.triggeredRippleIds.clear();
+                    this.rippleEffects = [];
+                    this.releasedModulationByNote.clear();
+                    this.lastActiveModulationByNote.clear();
+                    this.cameraState.x = 0;
+                    this.cameraState.y = 0;
+                    this.cameraState.vx = 0;
+                    this.cameraState.vy = 0;
+                    this.cameraState.punch = 0;
+                    this.cameraState.punchV = 0;
+                    this.cameraState.lastTime = adjustedTime;
+                }
+                const allowTriggerByTime = prevTime === null || (adjustedTime - prevTime) <= 0.18;
+                const rippleStyle = this.options.noteRippleStyle ?? 'ring';
+                const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
 
-                // Markers (with scale animation + shape)
-                const markers = this.markersByTrack.get(track);
-                if (markers?.length) {
-                    const markerColor = mixColor(baseColor, brightColor, 0.35);
-                    const shape = resolveTrackMarkerShape(this.options, track);
-                    if (shape !== 'none') {
-                        const markerEmoji = (this.options.markerEmoji ?? '⭐').trim() || '⭐';
-                        for (const { cy, dt: mDt, duration: mDur } of markers) {
-                            const markerState = computeMarkerState(mDt, mDur);
-                            if (!markerState.visible) continue;
-                            const scale = markerState.scale;
-                            const alpha = markerState.alpha;
-                            const trackSize = sizeScaleFor(orderOf(track));
-                            const sz = (NOTE_H + MARKER_PAD * 2) * trackSize * scale * MARKER_SIZE_MULTIPLIER;
-                            ctx.save();
-                            ctx.globalAlpha = alpha;
-                            if (shape === 'emoji') {
-                                ctx.font = `${Math.max(10, Math.round(sz * 0.95))}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-                                ctx.textAlign = 'center';
-                                ctx.textBaseline = 'middle';
-                                ctx.fillText(markerEmoji, centerX, cy);
+                if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
+                    this.noteWindowSource = midiData;
+                    this.noteWindowIndex = buildNoteIndex(midiData.notes);
+                }
+                const noteWindowSec = width / Math.max(1, scrollStep) + 2;
+                const visibleRange = getVisibleRange(this.noteWindowIndex, adjustedTime, noteWindowSec, this.options.scrollSpeed, width, 0.8);
+                for (let noteIdx = visibleRange.start; noteIdx < visibleRange.end; noteIdx++) {
+                    const note = midiData.notes[noteIdx];
+                    const track = note.track ?? 0;
+                    if (mutedTracks?.[track]) continue;
+                    const orderIdx = trackOrderMap?.[track] ?? track;
+                    const baseTrackColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
+                    const triggerColor = mixColor(lightenColor(baseTrackColor, 152), 0xffffff, 0.52);
+
+                    const trackScroll = scrollStep * scrollScaleFor(orderIdx);
+                    const baseNoteX = centerX + (note.time - adjustedTime) * trackScroll;
+                    const baseNoteW = Math.max(4, note.duration * trackScroll);
+
+                    if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) continue;
+
+                    const depthScale = depthScaleFor(orderIdx);
+                    const sizeScale = sizeScaleFor(orderIdx);
+                    const noteH = NOTE_H * sizeScale;
+                    const baseY_center = (pMax - note.pitch) * SEMITONE;
+                    const dt = adjustedTime - note.time;
+                    const isActive = dt >= 0 && dt < note.duration;
+                    const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
+                    const noteEndTime = note.time + note.duration;
+                    const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
+                    const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, adjustedTime));
+                    const rawVibratoNow = getInterpolated(getTrackAutomation(midiData.cc1, track), automationTime);
+                    const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
+                    const waveBaseNow = wavePhase * vibratoNow * 2;
+                    const pitchBendNow = getInterpolated(getTrackAutomation(midiData.pitchBend, track), automationTime);
+                    const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
+
+                    let sinkOffset = 0;
+                    let stretchHeightScale = 1;
+                    if (isActive || isJustReleased) {
+                        if (isActive) {
+                            if (noteAnimationStyle === 'stretch') {
+                                stretchHeightScale = computeStretchScale(dt);
                             } else {
-                                ctx.fillStyle = toHex(markerColor);
-                                ctx.beginPath();
-                                if (shape === 'diamond') {
-                                    const diamondSize = sz * 1.2;
-                                    ctx.moveTo(centerX, cy - diamondSize / 2);
-                                    ctx.lineTo(centerX + diamondSize / 2, cy);
-                                    ctx.lineTo(centerX, cy + diamondSize / 2);
-                                    ctx.lineTo(centerX - diamondSize / 2, cy);
-                                    ctx.closePath();
-                                } else if (shape === 'heart') {
-                                    drawHeartPath(ctx, centerX, cy, sz * 1.4);
+                                sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
+                            }
+                        } else {
+                            if (noteAnimationStyle === 'stretch') {
+                                stretchHeightScale = computeStretchScale(dt);
+                            } else if (noteAnimationStyle === 'sink') {
+                                sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration) * depthScale;
+                            }
+                        }
+                    }
+
+                    let modulationOffset = 0;
+                    if (isActive) {
+                        this.releasedModulationByNote.delete(modulationKey);
+                        modulationOffset = (waveBaseNow + pbBaseNow) * depthScale;
+                        this.lastActiveModulationByNote.set(modulationKey, modulationOffset);
+                    } else if (isJustReleased) {
+                        if (!this.releasedModulationByNote.has(modulationKey)) {
+                            const seedValue = this.lastActiveModulationByNote.get(modulationKey) ?? 0;
+                            this.releasedModulationByNote.set(modulationKey, {
+                                value: seedValue,
+                                expiresAt: noteEndTime + RELEASE_TIME + 0.5,
+                            });
+                        }
+                        const releaseProgress = Math.max(0, Math.min(1, (dt - note.duration) / RELEASE_TIME));
+                        const releaseFade = 1 - Math.pow(releaseProgress, 1.5);
+                        const released = this.releasedModulationByNote.get(modulationKey);
+                        modulationOffset = (released?.value ?? 0) * releaseFade;
+                    } else {
+                        this.releasedModulationByNote.delete(modulationKey);
+                        this.lastActiveModulationByNote.delete(modulationKey);
+                    }
+                    const rawY_center = baseY_center + modulationOffset + sinkOffset;
+                    const stretchedNoteH = noteH * stretchHeightScale;
+                    // Perspective Y compression toward vertical vanishing point (screen center)
+                    const compressedMid = centerY + (rawY_center - centerY) * sizeScale;
+                    const noteX = baseNoteX;
+                    const noteY = compressedMid - stretchedNoteH / 2;
+
+                    if (allowTriggerByTime) {
+                        const crossed = didCrossNoteTime(prevTime, adjustedTime, note.time);
+                        if (crossed) {
+                            const triggerId = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
+                            if (!this.triggeredRippleIds.has(triggerId)) {
+                                this.triggeredRippleIds.set(triggerId, note.time);
+                                const noteSeed = hashSeed(track, noteIdx, note.time, note.pitch);
+                                this.triggerCameraReaction(track, noteSeed);
+                                if (rippleStyle === 'none') continue;
+                                if (rippleStyle === 'spark') {
+                                    const sparkCount = 6 + Math.floor(hash01(track, noteIdx, note.time, note.pitch) * 3);
+                                    const sparks = Array.from({ length: sparkCount }, (_, i) => ({
+                                        angle: (Math.PI * 2 * i) / sparkCount + (hash01(track, noteIdx, i, 1) - 0.5) * 0.34,
+                                        length: 20 + hash01(track, noteIdx, i, 2) * 22,
+                                        speed: 24 + hash01(track, noteIdx, i, 3) * 38,
+                                        phase: hash01(track, noteIdx, i, 4) * Math.PI * 2,
+                                    }));
+                                    this.rippleEffects.push({
+                                        kind: 'spark',
+                                        x: centerX,
+                                        y: compressedMid,
+                                        color: triggerColor,
+                                        scale: Math.max(0.55, Math.min(1, sizeScale)),
+                                        createdAt: adjustedTime,
+                                        duration: 0.34,
+                                        sparks,
+                                    });
+                                } else if (rippleStyle === 'flare') {
+                                    this.rippleEffects.push({
+                                        kind: 'flare',
+                                        x: centerX,
+                                        y: compressedMid,
+                                        color: triggerColor,
+                                        scale: Math.max(0.55, Math.min(1, sizeScale)),
+                                        createdAt: adjustedTime,
+                                        duration: 0.42,
+                                        radius: 10 + Math.min(24, noteH * 1.5),
+                                    });
                                 } else {
-                                    ctx.fillRect(centerX - sz / 2, cy - sz / 2, sz, sz);
-                                    ctx.restore();
-                                    continue;
+                                    this.rippleEffects.push({
+                                        kind: 'ring',
+                                        x: centerX,
+                                        y: compressedMid,
+                                        color: triggerColor,
+                                        scale: Math.max(0.55, Math.min(1, sizeScale)),
+                                        createdAt: adjustedTime,
+                                        duration: 0.3,
+                                        radius: 22 + Math.min(20, noteH * 1.8),
+                                    });
                                 }
-                                ctx.fill();
+                            }
+                        }
+                    }
+
+                    const alpha = 1;
+                    const glowAlpha = computeGlowAlpha(dt, note.duration);
+
+                    if (isActive) {
+                        this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+                        this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
+                        this.trackPresence.add(track);
+                    } else if (isJustReleased) {
+                        this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
+                        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+                        this.trackPresence.add(track);
+                        if (glowAlpha > 0.01) {
+                            this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+                        }
+                    } else {
+                        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+                        this.trackPresence.add(track);
+                    }
+                }
+
+                // Draw farthest (highest visual order) first → closest (order 0) last
+                const orderOf = (t: number) => trackOrderMap?.[t] ?? t;
+                this.trackPresence.forEach((t) => this.sortedTracksScratch.push(t));
+                this.sortedTracksScratch.sort((a, b) => orderOf(b) - orderOf(a));
+                const allTracks = this.sortedTracksScratch;
+
+                for (const track of allTracks) {
+                    ctx.save();
+                    ctx.filter = 'none';
+                    const baseColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
+                    const brightColor = lightenColor(baseColor);
+                    const lineStyle = resolveTrackLineStyle(this.options, track);
+                    const roundnessFactor = Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));
+                    const outlineWidth = 2;
+                    const gradientStart = mixColor(baseColor, 0xffffff, 0.3);
+                    const gradientEnd = mixColor(baseColor, 0x000000, 0.24);
+                    const brightGradientStart = mixColor(brightColor, 0xffffff, 0.24);
+                    const brightGradientEnd = mixColor(brightColor, 0x000000, 0.2);
+                    const drawNote = (note: NoteRect, color: number, alphaMul = 1) => {
+                        const finalAlpha = Math.max(0, Math.min(1, note.alpha * alphaMul));
+                        if (finalAlpha <= 0) return;
+                        const drawSegment = (x: number, w: number, segmentColor: number) => {
+                            if (w <= 0) return;
+                            ctx.save();
+                            ctx.globalAlpha = finalAlpha;
+                            const radius = Math.min(note.noteH / 2, w / 2) * roundnessFactor;
+                            if (lineStyle === 'outline') {
+                                ctx.strokeStyle = toHex(segmentColor);
+                                ctx.lineWidth = outlineWidth;
+                                if (radius > 0) {
+                                    ctx.beginPath();
+                                    ctx.roundRect(x, note.noteY, w, note.noteH, radius);
+                                    ctx.stroke();
+                                } else {
+                                    ctx.strokeRect(x + outlineWidth / 2, note.noteY + outlineWidth / 2, Math.max(0, w - outlineWidth), Math.max(0, note.noteH - outlineWidth));
+                                }
+                            } else {
+                                if (lineStyle === 'gradient') {
+                                    const grad = ctx.createLinearGradient(x, note.noteY, x + w, note.noteY);
+                                    const start = color === brightColor ? brightGradientStart : gradientStart;
+                                    const end = color === brightColor ? brightGradientEnd : gradientEnd;
+                                    grad.addColorStop(0, toHex(start));
+                                    grad.addColorStop(1, toHex(end));
+                                    ctx.fillStyle = grad;
+                                } else {
+                                    ctx.fillStyle = toHex(segmentColor);
+                                }
+                                if (radius > 0) {
+                                    ctx.beginPath();
+                                    ctx.roundRect(x, note.noteY, w, note.noteH, radius);
+                                    ctx.fill();
+                                } else {
+                                    ctx.fillRect(x, note.noteY, w, note.noteH);
+                                }
                             }
                             ctx.restore();
+                        };
+                        if (lineStyle === 'dashed' && note.noteW > 8) {
+                            const { dash, gap } = getDashedPattern(note.noteH);
+                            let x = note.noteX;
+                            const end = note.noteX + note.noteW;
+                            while (x < end) {
+                                const segW = Math.min(dash, end - x);
+                                drawSegment(x, segW, color);
+                                x += dash + gap;
+                            }
+                        } else {
+                            drawSegment(note.noteX, note.noteW, color);
+                        }
+                    };
+                    // Inactive
+                    const inactive = this.inactiveByTrack.get(track);
+                    if (inactive?.length) {
+                        for (const note of inactive) {
+                            drawNote(note, baseColor);
                         }
                     }
-                }
-                ctx.restore();
-            }
 
-            this.rippleEffects = this.rippleEffects.filter((ripple) => (adjustedTime - ripple.createdAt) <= ripple.duration);
-            if (this.rippleEffects.length > 0) {
-                ctx.save();
-                ctx.globalCompositeOperation = 'lighter';
-                for (const ripple of this.rippleEffects) {
-                    const t = Math.max(0, Math.min(1, (adjustedTime - ripple.createdAt) / ripple.duration));
-                    const eased = easeOutExpo(t);
-                    const scale = Math.max(0.55, Math.min(1.1, ripple.scale ?? 1));
-                    if (ripple.kind === 'ring') {
-                        const maxRadius = (ripple.radius ?? 28) * scale;
-                        const growth = 1 - Math.pow(1 - t, 2.35);
-                        const radius = Math.max(1, maxRadius * growth);
-                        const alpha = Math.min(1, 1.34 * Math.pow(1 - t, 0.98));
-                        if (alpha <= 0.001) continue;
-                        const flash = Math.max(0, 1 - t * 6);
-                        if (flash > 0.001) {
-                            ctx.fillStyle = '#ffffff';
-                            ctx.globalAlpha = flash * 0.58;
-                            ctx.beginPath();
-                            ctx.arc(ripple.x, ripple.y, (1.8 + flash * 3.2) * scale, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-                        ctx.strokeStyle = toHex(ripple.color);
-                        ctx.globalAlpha = alpha;
-                        ctx.lineWidth = (1.2 + (1 - t) * 0.9) * scale;
-                        ctx.beginPath();
-                        ctx.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
-                        ctx.stroke();
-                    } else if (ripple.kind === 'spark') {
-                        const sparks = ripple.sparks ?? [];
-                        const sparkAlpha = Math.pow(1 - t, 1.75);
-                        if (sparkAlpha <= 0.002) continue;
-                        const launchFast = easeOutExpo(Math.min(1, t * 2.6));
-                        const launchSoft = 1 - Math.pow(1 - t, 1.4);
-                        const launch = Math.min(1, launchFast * 0.72 + launchSoft * 0.28);
-                        const flashAlpha = Math.max(0, 1 - t * 4.6);
-                        ctx.strokeStyle = toHex(ripple.color);
-                        ctx.fillStyle = toHex(ripple.color);
-                        ctx.lineWidth = 1.2;
-                        if (flashAlpha > 0.001) {
-                            ctx.globalAlpha = flashAlpha * 0.95;
-                            ctx.fillStyle = '#ffffff';
-                            ctx.beginPath();
-                            ctx.arc(ripple.x, ripple.y, (3.2 + (1 - t) * 5.4) * scale, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.globalAlpha = flashAlpha * 0.46;
-                            ctx.fillStyle = toHex(ripple.color);
-                            ctx.beginPath();
-                            ctx.arc(ripple.x, ripple.y, (5.8 + (1 - t) * 9.6) * scale, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-                        ctx.globalAlpha = sparkAlpha;
-                        for (const spark of sparks) {
-                            const endR = (spark.length * launch + spark.speed * t * 0.32) * scale;
-                            const startR = Math.max(0, endR - (7 + 10 * (1 - t)) * scale);
-                            const cos = Math.cos(spark.angle);
-                            const sin = Math.sin(spark.angle);
-                            const wobble = Math.sin(spark.phase + t * 14) * (1 - t) * 2.2;
-                            const startX = ripple.x + cos * startR - sin * wobble;
-                            const startY = ripple.y + sin * startR + cos * wobble;
-                            const endX = ripple.x + cos * endR - sin * wobble;
-                            const endY = ripple.y + sin * endR + cos * wobble;
-                            const midX = startX + (endX - startX) * 0.45;
-                            const midY = startY + (endY - startY) * 0.45;
-                            ctx.beginPath();
-                            ctx.moveTo(startX, startY);
-                            ctx.lineTo(midX, midY);
-                            ctx.globalAlpha = sparkAlpha * 1.45;
-                            ctx.lineWidth = 1.8 * scale;
-                            ctx.stroke();
-                            ctx.beginPath();
-                            ctx.moveTo(midX, midY);
-                            ctx.lineTo(endX, endY);
-                            ctx.globalAlpha = sparkAlpha * 0.62;
-                            ctx.lineWidth = 1.05 * scale;
-                            ctx.stroke();
-                            ctx.beginPath();
-                            ctx.arc(endX, endY, (0.8 + (1 - t) * 0.8) * scale, 0, Math.PI * 2);
-                            ctx.globalAlpha = sparkAlpha * 0.48;
-                            ctx.fill();
-                        }
-                    } else {
-                        const flareRadius = (ripple.radius ?? 18) * (0.35 + eased * 1.2) * scale;
-                        const coreAlpha = Math.pow(1 - t, 2.2);
-                        if (coreAlpha > 0.001) {
-                            ctx.globalAlpha = coreAlpha * 0.38;
-                            ctx.fillStyle = 'rgba(255,255,255,0.95)';
-                            ctx.beginPath();
-                            ctx.arc(ripple.x, ripple.y, flareRadius * 0.22, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-                        const shells = [
-                            { r: flareRadius * 1.28, a: coreAlpha * 0.18 },
-                            { r: flareRadius * 0.9, a: coreAlpha * 0.3 },
-                            { r: flareRadius * 0.56, a: coreAlpha * 0.46 },
-                        ];
-                        for (const shell of shells) {
-                            if (shell.a <= 0.001) continue;
-                            const gradient = ctx.createRadialGradient(
-                                ripple.x,
-                                ripple.y,
-                                shell.r * 0.08,
-                                ripple.x,
-                                ripple.y,
-                                shell.r
-                            );
-                            gradient.addColorStop(0, 'rgba(255,255,255,0.98)');
-                            gradient.addColorStop(0.22, `${toHex(ripple.color)}ee`);
-                            gradient.addColorStop(0.7, `${toHex(ripple.color)}66`);
-                            gradient.addColorStop(1, `${toHex(ripple.color)}00`);
-                            ctx.globalAlpha = shell.a;
-                            ctx.fillStyle = gradient;
-                            ctx.beginPath();
-                            ctx.arc(ripple.x, ripple.y, shell.r, 0, Math.PI * 2);
-                            ctx.fill();
+                    // Active (bright)
+                    const active = this.activeByTrack.get(track);
+                    if (active?.length) {
+                        for (const note of active) {
+                            drawNote(note, brightColor);
                         }
                     }
+
+                    // Markers (with scale animation + shape)
+                    const markers = this.markersByTrack.get(track);
+                    if (markers?.length) {
+                        const markerColor = mixColor(baseColor, brightColor, 0.35);
+                        const shape = resolveTrackMarkerShape(this.options, track);
+                        if (shape !== 'none') {
+                            const markerEmoji = (this.options.markerEmoji ?? '⭐').trim() || '⭐';
+                            for (const { cy, dt: mDt, duration: mDur } of markers) {
+                                const markerState = computeMarkerState(mDt, mDur);
+                                if (!markerState.visible) continue;
+                                const scale = markerState.scale;
+                                const alpha = markerState.alpha;
+                                const trackSize = sizeScaleFor(orderOf(track));
+                                const sz = (NOTE_H + MARKER_PAD * 2) * trackSize * scale * MARKER_SIZE_MULTIPLIER;
+                                ctx.save();
+                                ctx.globalAlpha = alpha;
+                                if (shape === 'emoji') {
+                                    ctx.font = `${Math.max(10, Math.round(sz * 0.95))}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+                                    ctx.textAlign = 'center';
+                                    ctx.textBaseline = 'middle';
+                                    ctx.fillText(markerEmoji, centerX, cy);
+                                } else {
+                                    ctx.fillStyle = toHex(markerColor);
+                                    ctx.beginPath();
+                                    if (shape === 'diamond') {
+                                        const diamondSize = sz * 1.2;
+                                        ctx.moveTo(centerX, cy - diamondSize / 2);
+                                        ctx.lineTo(centerX + diamondSize / 2, cy);
+                                        ctx.lineTo(centerX, cy + diamondSize / 2);
+                                        ctx.lineTo(centerX - diamondSize / 2, cy);
+                                        ctx.closePath();
+                                    } else if (shape === 'heart') {
+                                        drawHeartPath(ctx, centerX, cy, sz * 1.4);
+                                    } else {
+                                        ctx.fillRect(centerX - sz / 2, cy - sz / 2, sz, sz);
+                                        ctx.restore();
+                                        continue;
+                                    }
+                                    ctx.fill();
+                                }
+                                ctx.restore();
+                            }
+                        }
+                    }
+                    ctx.restore();
                 }
-                ctx.restore();
-            }
-            this.lastRippleTime = adjustedTime;
+
+                this.rippleEffects = this.rippleEffects.filter((ripple) => (adjustedTime - ripple.createdAt) <= ripple.duration);
+                if (this.rippleEffects.length > 0) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    for (const ripple of this.rippleEffects) {
+                        const t = Math.max(0, Math.min(1, (adjustedTime - ripple.createdAt) / ripple.duration));
+                        const eased = easeOutExpo(t);
+                        const scale = Math.max(0.55, Math.min(1.1, ripple.scale ?? 1));
+                        if (ripple.kind === 'ring') {
+                            const maxRadius = (ripple.radius ?? 28) * scale;
+                            const growth = 1 - Math.pow(1 - t, 2.35);
+                            const radius = Math.max(1, maxRadius * growth);
+                            const alpha = Math.min(1, 1.34 * Math.pow(1 - t, 0.98));
+                            if (alpha <= 0.001) continue;
+                            const flash = Math.max(0, 1 - t * 6);
+                            if (flash > 0.001) {
+                                ctx.fillStyle = '#ffffff';
+                                ctx.globalAlpha = flash * 0.58;
+                                ctx.beginPath();
+                                ctx.arc(ripple.x, ripple.y, (1.8 + flash * 3.2) * scale, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                            ctx.strokeStyle = toHex(ripple.color);
+                            ctx.globalAlpha = alpha;
+                            ctx.lineWidth = (1.2 + (1 - t) * 0.9) * scale;
+                            ctx.beginPath();
+                            ctx.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2);
+                            ctx.stroke();
+                        } else if (ripple.kind === 'spark') {
+                            const sparks = ripple.sparks ?? [];
+                            const sparkAlpha = Math.pow(1 - t, 1.75);
+                            if (sparkAlpha <= 0.002) continue;
+                            const launchFast = easeOutExpo(Math.min(1, t * 2.6));
+                            const launchSoft = 1 - Math.pow(1 - t, 1.4);
+                            const launch = Math.min(1, launchFast * 0.72 + launchSoft * 0.28);
+                            const flashAlpha = Math.max(0, 1 - t * 4.6);
+                            ctx.strokeStyle = toHex(ripple.color);
+                            ctx.fillStyle = toHex(ripple.color);
+                            ctx.lineWidth = 1.2;
+                            if (flashAlpha > 0.001) {
+                                ctx.globalAlpha = flashAlpha * 0.95;
+                                ctx.fillStyle = '#ffffff';
+                                ctx.beginPath();
+                                ctx.arc(ripple.x, ripple.y, (3.2 + (1 - t) * 5.4) * scale, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.globalAlpha = flashAlpha * 0.46;
+                                ctx.fillStyle = toHex(ripple.color);
+                                ctx.beginPath();
+                                ctx.arc(ripple.x, ripple.y, (5.8 + (1 - t) * 9.6) * scale, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                            ctx.globalAlpha = sparkAlpha;
+                            for (const spark of sparks) {
+                                const endR = (spark.length * launch + spark.speed * t * 0.32) * scale;
+                                const startR = Math.max(0, endR - (7 + 10 * (1 - t)) * scale);
+                                const cos = Math.cos(spark.angle);
+                                const sin = Math.sin(spark.angle);
+                                const wobble = Math.sin(spark.phase + t * 14) * (1 - t) * 2.2;
+                                const startX = ripple.x + cos * startR - sin * wobble;
+                                const startY = ripple.y + sin * startR + cos * wobble;
+                                const endX = ripple.x + cos * endR - sin * wobble;
+                                const endY = ripple.y + sin * endR + cos * wobble;
+                                const midX = startX + (endX - startX) * 0.45;
+                                const midY = startY + (endY - startY) * 0.45;
+                                ctx.beginPath();
+                                ctx.moveTo(startX, startY);
+                                ctx.lineTo(midX, midY);
+                                ctx.globalAlpha = sparkAlpha * 1.45;
+                                ctx.lineWidth = 1.8 * scale;
+                                ctx.stroke();
+                                ctx.beginPath();
+                                ctx.moveTo(midX, midY);
+                                ctx.lineTo(endX, endY);
+                                ctx.globalAlpha = sparkAlpha * 0.62;
+                                ctx.lineWidth = 1.05 * scale;
+                                ctx.stroke();
+                                ctx.beginPath();
+                                ctx.arc(endX, endY, (0.8 + (1 - t) * 0.8) * scale, 0, Math.PI * 2);
+                                ctx.globalAlpha = sparkAlpha * 0.48;
+                                ctx.fill();
+                            }
+                        } else {
+                            const flareRadius = (ripple.radius ?? 18) * (0.35 + eased * 1.2) * scale;
+                            const coreAlpha = Math.pow(1 - t, 2.2);
+                            if (coreAlpha > 0.001) {
+                                ctx.globalAlpha = coreAlpha * 0.38;
+                                ctx.fillStyle = 'rgba(255,255,255,0.95)';
+                                ctx.beginPath();
+                                ctx.arc(ripple.x, ripple.y, flareRadius * 0.22, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                            const shells = [
+                                { r: flareRadius * 1.28, a: coreAlpha * 0.18 },
+                                { r: flareRadius * 0.9, a: coreAlpha * 0.3 },
+                                { r: flareRadius * 0.56, a: coreAlpha * 0.46 },
+                            ];
+                            for (const shell of shells) {
+                                if (shell.a <= 0.001) continue;
+                                const gradient = ctx.createRadialGradient(
+                                    ripple.x,
+                                    ripple.y,
+                                    shell.r * 0.08,
+                                    ripple.x,
+                                    ripple.y,
+                                    shell.r
+                                );
+                                gradient.addColorStop(0, 'rgba(255,255,255,0.98)');
+                                gradient.addColorStop(0.22, `${toHex(ripple.color)}ee`);
+                                gradient.addColorStop(0.7, `${toHex(ripple.color)}66`);
+                                gradient.addColorStop(1, `${toHex(ripple.color)}00`);
+                                ctx.globalAlpha = shell.a;
+                                ctx.fillStyle = gradient;
+                                ctx.beginPath();
+                                ctx.arc(ripple.x, ripple.y, shell.r, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                        }
+                    }
+                    ctx.restore();
+                }
+                this.lastRippleTime = adjustedTime;
             }
             ctx.restore();
         }

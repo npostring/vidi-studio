@@ -17,6 +17,8 @@ export type AppLayoutProps = {
   previewWorkspaceProps: ComponentProps<typeof PreviewWorkspace>;
   inspectorWorkspaceProps: ComponentProps<typeof InspectorWorkspace>;
   overlaysProps: ComponentProps<typeof FloatingOverlays>;
+  inputGateNode: React.ReactNode;
+  hasRequiredInputs: boolean;
 };
 
 export function AppLayout({
@@ -31,6 +33,8 @@ export function AppLayout({
   previewWorkspaceProps,
   inspectorWorkspaceProps,
   overlaysProps,
+  inputGateNode,
+  hasRequiredInputs,
 }: AppLayoutProps) {
   return (
     <div className={`app-shell${isPreviewMaximized ? ' preview-maximized' : ''}`} ref={appShellRef} style={shellStyle} onClick={onShellClick}>
@@ -52,6 +56,8 @@ export function AppLayout({
       </div>
 
       <FloatingOverlays {...overlaysProps} />
+
+      {!hasRequiredInputs && inputGateNode}
     </div>
   );
 }
