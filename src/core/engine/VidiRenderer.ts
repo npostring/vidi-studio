@@ -597,7 +597,7 @@ export class VidiRenderer {
       this.noteWindowSource = midiData;
       this.noteWindowIndex = buildNoteIndex(midiData.notes);
     }
-    const noteWindowSec = width / Math.max(1, scrollStep) + 2;
+    const noteWindowSec = width / Math.max(0.01, scrollStep * 0.1) + 2;
     const visibleRange = getVisibleRange(this.noteWindowIndex, time, noteWindowSec, this.options.scrollSpeed, width, 0.8);
     for (let noteIdx = visibleRange.start; noteIdx < visibleRange.end; noteIdx++) {
       const note = midiData.notes[noteIdx];
