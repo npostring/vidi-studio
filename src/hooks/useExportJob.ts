@@ -103,7 +103,9 @@ export const useExportJob = ({
       };
 
       terminateExportWorker('replacing active worker');
-      const worker = new Worker(new URL('../core/export/video-worker.ts', import.meta.url), { type: 'module' });
+      // Inline worker to handle subpath deployment issues (text/html MIME error)
+      const VideoWorker = (await import('../core/export/video-worker?worker&inline')).default;
+      const worker = new VideoWorker();
       exportWorkerRef.current = worker;
 
       worker.onerror = (e) => {
