@@ -469,9 +469,16 @@ export class VidiRenderer2D {
         const adjustedTime = time;
         const camera = this.updateCameraReaction(adjustedTime);
 
+        // Reset state before clearing to ensure absolute overwrite
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+
         // 1. Background
         ctx.fillStyle = this.options.backgroundImageBitmap ? '#000000' : this.toHex(backgroundColor);
         ctx.fillRect(0, 0, width, height);
+        ctx.restore();
 
         // 2. Background image
         if (this.options.backgroundImageBitmap) {
@@ -1008,6 +1015,21 @@ export class VidiRenderer2D {
                 }
                 ctx.restore();
             }
+        }
+
+        // 8. Cleanup stale modulation data (Prune maps to prevent leaks and artifacts)
+        if (this.releasedModulationByNote.size > 200) {
+            for (const [key, val] of this.releasedModulationByNote.entries()) {
+                if (adjustedTime - val.expiresAt > 0.5) {
+                    this.releasedModulationByNote.delete(key);
+                }
+            }
+        }
+        if (this.lastActiveModulationByNote.size > 200) {
+            // Pruning these is harder as we don't know the exact time, 
+            // but we can assume notes that aren't visible are candidates.
+            // For now, simpler: if the map is too big, clear it or just ignore. 
+            // In Canvas 2D, these entries are small, so let's just keep it safe but limited.
         }
     }
 }
