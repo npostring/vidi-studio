@@ -178,8 +178,6 @@ type Args = {
   supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
-  gpuAcceleration: boolean;
-  setGpuAcceleration: React.Dispatch<React.SetStateAction<boolean>>;
   shortEdgePresets: ShortEdgeResolution[];
   exportFpsPresets: ExportFps[];
   exportBitratePresets: readonly number[];
@@ -397,8 +395,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       exportFpsPresets: args.exportFpsPresets,
       exportBitratePresets: args.exportBitratePresets,
       exportQualityLabels: args.exportQualityLabels,
-      gpuAcceleration: args.gpuAcceleration,
-      setGpuAcceleration: args.setGpuAcceleration,
       liveIntroDelay: args.liveIntroDelay,
       liveOffset: args.liveOffset,
       appVersion: args.appVersion,

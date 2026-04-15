@@ -58,5 +58,4 @@ export interface ExportRenderOptions extends BaseRenderOptions {
   exportWidth?: number;
   exportHeight?: number;
   exportBitrateMbps?: number;
-  gpuAcceleration?: boolean;
 }

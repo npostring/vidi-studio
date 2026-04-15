@@ -194,8 +194,6 @@ function App() {
     setExportFps,
     exportFormat,
     setExportFormat,
-    gpuAcceleration,
-    setGpuAcceleration,
     isPreviewMaximized,
     setIsPreviewMaximized,
     isMaxControlBarVisible,
@@ -416,7 +414,6 @@ function App() {
     shortEdgeResolution,
     exportBitrateMbps,
     exportFps,
-    gpuAcceleration,
     optionsRef,
   });
 
@@ -989,8 +986,6 @@ function App() {
     setExportFps,
     exportFormat: effectiveExportFormat,
     setExportFormat,
-    gpuAcceleration,
-    setGpuAcceleration,
     supportsMp4Export,
     exportBitrateMbps,
     setExportBitrateMbps,

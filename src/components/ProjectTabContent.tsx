@@ -17,8 +17,6 @@ type ProjectTabContentProps = {
   supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: (value: number) => void;
-  gpuAcceleration: boolean;
-  setGpuAcceleration: (value: boolean) => void;
   shortEdgePresets: readonly ShortEdgeResolution[];
   exportFpsPresets: readonly ExportFps[];
   exportBitratePresets: readonly number[];
@@ -48,8 +46,6 @@ export function ProjectTabContent({
   supportsMp4Export,
   exportBitrateMbps,
   setExportBitrateMbps,
-  gpuAcceleration,
-  setGpuAcceleration,
   shortEdgePresets,
   exportFpsPresets,
   exportBitratePresets,
@@ -140,18 +136,6 @@ export function ProjectTabContent({
                   >{exportQualityLabels[value] === 'LOW' ? 'Low' : exportQualityLabels[value] === 'MIDDLE' ? 'Middle' : 'High'}</button>
                 ))}
               </div>
-            </div>
-            <div className="inspector-field inspector-field--row">
-              <span className="inspector-label" title={tip('Speeds up export using GPU. May be unstable depending on environment.', 'GPUを使用して書き出しを高速化します。環境によっては不安定になる場合があります。')}>GPU Acceleration</span>
-              <button
-                className={`ui-switch${gpuAcceleration ? ' on' : ''}`}
-                onClick={() => setGpuAcceleration(!gpuAcceleration)}
-                aria-label="Toggle GPU acceleration"
-                aria-pressed={gpuAcceleration}
-              >
-                <span className="ui-switch-track" />
-                <span className="ui-switch-thumb" />
-              </button>
             </div>
           </div>
         )}

@@ -8,7 +8,6 @@ type Args = {
   shortEdgeResolution: ShortEdgeResolution;
   exportBitrateMbps: number;
   exportFps: ExportFps;
-  gpuAcceleration: boolean;
   optionsRef: React.MutableRefObject<PreviewRenderOptions>;
 };
 
@@ -17,7 +16,6 @@ export function useBuildExportOptions({
   shortEdgeResolution,
   exportBitrateMbps,
   exportFps,
-  gpuAcceleration,
   optionsRef,
 }: Args) {
   const buildExportOptions = useCallback((backgroundImageBitmap: ImageBitmap | null) => {
@@ -33,9 +31,8 @@ export function useBuildExportOptions({
       backgroundImageBitmap,
       exportWidth: exportSize.width,
       exportHeight: exportSize.height,
-      gpuAcceleration,
     };
-  }, [aspectPreset, shortEdgeResolution, exportBitrateMbps, exportFps, gpuAcceleration, optionsRef]);
+  }, [aspectPreset, shortEdgeResolution, exportBitrateMbps, exportFps, optionsRef]);
 
   return { buildExportOptions };
 }

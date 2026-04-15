@@ -98,8 +98,6 @@ type InspectorWorkspaceProps = {
   onExportVideo: () => void;
   isExportReady: boolean;
   isExporting: boolean;
-  gpuAcceleration: boolean;
-  setGpuAcceleration: React.Dispatch<React.SetStateAction<boolean>>;
   startPaneResizeRight: (e: React.PointerEvent<HTMLDivElement>) => void;
 };
 
@@ -189,8 +187,6 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     onExportVideo,
     isExportReady,
     isExporting,
-    gpuAcceleration,
-    setGpuAcceleration,
     startPaneResizeRight,
   } = props;
 
@@ -297,8 +293,6 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 supportsMp4Export={supportsMp4Export}
                 exportBitrateMbps={exportBitrateMbps}
                 setExportBitrateMbps={setExportBitrateMbps}
-                gpuAcceleration={gpuAcceleration}
-                setGpuAcceleration={setGpuAcceleration}
                 shortEdgePresets={shortEdgePresets}
                 exportFpsPresets={exportFpsPresets}
                 exportBitratePresets={exportBitratePresets}
