@@ -420,7 +420,7 @@ function App() {
     optionsRef,
   });
 
-  const { startExport, terminateExportWorker, exportStartTimeRef } = useExportJob({
+  const { startExport, terminateExportWorker } = useExportJob({
     audioFile,
     midiDataRef,
     backgroundImageFileRef,
@@ -1009,7 +1009,6 @@ function App() {
       setIsExporting(false);
       setProgress(0);
     },
-    exportStartTimeRef,
     startPaneResizeRight: startPaneResize('right'),
     colorPickerTrack,
     colorPickerPos,

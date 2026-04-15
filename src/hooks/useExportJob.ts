@@ -55,7 +55,6 @@ export const useExportJob = ({
     return () => window.removeEventListener('pagehide', handlePageHide);
   }, [terminateExportWorker]);
 
-  const exportStartTimeRef = useRef<number | null>(null);
   const startExport = useCallback(async (type: ExportType) => {
     if (!midiDataRef.current || !audioFile) {
       setStatusMessage(text.statusExportNeedsInputs);
@@ -63,7 +62,6 @@ export const useExportJob = ({
     }
     setIsExporting(true);
     setProgress(0);
-    exportStartTimeRef.current = Date.now();
     setStatusMessage(text.statusDecodingAudio);
 
     try {
@@ -179,6 +177,5 @@ export const useExportJob = ({
   return {
     startExport,
     terminateExportWorker,
-    exportStartTimeRef,
   };
 };

@@ -78,7 +78,6 @@ type Args = {
   uploadToast: { message: string; key: number } | null;
   isExporting: boolean;
   progress: number;
-  exportStartTimeRef: React.MutableRefObject<number | null>;
   verticalRangeRef: React.MutableRefObject<HTMLDivElement | null>;
   startVerticalScrollEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
   verticalTopPct: number;
@@ -285,7 +284,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       uploadToast: args.uploadToast,
       isExporting: args.isExporting,
       progress: args.progress,
-      exportStartTimeRef: args.exportStartTimeRef,
       onCancelExport: args.onCancelExport,
       verticalRangeRef: args.verticalRangeRef,
       tip: args.tip,
