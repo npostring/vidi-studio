@@ -141,18 +141,17 @@ export function ProjectTabContent({
                 ))}
               </div>
             </div>
-            <div className="inspector-field inspector-field--row inspector-field--row-wrap">
+            <div className="inspector-field inspector-field--row">
               <span className="inspector-label" title={tip('Speeds up export using GPU. May be unstable depending on environment.', 'GPUを使用して書き出しを高速化します。環境によっては不安定になる場合があります。')}>GPU Acceleration</span>
-              <div className="settings-pill-group">
-                <button
-                  className={`settings-pill-btn${gpuAcceleration ? ' active' : ''}`}
-                  onClick={() => setGpuAcceleration(true)}
-                >ON</button>
-                <button
-                  className={`settings-pill-btn${!gpuAcceleration ? ' active' : ''}`}
-                  onClick={() => setGpuAcceleration(false)}
-                >OFF</button>
-              </div>
+              <button
+                className={`ui-switch${gpuAcceleration ? ' on' : ''}`}
+                onClick={() => setGpuAcceleration(!gpuAcceleration)}
+                aria-label="Toggle GPU acceleration"
+                aria-pressed={gpuAcceleration}
+              >
+                <span className="ui-switch-track" />
+                <span className="ui-switch-thumb" />
+              </button>
             </div>
           </div>
         )}
