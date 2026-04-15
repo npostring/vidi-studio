@@ -9,6 +9,7 @@ import { computeGlowAlpha, computeMarkerState, computeSinkAmount, computeStretch
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
 import type { AmbientDirection, PreviewRenderOptions } from './renderOptions';
+import { lightenColor, mixColor, drawHeartPath, getInterpolated } from './shared-logic';
 
 type NoteRect = {
   noteX: number;
@@ -24,54 +25,7 @@ type MarkerInfo = {
   duration: number;
 };
 
-function lightenColor(color: number, amount = 110): number {
-  const r = Math.min(255, ((color >> 16) & 0xff) + amount);
-  const g = Math.min(255, ((color >> 8) & 0xff) + amount);
-  const b = Math.min(255, (color & 0xff) + amount);
-  return (r << 16) | (g << 8) | b;
-}
 
-function mixColor(colorA: number, colorB: number, t: number): number {
-  const clamped = Math.max(0, Math.min(1, t));
-  const ar = (colorA >> 16) & 0xff;
-  const ag = (colorA >> 8) & 0xff;
-  const ab = colorA & 0xff;
-  const br = (colorB >> 16) & 0xff;
-  const bg = (colorB >> 8) & 0xff;
-  const bb = colorB & 0xff;
-  const r = Math.round(ar + (br - ar) * clamped);
-  const g = Math.round(ag + (bg - ag) * clamped);
-  const b = Math.round(ab + (bb - ab) * clamped);
-  return (r << 16) | (g << 8) | b;
-}
-
-
-function drawHeartPath(graphics: PIXI.Graphics, cx: number, cy: number, size: number) {
-  const x = cx - size / 2;
-  const y = cy - size / 2;
-  graphics.moveTo(cx, y + size * 0.86);
-  graphics.bezierCurveTo(
-    x + size * 0.08, y + size * 0.58,
-    x + size * 0.02, y + size * 0.33,
-    x + size * 0.22, y + size * 0.22,
-  );
-  graphics.bezierCurveTo(
-    x + size * 0.38, y + size * 0.12,
-    x + size * 0.5, y + size * 0.24,
-    cx, y + size * 0.36,
-  );
-  graphics.bezierCurveTo(
-    x + size * 0.5, y + size * 0.24,
-    x + size * 0.62, y + size * 0.12,
-    x + size * 0.78, y + size * 0.22,
-  );
-  graphics.bezierCurveTo(
-    x + size * 0.98, y + size * 0.33,
-    x + size * 0.92, y + size * 0.58,
-    cx, y + size * 0.86,
-  );
-  graphics.closePath();
-}
 
 export class VidiRenderer {
   public renderer: PIXI.Renderer | null = null;
@@ -514,13 +468,13 @@ export class VidiRenderer {
     const width = this.options.width;
     const height = this.options.height;
     const centerX = width / 2;
-    const scrollStep = 270 * this.options.scrollSpeed;
+    const scrollStep = 180 * this.options.scrollSpeed;
     const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
     const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
     const pitchRange = Math.max(1, pMax - pMin + 1);
     const SEMITONE = height / pitchRange;
     // Note height scales inversely with pitch range (wider range → thinner notes)
-    const noteScale = 36 / pitchRange;
+    const noteScale = 24 / pitchRange;
     const NOTE_H = (this.options.noteHeight ?? 10) * noteScale;
     const MARKER_PAD = 8;
     const MARKER_SIZE_MULTIPLIER = 1.3;
@@ -528,31 +482,6 @@ export class VidiRenderer {
     const RELEASE_TIME = 0.34;
     const DEPTH_FALLOFF = 0.25;
 
-    // High-precision linear interpolation from raw event arrays using binary search
-    const getInterpolated = (events: { time: number; value: number }[] | undefined, t: number): number => {
-      if (!events || events.length === 0) return 0;
-      if (t < events[0].time) return 0;
-      if (t >= events[events.length - 1].time) return events[events.length - 1].value;
-
-      let low = 0;
-      let high = events.length - 2;
-      let index = 0;
-      while (low <= high) {
-        const mid = (low + high) >> 1;
-        if (events[mid].time <= t) {
-          index = mid;
-          low = mid + 1;
-        } else {
-          high = mid - 1;
-        }
-      }
-      const e0 = events[index];
-      const e1 = events[index + 1];
-      const dt = e1.time - e0.time;
-      if (dt < 0.000001) return e1.value;
-      const ratio = (t - e0.time) / dt;
-      return e0.value + (e1.value - e0.value) * ratio;
-    };
     const wavePhase = Math.sin(time * 12 * Math.PI);
 
     this.resetBuckets();
@@ -636,7 +565,7 @@ export class VidiRenderer {
       const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, time));
       const rawVibratoNow = getInterpolated(midiData.cc1.get(track), automationTime);
       const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
-      const waveBaseNow = wavePhase * vibratoNow * (1.2 + SEMITONE * 0.1);
+      const waveBaseNow = wavePhase * vibratoNow * (1.5 + SEMITONE * 0.12);
       const pitchBendNow = getInterpolated(midiData.pitchBend.get(track), automationTime);
       const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
 

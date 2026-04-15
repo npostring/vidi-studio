@@ -6,60 +6,10 @@ import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerState, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
+import { getInterpolated, getTrackAutomation, type AutomationEvent } from './shared-logic';
 import type { AmbientDirection, ExportRenderOptions } from './renderOptions';
+import { lightenColor, mixColor, drawHeartPath } from './shared-logic';
 
-function lightenColor(color: number, amount = 110): number {
-    const r = Math.min(255, ((color >> 16) & 0xff) + amount);
-    const g = Math.min(255, ((color >> 8) & 0xff) + amount);
-    const b = Math.min(255, (color & 0xff) + amount);
-    return (r << 16) | (g << 8) | b;
-}
-
-function mixColor(colorA: number, colorB: number, t: number): number {
-    const clamped = Math.max(0, Math.min(1, t));
-    const ar = (colorA >> 16) & 0xff;
-    const ag = (colorA >> 8) & 0xff;
-    const ab = colorA & 0xff;
-    const br = (colorB >> 16) & 0xff;
-    const bg = (colorB >> 8) & 0xff;
-    const bb = colorB & 0xff;
-    const r = Math.round(ar + (br - ar) * clamped);
-    const g = Math.round(ag + (bg - ag) * clamped);
-    const b = Math.round(ab + (bb - ab) * clamped);
-    return (r << 16) | (g << 8) | b;
-}
-
-function drawHeartPath(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, cx: number, cy: number, size: number) {
-    const x = cx - size / 2;
-    const y = cy - size / 2;
-    ctx.moveTo(cx, y + size * 0.86);
-    ctx.bezierCurveTo(
-        x + size * 0.08, y + size * 0.58,
-        x + size * 0.02, y + size * 0.33,
-        x + size * 0.22, y + size * 0.22
-    );
-    ctx.bezierCurveTo(
-        x + size * 0.38, y + size * 0.12,
-        x + size * 0.5, y + size * 0.24,
-        cx, y + size * 0.36
-    );
-    ctx.bezierCurveTo(
-        x + size * 0.5, y + size * 0.24,
-        x + size * 0.62, y + size * 0.12,
-        x + size * 0.78, y + size * 0.22
-    );
-    ctx.bezierCurveTo(
-        x + size * 0.98, y + size * 0.33,
-        x + size * 0.92, y + size * 0.58,
-        cx, y + size * 0.86
-    );
-    ctx.closePath();
-}
-
-interface AutomationEvent {
-    time: number;
-    value: number;
-}
 interface NoteRenderData {
     time: number;
     duration: number;
@@ -357,11 +307,11 @@ export class VidiRenderer2D {
         ctx.globalAlpha = finalAlpha;
         const radius = Math.min(note.noteH / 2, note.noteW / 2) * roundnessFactor;
 
-        // Integer coordinates for faster drawing
-        const x = note.noteX | 0;
-        const y = note.noteY | 0;
-        const w = note.noteW | 0;
-        const h = note.noteH | 0;
+        // Use raw floating point coordinates for fractional precision (avoids gaps)
+        const x = note.noteX;
+        const y = note.noteY;
+        const w = note.noteW;
+        const h = note.noteH;
 
         if (lineStyle === 'outline') {
             ctx.strokeStyle = colorHex;
@@ -436,46 +386,21 @@ export class VidiRenderer2D {
         }
     }
 
-    private getInterpolated(events: { time: number; value: number }[] | undefined, t: number): number {
-        if (!events || events.length === 0) return 0;
-        if (t < events[0].time) return 0;
-        if (t >= events[events.length - 1].time) return events[events.length - 1].value;
 
-        let low = 0;
-        let high = events.length - 2;
-        let index = 0;
-        while (low <= high) {
-            const mid = (low + high) >> 1;
-            if (events[mid].time <= t) {
-                index = mid;
-                low = mid + 1;
-            } else {
-                high = mid - 1;
-            }
-        }
-        const e0 = events[index];
-        const e1 = events[index + 1];
-        const dt = e1.time - e0.time;
-        if (dt < 0.000001) return e1.value;
-        const ratio = (t - e0.time) / dt;
-        return e0.value + (e1.value - e0.value) * ratio;
-    }
-
-    private getTrackAutomation(
-        source: Map<number, AutomationEvent[]> | Record<number, AutomationEvent[]> | undefined,
-        trackId: number,
-    ): AutomationEvent[] | undefined {
-        if (!source) return undefined;
-        if (source instanceof Map) return source.get(trackId);
-        return source[trackId];
-    }
 
     public renderFrame(
         ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
         time: number,
         midiData: MidiRenderData
     ) {
-        const { width, height, backgroundColor, scrollSpeed } = this.options;
+        const physWidth = this.options.width ?? 1280;
+        const physHeight = this.options.height ?? 720;
+        const width = 1280;
+        const height = 720;
+        const scaleX = physWidth / width;
+        const scaleY = physHeight / height;
+        
+        const { backgroundColor, scrollSpeed } = this.options;
         const adjustedTime = time;
         const camera = this.updateCameraReaction(adjustedTime);
 
@@ -487,15 +412,15 @@ export class VidiRenderer2D {
 
         // 1. Background
         ctx.fillStyle = this.options.backgroundImageBitmap ? '#000000' : this.toHex(backgroundColor);
-        ctx.fillRect(0, 0, width, height);
+        ctx.fillRect(0, 0, physWidth, physHeight);
         ctx.restore();
 
         // 2. Background image
         if (this.options.backgroundImageBitmap) {
             const src = this.options.backgroundImageBitmap;
             const placement = computeBackgroundPlacement({
-                worldWidth: width,
-                worldHeight: height,
+                worldWidth: physWidth,
+                worldHeight: physHeight,
                 frameAspect: this.options.backgroundFrameAspect,
                 sourceWidth: src.width,
                 sourceHeight: src.height,
@@ -506,15 +431,15 @@ export class VidiRenderer2D {
             ctx.restore();
         }
 
-        if (!this.sceneCanvas || !this.sceneCtx || this.sceneW !== width || this.sceneH !== height) {
-            this.sceneW = width;
-            this.sceneH = height;
+        if (!this.sceneCanvas || !this.sceneCtx || this.sceneW !== physWidth || this.sceneH !== physHeight) {
+            this.sceneW = physWidth;
+            this.sceneH = physHeight;
             if (typeof OffscreenCanvas !== 'undefined') {
-                this.sceneCanvas = new OffscreenCanvas(width, height);
+                this.sceneCanvas = new OffscreenCanvas(physWidth, physHeight);
             } else {
                 const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
+                canvas.width = physWidth;
+                canvas.height = physHeight;
                 this.sceneCanvas = canvas;
             }
             this.sceneCtx = this.sceneCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
@@ -523,12 +448,13 @@ export class VidiRenderer2D {
         if (!sceneCtx || !this.sceneCanvas) return;
         sceneCtx.save();
         sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
-        sceneCtx.clearRect(0, 0, width, height);
+        sceneCtx.clearRect(0, 0, physWidth, physHeight);
         sceneCtx.restore();
 
         {
             const ctx = sceneCtx;
             ctx.save();
+            ctx.scale(scaleX, scaleY);
             ctx.translate((width / 2 + camera.offsetX) | 0, (height / 2 + camera.offsetY) | 0);
             ctx.scale(camera.scale, camera.scale);
             ctx.translate((-width / 2) | 0, (-height / 2) | 0);
@@ -542,7 +468,7 @@ export class VidiRenderer2D {
                 const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
                 const pitchRange = Math.max(1, pMax - pMin + 1);
                 const SEMITONE = height / pitchRange;
-                const noteScale = 36 / pitchRange;
+                const noteScale = 24 / pitchRange;
                 const baseNoteH = (this.options.noteHeight ?? 10) * noteScale;
                 const MARKER_PAD = 8;
                 const MARKER_SIZE_MULTIPLIER = 1.3;
@@ -550,7 +476,7 @@ export class VidiRenderer2D {
                 const RELEASE_TIME = 0.34;
                 const DEPTH_FALLOFF = 0.25;
 
-                const scrollStep = 270 * scrollSpeed;
+                const scrollStep = 180 * scrollSpeed;
                 const perspective = (this.options.perspectiveAmount ?? 0.5) * 2;
                 const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
                 const centerY = height / 2;
@@ -645,12 +571,12 @@ export class VidiRenderer2D {
                     const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
                     const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, adjustedTime));
                     
-                    const pitchBendEvents = this.getTrackAutomation(midiData.pitchBend, track);
-                    const cc1Events = this.getTrackAutomation(midiData.cc1, track);
-                    const rawVibratoNow = this.getInterpolated(cc1Events, automationTime);
+                    const pitchBendEvents = getTrackAutomation(midiData.pitchBend as any, track);
+                    const cc1Events = getTrackAutomation(midiData.cc1 as any, track);
+                    const rawVibratoNow = getInterpolated(cc1Events, automationTime);
                     const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
                     const waveBaseNow = wavePhase * vibratoNow * (1.5 + SEMITONE * 0.12);
-                    const pitchBendNow = this.getInterpolated(pitchBendEvents, automationTime);
+                    const pitchBendNow = getInterpolated(pitchBendEvents, automationTime);
                     const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
 
                     let sinkOffset = 0;
@@ -895,12 +821,12 @@ export class VidiRenderer2D {
                                 ctx.globalAlpha = flashAlpha * 0.95;
                                 ctx.fillStyle = '#ffffff';
                                 ctx.beginPath();
-                                ctx.arc(ripple.x | 0, ripple.y | 0, (3.2 + (1 - t) * 5.4) * scale, 0, Math.PI * 2);
+                                ctx.arc(ripple.x, ripple.y, (3.2 + (1 - t) * 5.4) * scale, 0, Math.PI * 2);
                                 ctx.fill();
                                 ctx.globalAlpha = flashAlpha * 0.46;
                                 ctx.fillStyle = ripple.color;
                                 ctx.beginPath();
-                                ctx.arc(ripple.x | 0, ripple.y | 0, (5.8 + (1 - t) * 9.6) * scale, 0, Math.PI * 2);
+                                ctx.arc(ripple.x, ripple.y, (5.8 + (1 - t) * 9.6) * scale, 0, Math.PI * 2);
                                 ctx.fill();
                             }
                             ctx.globalAlpha = sparkAlpha;
@@ -938,7 +864,7 @@ export class VidiRenderer2D {
                                 ctx.globalAlpha = coreAlpha * 0.38;
                                 ctx.fillStyle = 'rgba(255,255,255,0.95)';
                                 ctx.beginPath();
-                                ctx.arc(ripple.x | 0, ripple.y | 0, flareRadius * 0.22, 0, Math.PI * 2);
+                                ctx.arc(ripple.x, ripple.y, flareRadius * 0.22, 0, Math.PI * 2);
                                 ctx.fill();
                             }
                             const shells = [
@@ -948,8 +874,8 @@ export class VidiRenderer2D {
                             ];
                             for (const shell of shells) {
                                 if (shell.a <= 0.001) continue;
-                                const rx = ripple.x | 0;
-                                const ry = ripple.y | 0;
+                                const rx = ripple.x;
+                                const ry = ripple.y;
                                 const gradient = ctx.createRadialGradient(rx, ry, shell.r * 0.08, rx, ry, shell.r);
                                 gradient.addColorStop(0, 'rgba(255,255,255,0.98)');
                                 gradient.addColorStop(0.22, `${ripple.color}ee`);
@@ -970,26 +896,16 @@ export class VidiRenderer2D {
             ctx.restore();
         }
 
-        ctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, width, height);
+        ctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
 
         const bloomEnabled = !!this.options.bloomEnabled;
         const bloomIntensity = Math.max(0, Math.min(2, (this.options.bloomIntensity ?? 0) * 2));
         const bloomRadius = Math.max(0, Math.min(50, this.options.bloomRadius ?? 0));
         
-        let hasAnythingToBloom = this.rippleEffects.length > 0;
-        if (!hasAnythingToBloom) {
-            for (const notes of this.activeByTrack.values()) {
-                if (notes.length > 0) {
-                    hasAnythingToBloom = true;
-                    break;
-                }
-            }
-        }
-
-        if (bloomEnabled && bloomIntensity > 0.001 && bloomRadius > 0.1 && hasAnythingToBloom) {
+        if (bloomEnabled && bloomIntensity > 0.001 && bloomRadius > 0.1) {
             const scale = 0.125;
-            const bw = Math.max(1, Math.round(width * scale));
-            const bh = Math.max(1, Math.round(height * scale));
+            const bw = Math.max(1, Math.round(physWidth * scale));
+            const bh = Math.max(1, Math.round(physHeight * scale));
             if (!this.bloomCanvas || !this.bloomCtx || this.bloomW !== bw || this.bloomH !== bh) {
                 this.bloomW = bw;
                 this.bloomH = bh;
@@ -1009,7 +925,7 @@ export class VidiRenderer2D {
                 bctx.globalAlpha = 1;
                 bctx.clearRect(0, 0, bw, bh);
                 bctx.imageSmoothingEnabled = true;
-                bctx.filter = `blur(${Math.max(0.5, bloomRadius * scale).toFixed(2)}px)`;
+                bctx.filter = `blur(${Math.max(0.5, bloomRadius * scaleY * scale).toFixed(2)}px)`;
                 bctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, bw, bh);
                 bctx.filter = 'none';
                 bctx.restore();
@@ -1017,11 +933,11 @@ export class VidiRenderer2D {
                 ctx.save();
                 ctx.globalCompositeOperation = 'lighter';
                 ctx.globalAlpha = Math.min(1, bloomIntensity) * 0.85;
-                ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, width, height);
+                ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
                 const secondAlpha = Math.max(0, bloomIntensity - 1) * 0.85;
                 if (secondAlpha > 0.001) {
                     ctx.globalAlpha = secondAlpha;
-                    ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, width, height);
+                    ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
                 }
                 ctx.restore();
             }
