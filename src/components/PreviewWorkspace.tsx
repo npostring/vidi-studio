@@ -28,6 +28,8 @@ type PreviewWorkspaceProps = {
   uploadToast: UploadToast;
   isExporting: boolean;
   progress: number;
+  exportStartTimeRef: MutableRefObject<number | null>;
+  onCancelExport: () => void;
   verticalRangeRef: MutableRefObject<HTMLDivElement | null>;
   tip: (en: string, ja: string) => string;
   startVerticalScrollEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -89,6 +91,8 @@ export function PreviewWorkspace({
   uploadToast,
   isExporting,
   progress,
+  exportStartTimeRef,
+  onCancelExport,
   verticalRangeRef,
   tip,
   startVerticalScrollEdit,
@@ -153,7 +157,53 @@ export function PreviewWorkspace({
             </div>
           )}
           {uploadToast && <div key={uploadToast.key} className="upload-toast">{uploadToast.message}</div>}
-          {isExporting && <div className="overlay"><div className="loader" /><p>Exporting… {Math.round(progress * 100)}%</p></div>}
+          {isExporting && (
+            <div className="overlay">
+              <div className="export-ui-v-container">
+                {/* Ring Progress */}
+                <div className="export-ring-wrap">
+                  <svg className="export-ring-svg" viewBox="0 0 100 100">
+                    <circle className="export-ring-bg" cx="50" cy="50" r="45" />
+                    <circle 
+                      className="export-ring-fill" 
+                      cx="50" cy="50" r="45" 
+                      style={{ 
+                        strokeDashoffset: 283 * (1 - progress) 
+                      }} 
+                    />
+                  </svg>
+                  <div className="export-ring-percent">
+                    {Math.round(progress * 100)}%
+                  </div>
+                </div>
+
+                {/* Status Text */}
+                <p className="export-status-label">Exporting...</p>
+
+                {/* Time ETA */}
+                {progress > 0.01 && exportStartTimeRef.current && (
+                  <p className="export-eta-text">
+                    {(() => {
+                      const elapsed = Date.now() - exportStartTimeRef.current;
+                      const remaining = (elapsed / progress) * (1 - progress);
+                      const remainingSec = Math.round(remaining / 1000);
+                      const mm = Math.floor(remainingSec / 60).toString().padStart(2, '0');
+                      const ss = (remainingSec % 60).toString().padStart(2, '0');
+                      return `${mm}:${ss} left`;
+                    })()}
+                  </p>
+                )}
+
+                {/* Cancel Button */}
+                <button 
+                  className="export-cancel-btn-outline" 
+                  onClick={(e) => { e.stopPropagation(); onCancelExport(); }}
+                >
+                  CANCEL
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         <div className="timeline-v-controls">
           <div

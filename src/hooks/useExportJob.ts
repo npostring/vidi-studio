@@ -55,6 +55,7 @@ export const useExportJob = ({
     return () => window.removeEventListener('pagehide', handlePageHide);
   }, [terminateExportWorker]);
 
+  const exportStartTimeRef = useRef<number | null>(null);
   const startExport = useCallback(async (type: ExportType) => {
     if (!midiDataRef.current || !audioFile) {
       setStatusMessage(text.statusExportNeedsInputs);
@@ -62,6 +63,7 @@ export const useExportJob = ({
     }
     setIsExporting(true);
     setProgress(0);
+    exportStartTimeRef.current = Date.now();
     setStatusMessage(text.statusDecodingAudio);
 
     try {
@@ -118,8 +120,11 @@ export const useExportJob = ({
 
       worker.onmessage = (e) => {
         if (!isMountedRef.current) return;
-        if (e.data.progress !== undefined) {
-          setProgress(e.data.progress);
+        if (e.data.error) {
+          setStatusMessage(text.statusExportError(e.data.error));
+          setIsExporting(false);
+          worker.terminate();
+          if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
           return;
         }
         if (e.data.status === 'complete') {
@@ -135,11 +140,9 @@ export const useExportJob = ({
           if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
           return;
         }
-        if (e.data.error) {
-          setStatusMessage(text.statusExportError(e.data.error));
-          setIsExporting(false);
-          worker.terminate();
-          if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+        if (e.data.progress !== undefined) {
+          setProgress(e.data.progress);
+          return;
         }
       };
 
@@ -176,5 +179,6 @@ export const useExportJob = ({
   return {
     startExport,
     terminateExportWorker,
+    exportStartTimeRef,
   };
 };

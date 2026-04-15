@@ -2938,3 +2938,111 @@ body {
   from { transform: scale(0.95) translateY(10px); opacity: 0; }
   to { transform: scale(1) translateY(0); opacity: 1; }
 }
+/* --- Export Overlay Refinement --- */
+.preview-section .overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 8, 15, 0.96); /* Slightly deeper black */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  backdrop-filter: blur(20px); /* Stronger blur for premium feel */
+  animation: fadeIn 0.4s ease-out;
+}
+
+.export-ui-v-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+}
+
+.export-ring-wrap {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.export-ring-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  filter: drop-shadow(0 0 8px var(--accent-glow)); /* Subtle glow for the whole ring */
+}
+
+.export-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.03);
+  stroke-width: 3.5;
+}
+
+.export-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 283;
+  transition: stroke-dashoffset 0.4s cubic-bezier(0.2, 0.6, 0.35, 1);
+  /* Added stronger glow to the progress path itself */
+  filter: drop-shadow(0 0 3px var(--accent));
+}
+
+.export-ring-percent {
+  position: absolute;
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--text);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: -0.04em;
+  text-shadow: 0 0 15px rgba(255,255,255,0.15);
+}
+
+.export-status-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.35); /* Subtle grey for subordinate info */
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.export-eta-text {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75); /* Brighter for sub-information visibility */
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  margin-top: -14px;
+}
+
+.export-cancel-btn-outline {
+  margin-top: 12px;
+  padding: 7px 26px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: rgba(239, 68, 68, 0.8);
+  background: transparent;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  backdrop-filter: blur(4px);
+}
+
+.export-cancel-btn-outline:hover {
+  color: #ff5f5f;
+  background: rgba(239, 68, 68, 0.06);
+  border-color: rgba(239, 68, 68, 0.8);
+  box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+  transform: translateY(-1px);
+}
+
+.export-cancel-btn-outline:active {
+  transform: translateY(0) scale(0.96);
+}

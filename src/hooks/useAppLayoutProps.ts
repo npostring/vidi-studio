@@ -78,6 +78,7 @@ type Args = {
   uploadToast: { message: string; key: number } | null;
   isExporting: boolean;
   progress: number;
+  exportStartTimeRef: React.MutableRefObject<number | null>;
   verticalRangeRef: React.MutableRefObject<HTMLDivElement | null>;
   startVerticalScrollEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
   verticalTopPct: number;
@@ -178,6 +179,8 @@ type Args = {
   supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
+  gpuAcceleration: boolean;
+  setGpuAcceleration: React.Dispatch<React.SetStateAction<boolean>>;
   shortEdgePresets: ShortEdgeResolution[];
   exportFpsPresets: ExportFps[];
   exportBitratePresets: readonly number[];
@@ -187,6 +190,7 @@ type Args = {
   appVersion: string;
   currentYear: number;
   onExportVideo: () => void;
+  onCancelExport: () => void;
   isExportReady: boolean;
   startPaneResizeRight: (e: React.PointerEvent<HTMLDivElement>) => void;
   colorPickerTrack: number | null;
@@ -281,6 +285,8 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       uploadToast: args.uploadToast,
       isExporting: args.isExporting,
       progress: args.progress,
+      exportStartTimeRef: args.exportStartTimeRef,
+      onCancelExport: args.onCancelExport,
       verticalRangeRef: args.verticalRangeRef,
       tip: args.tip,
       startVerticalScrollEdit: args.startVerticalScrollEdit,
@@ -393,6 +399,8 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       exportFpsPresets: args.exportFpsPresets,
       exportBitratePresets: args.exportBitratePresets,
       exportQualityLabels: args.exportQualityLabels,
+      gpuAcceleration: args.gpuAcceleration,
+      setGpuAcceleration: args.setGpuAcceleration,
       liveIntroDelay: args.liveIntroDelay,
       liveOffset: args.liveOffset,
       appVersion: args.appVersion,

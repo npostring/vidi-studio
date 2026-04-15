@@ -194,6 +194,8 @@ function App() {
     setExportFps,
     exportFormat,
     setExportFormat,
+    gpuAcceleration,
+    setGpuAcceleration,
     isPreviewMaximized,
     setIsPreviewMaximized,
     isMaxControlBarVisible,
@@ -414,10 +416,11 @@ function App() {
     shortEdgeResolution,
     exportBitrateMbps,
     exportFps,
+    gpuAcceleration,
     optionsRef,
   });
 
-  const { startExport, terminateExportWorker } = useExportJob({
+  const { startExport, terminateExportWorker, exportStartTimeRef } = useExportJob({
     audioFile,
     midiDataRef,
     backgroundImageFileRef,
@@ -986,6 +989,8 @@ function App() {
     setExportFps,
     exportFormat: effectiveExportFormat,
     setExportFormat,
+    gpuAcceleration,
+    setGpuAcceleration,
     supportsMp4Export,
     exportBitrateMbps,
     setExportBitrateMbps,
@@ -999,6 +1004,12 @@ function App() {
     currentYear,
     onExportVideo: () => startExport(effectiveExportFormat),
     isExportReady,
+    onCancelExport: () => {
+      terminateExportWorker('User canceled');
+      setIsExporting(false);
+      setProgress(0);
+    },
+    exportStartTimeRef,
     startPaneResizeRight: startPaneResize('right'),
     colorPickerTrack,
     colorPickerPos,

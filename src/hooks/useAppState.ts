@@ -52,6 +52,7 @@ export function useAppState() {
   const [exportBitrateMbps, setExportBitrateMbps] = useState<number>(24);
   const [exportFps, setExportFps] = useState<ExportFps>(60);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
+  const [gpuAcceleration, setGpuAcceleration] = useState<boolean>(false);
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
   const [isMaxControlBarVisible, setIsMaxControlBarVisible] = useState(true);
   const [leftPaneWidth, setLeftPaneWidth] = useState(228);
@@ -155,6 +156,8 @@ export function useAppState() {
     setExportFps,
     exportFormat,
     setExportFormat,
+    gpuAcceleration,
+    setGpuAcceleration,
     isPreviewMaximized,
     setIsPreviewMaximized,
     isMaxControlBarVisible,
