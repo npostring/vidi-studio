@@ -201,7 +201,7 @@ export class VidiRenderer {
     if (!initial) p.resetCount += 1;
     const rng = createDeterministicRng(this.getAmbientParticleSeed(index, p.resetCount, direction));
     if (direction === 'right_left') {
-      p.x = initial ? sampleRange(rng, 0, width) : sampleRange(rng, width + 8, width + 32);
+      p.x = initial ? sampleRange(rng, 0, width) : sampleRange(rng, width + 100, width + 250); // Offset further right
       p.y = sampleRange(rng, 0, height);
     } else {
       p.x = sampleRange(rng, 0, width);
@@ -212,7 +212,7 @@ export class VidiRenderer {
     p.swayAmp = sampleRange(rng, 2, 14);
     p.swayFreq = sampleRange(rng, 0.12, 0.67);
     p.swayPhase = sampleRange(rng, 0, Math.PI * 2);
-    p.life = sampleRange(rng, 6, 16);
+    p.life = sampleRange(rng, 45, 85); // Significantly increased life for slow speed traversal
     p.age = initial ? sampleRange(rng, 0, p.life) : 0;
   }
 
@@ -265,7 +265,7 @@ export class VidiRenderer {
       const p = this.ambientParticles[index];
       p.age += dt;
       if (direction === 'right_left') {
-        p.x -= (12 + 42 * p.speedMul) * driftSpeed * dt;
+        p.x -= (12 + 42 * p.speedMul) * driftSpeed * dt; // Reverted to slow speed
         p.y += Math.sin(time * p.swayFreq + p.swayPhase) * p.swayAmp * dt;
         if (p.y < -8) p.y = height + 8;
         if (p.y > height + 8) p.y = -8;
@@ -273,7 +273,7 @@ export class VidiRenderer {
           this.resetAmbientParticle(p, index, false, direction);
         }
       } else {
-        p.y += (12 + 42 * p.speedMul) * driftSpeed * dt;
+        p.y += (12 + 42 * p.speedMul) * driftSpeed * dt; // Reverted to slow speed
         p.x += Math.sin(time * p.swayFreq + p.swayPhase) * p.swayAmp * dt;
         if (p.x < -8) p.x = width + 8;
         if (p.x > width + 8) p.x = -8;
@@ -282,8 +282,20 @@ export class VidiRenderer {
         }
       }
 
-      const t = Math.max(0, Math.min(1, p.age / p.life));
-      const envelope = Math.pow(Math.sin(Math.PI * t), 1.2);
+      let t = 0;
+      if (direction === 'right_left') {
+        // Position-based progress: 1.0 at spawn (right), 0.0 at exit (left)
+        // Adjust bounds to include spawn offset for smooth transition
+        const spawnX = width + 100;
+        const exitX = -20;
+        t = Math.max(0, Math.min(1, (p.x - exitX) / (spawnX - exitX)));
+      } else {
+        const spawnY = -20;
+        const exitY = height + 100;
+        t = Math.max(0, Math.min(1, (p.y - spawnY) / (exitY - spawnY)));
+      }
+
+      const envelope = Math.pow(Math.sin(Math.PI * (1 - t)), 1.2);
       const alpha = maxOpacity * envelope;
       if (alpha <= 0.002) continue;
       const r = Math.max(0.5, Math.min(4, baseSize * p.sizeMul));

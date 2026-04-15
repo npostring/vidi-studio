@@ -213,7 +213,7 @@ export class VidiRenderer2D {
         if (!initial) p.resetCount += 1;
         const rng = createDeterministicRng(this.getAmbientParticleSeed(index, p.resetCount, direction));
         if (direction === 'right_left') {
-            p.x = initial ? sampleRange(rng, 0, width) : sampleRange(rng, width + 8, width + 32);
+            p.x = initial ? sampleRange(rng, 0, width) : sampleRange(rng, width + 100, width + 250);
             p.y = sampleRange(rng, 0, height);
         } else {
             p.x = sampleRange(rng, 0, width);
@@ -224,7 +224,7 @@ export class VidiRenderer2D {
         p.swayAmp = sampleRange(rng, 2, 14);
         p.swayFreq = sampleRange(rng, 0.12, 0.67);
         p.swayPhase = sampleRange(rng, 0, Math.PI * 2);
-        p.life = sampleRange(rng, 6, 16);
+        p.life = sampleRange(rng, 45, 85);
         p.age = initial ? sampleRange(rng, 0, p.life) : 0;
     }
 
@@ -296,8 +296,18 @@ export class VidiRenderer2D {
                 }
             }
 
-            const t = Math.max(0, Math.min(1, p.age / p.life));
-            const envelope = Math.pow(Math.sin(Math.PI * t), 1.2);
+            let t = 0;
+            if (direction === 'right_left') {
+                const spawnX = width + 100;
+                const exitX = -20;
+                t = Math.max(0, Math.min(1, (p.x - exitX) / (spawnX - exitX)));
+            } else {
+                const spawnY = -20;
+                const exitY = height + 100;
+                t = Math.max(0, Math.min(1, (p.y - spawnY) / (exitY - spawnY)));
+            }
+
+            const envelope = Math.pow(Math.sin(Math.PI * (1 - t)), 1.2);
             const alpha = maxOpacity * envelope;
             if (alpha <= 0.002) continue;
             const r = Math.max(0.5, Math.min(4, baseSize * p.sizeMul));
