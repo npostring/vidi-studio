@@ -86,7 +86,7 @@ self.onmessage = async (e: MessageEvent) => {
             height: outputHeight,
             bitrate: exportBitrate,
             framerate: fps,
-            hardwareAcceleration: 'prefer-software',
+            hardwareAcceleration: 'no-preference',
         });
 
         const introDelay = Math.max(0, options.introDelay || 0);
