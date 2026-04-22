@@ -9,6 +9,7 @@ import { easeOutExpo, hash01 } from './mathUtils';
 import { getInterpolated, getTrackAutomation, type AutomationEvent } from './shared-logic';
 import type { AmbientDirection, ExportRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath } from './shared-logic';
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 
 interface NoteRenderData {
     time: number;
@@ -395,10 +396,13 @@ export class VidiRenderer2D {
     ) {
         const physWidth = this.options.width ?? 1280;
         const physHeight = this.options.height ?? 720;
-        const width = 1280;
-        const height = 720;
+        const width = WORLD_WIDTH;
+        const height = WORLD_HEIGHT;
         const scaleX = physWidth / width;
         const scaleY = physHeight / height;
+        const frameScale = Math.max(scaleX, scaleY);
+        const frameOffsetX = (physWidth - width * frameScale) * 0.5;
+        const frameOffsetY = (physHeight - height * frameScale) * 0.5;
         
         const { backgroundColor, scrollSpeed } = this.options;
         const adjustedTime = time;
@@ -419,14 +423,16 @@ export class VidiRenderer2D {
         if (this.options.backgroundImageBitmap) {
             const src = this.options.backgroundImageBitmap;
             const placement = computeBackgroundPlacement({
-                worldWidth: physWidth,
-                worldHeight: physHeight,
+                worldWidth: width,
+                worldHeight: height,
                 frameAspect: this.options.backgroundFrameAspect,
                 sourceWidth: src.width,
                 sourceHeight: src.height,
             });
             ctx.save();
             ctx.globalAlpha = Math.max(0, Math.min(1, this.options.backgroundImageOpacity ?? 1));
+            ctx.translate(frameOffsetX, frameOffsetY);
+            ctx.scale(frameScale, frameScale);
             ctx.drawImage(src, placement.drawX, placement.drawY, placement.drawWidth, placement.drawHeight);
             ctx.restore();
         }
@@ -454,7 +460,8 @@ export class VidiRenderer2D {
         {
             const ctx = sceneCtx;
             ctx.save();
-            ctx.scale(scaleX, scaleY);
+            ctx.translate(frameOffsetX, frameOffsetY);
+            ctx.scale(frameScale, frameScale);
             ctx.translate((width / 2 + camera.offsetX) | 0, (height / 2 + camera.offsetY) | 0);
             ctx.scale(camera.scale, camera.scale);
             ctx.translate((-width / 2) | 0, (-height / 2) | 0);
@@ -925,7 +932,7 @@ export class VidiRenderer2D {
                 bctx.globalAlpha = 1;
                 bctx.clearRect(0, 0, bw, bh);
                 bctx.imageSmoothingEnabled = true;
-                bctx.filter = `blur(${Math.max(0.5, bloomRadius * scaleY * scale).toFixed(2)}px)`;
+                bctx.filter = `blur(${Math.max(0.5, bloomRadius * frameScale * scale).toFixed(2)}px)`;
                 bctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, bw, bh);
                 bctx.filter = 'none';
                 bctx.restore();
