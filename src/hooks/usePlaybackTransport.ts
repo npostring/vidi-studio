@@ -28,6 +28,7 @@ type UsePlaybackTransportArgs = {
   setPlayHint: Dispatch<SetStateAction<PlayHint>>;
   setSeekHint: Dispatch<SetStateAction<SeekHint>>;
   setStatusMessage: (message: string) => void;
+  reportError: (context: string, error: unknown) => void;
   playbackBlockedText: string;
   previewClickDelayMs: number;
 };
@@ -56,6 +57,7 @@ export const usePlaybackTransport = ({
   setPlayHint,
   setSeekHint,
   setStatusMessage,
+  reportError,
   playbackBlockedText,
   previewClickDelayMs,
 }: UsePlaybackTransportArgs) => {
@@ -79,6 +81,7 @@ export const usePlaybackTransport = ({
     if (audioCtxRef.current?.state === 'suspended') {
       audioCtxRef.current.resume().catch(err => {
         console.error('AudioContext resume failed:', err);
+        reportError('AudioContext resume', err);
       });
     }
     const delay = introDelayRef.current;
@@ -94,6 +97,7 @@ export const usePlaybackTransport = ({
       audio.play().catch(err => {
         console.error('Playback error:', err);
         setStatusMessage(playbackBlockedText);
+        reportError('Playback start', err);
       });
     }
     setIsPlaying(true);
@@ -107,6 +111,7 @@ export const usePlaybackTransport = ({
     isPlaying,
     playbackBlockedText,
     setIsPlaying,
+    reportError,
     setStatusMessage,
     showPlayHint,
     videoTimeRef,
@@ -180,7 +185,11 @@ export const usePlaybackTransport = ({
     isIntroPhaseRef.current = false;
     const audioTarget = Math.max(0, Math.min(liveAudioDur - 0.01, t - delay));
     audio.currentTime = audioTarget;
-    if (isPlayingRef.current) audio.play().catch(() => { });
+    if (isPlayingRef.current) {
+      audio.play().catch(err => {
+        reportError('Playback seek-resume', err);
+      });
+    }
   }, [
     audioDurationRef,
     audioRef,
@@ -188,6 +197,7 @@ export const usePlaybackTransport = ({
     introStartWallRef,
     isIntroPhaseRef,
     isPlayingRef,
+    reportError,
     setCurrentTime,
     videoTimeRef,
   ]);
@@ -217,4 +227,3 @@ export const usePlaybackTransport = ({
     showSeekHint,
   };
 };
-

@@ -206,6 +206,13 @@ type Args = {
   statusMessage: string;
   infoTermsModalOpen: boolean;
   setInfoTermsModalOpen: (value: boolean) => void;
+  errorDialogOpen: boolean;
+  setErrorDialogOpen: (value: boolean) => void;
+  errorDialogTitle: string;
+  errorDialogMessage: string | null;
+  errorDialogDetails: string | null;
+  errorDialogDetailsLabel: string;
+  errorDialogCloseLabel: string;
 };
 
 export function useAppLayoutProps(args: Args): AppLayoutProps {
@@ -429,6 +436,13 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       setInfoTermsModalOpen: args.setInfoTermsModalOpen,
       infoTermsTitle: args.text.infoTermsTitle,
       infoTermsBody: args.text.infoTermsBody,
+      errorDialogOpen: args.errorDialogOpen,
+      setErrorDialogOpen: args.setErrorDialogOpen,
+      errorDialogTitle: args.errorDialogTitle,
+      errorDialogMessage: args.errorDialogMessage,
+      errorDialogDetails: args.errorDialogDetails,
+      errorDialogDetailsLabel: args.errorDialogDetailsLabel,
+      errorDialogCloseLabel: args.errorDialogCloseLabel,
     },
     inputGateNode: args.inputGateNode,
     hasRequiredInputs: args.hasRequiredInputs,

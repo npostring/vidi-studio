@@ -2784,6 +2784,10 @@ body {
   overflow: hidden;
 }
 
+.app-modal-card--error {
+  max-width: 760px;
+}
+
 .app-modal-header {
   padding: 20px 24px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -2837,6 +2841,39 @@ body {
 .app-modal-body::-webkit-scrollbar-thumb {
   background: rgba(6, 182, 212, 0.3);
   border-radius: 10px;
+}
+
+.error-modal-message {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: rgba(225, 233, 245, 0.92);
+  font-size: 0.78rem;
+  line-height: 1.72;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.error-modal-summary {
+  margin: 0;
+  color: rgba(238, 244, 255, 0.95);
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+
+.error-modal-details {
+  margin-top: 14px;
+}
+
+.error-modal-details > summary {
+  cursor: pointer;
+  user-select: none;
+  color: #8fdaf0;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.error-modal-details[open] > summary {
+  margin-bottom: 10px;
 }
 
 /* Terms specific styles within modal */

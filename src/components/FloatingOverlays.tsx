@@ -36,6 +36,13 @@ type FloatingOverlaysProps = {
   setInfoTermsModalOpen: (value: boolean) => void;
   infoTermsTitle: string;
   infoTermsBody: string;
+  errorDialogOpen: boolean;
+  setErrorDialogOpen: (value: boolean) => void;
+  errorDialogTitle: string;
+  errorDialogMessage: string | null;
+  errorDialogDetails: string | null;
+  errorDialogDetailsLabel: string;
+  errorDialogCloseLabel: string;
 };
 
 function renderMarkdownish(text: string) {
@@ -110,6 +117,13 @@ export function FloatingOverlays({
   setInfoTermsModalOpen,
   infoTermsTitle,
   infoTermsBody,
+  errorDialogOpen,
+  setErrorDialogOpen,
+  errorDialogTitle,
+  errorDialogMessage,
+  errorDialogDetails,
+  errorDialogDetailsLabel,
+  errorDialogCloseLabel,
 }: FloatingOverlaysProps) {
   return (
     <>
@@ -188,6 +202,30 @@ export function FloatingOverlays({
             </div>
             <div className="app-modal-body">
               {renderMarkdownish(infoTermsBody)}
+            </div>
+          </div>
+        </div>
+      )}
+      {errorDialogOpen && (
+        <div className="app-modal-overlay" onClick={() => setErrorDialogOpen(false)}>
+          <div className="app-modal-card app-modal-card--error" onClick={e => e.stopPropagation()}>
+            <div className="app-modal-header">
+              <h2 className="app-modal-title">{errorDialogTitle}</h2>
+              <button className="app-modal-close" onClick={() => setErrorDialogOpen(false)} aria-label={errorDialogCloseLabel}>
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="13.5" y1="4.5" x2="4.5" y2="13.5"></line>
+                  <line x1="4.5" y1="4.5" x2="13.5" y2="13.5"></line>
+                </svg>
+              </button>
+            </div>
+            <div className="app-modal-body">
+              <p className="error-modal-summary">{errorDialogMessage ?? ''}</p>
+              {errorDialogDetails && (
+                <details className="error-modal-details">
+                  <summary>{errorDialogDetailsLabel}</summary>
+                  <pre className="error-modal-message">{errorDialogDetails}</pre>
+                </details>
+              )}
             </div>
           </div>
         </div>

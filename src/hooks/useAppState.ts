@@ -24,6 +24,10 @@ export function useAppState() {
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [isMuted, setIsMuted] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>(() => UI_TEXT[detectUiLang()].waitingInput);
+  const [errorDialogOpen, setErrorDialogOpen] = useState(false);
+  const [errorDialogTitle, setErrorDialogTitle] = useState<string | null>(null);
+  const [errorDialogMessage, setErrorDialogMessage] = useState<string | null>(null);
+  const [errorDialogDetails, setErrorDialogDetails] = useState<string | null>(null);
   const [colorPickerTrack, setColorPickerTrack] = useState<number | null>(null);
   const [colorPickerPos, setColorPickerPos] = useState<{ x: number; y: number } | null>(null);
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
@@ -103,6 +107,14 @@ export function useAppState() {
     setIsMuted,
     statusMessage,
     setStatusMessage,
+    errorDialogOpen,
+    setErrorDialogOpen,
+    errorDialogTitle,
+    setErrorDialogTitle,
+    errorDialogMessage,
+    setErrorDialogMessage,
+    errorDialogDetails,
+    setErrorDialogDetails,
     colorPickerTrack,
     setColorPickerTrack,
     colorPickerPos,

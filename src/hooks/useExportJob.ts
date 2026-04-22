@@ -24,6 +24,7 @@ type UseExportJobArgs = {
   setIsExporting: (value: boolean) => void;
   setProgress: (value: number) => void;
   setStatusMessage: (message: string) => void;
+  reportError: (context: string, error: unknown) => void;
 };
 
 export const useExportJob = ({
@@ -37,6 +38,7 @@ export const useExportJob = ({
   setIsExporting,
   setProgress,
   setStatusMessage,
+  reportError,
 }: UseExportJobArgs) => {
   const exportWorkerRef = useRef<Worker | null>(null);
 
@@ -110,7 +112,7 @@ export const useExportJob = ({
 
       worker.onerror = (e) => {
         if (!isMountedRef.current) return;
-        setStatusMessage(text.statusExportError(e.message || 'Worker runtime error'));
+        reportError('Worker runtime', e.message || 'Worker runtime error');
         setIsExporting(false);
         worker.terminate();
         if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
@@ -119,7 +121,7 @@ export const useExportJob = ({
       worker.onmessage = (e) => {
         if (!isMountedRef.current) return;
         if (e.data.error) {
-          setStatusMessage(text.statusExportError(e.data.error));
+          reportError('Export worker', e.data.error);
           setIsExporting(false);
           worker.terminate();
           if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
@@ -157,6 +159,7 @@ export const useExportJob = ({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setStatusMessage(text.statusExportError(message));
+      reportError('Export pipeline', err);
       setIsExporting(false);
       terminateExportWorker('export exception');
     }
@@ -170,6 +173,7 @@ export const useExportJob = ({
     setIsExporting,
     setProgress,
     setStatusMessage,
+    reportError,
     terminateExportWorker,
     text,
   ]);

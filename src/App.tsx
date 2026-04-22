@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import './App.css'
 import { AdvancedColorEditor } from './components/AdvancedColorEditor'
 import { AppLayout } from './components/AppLayout'
@@ -115,6 +115,14 @@ function App() {
     setIsMuted,
     statusMessage,
     setStatusMessage,
+    errorDialogOpen,
+    setErrorDialogOpen,
+    errorDialogTitle,
+    setErrorDialogTitle,
+    errorDialogMessage,
+    setErrorDialogMessage,
+    errorDialogDetails,
+    setErrorDialogDetails,
     colorPickerTrack,
     setColorPickerTrack,
     colorPickerPos,
@@ -216,6 +224,56 @@ function App() {
     infoTermsModalOpen,
     setInfoTermsModalOpen,
   } = useAppState();
+
+  const lastErrorRef = useRef<{ key: string; at: number } | null>(null);
+  const formatErrorDetails = useCallback((context: string, error: unknown) => {
+    let summary = 'Unknown error';
+    let detailBody = '';
+
+    if (error instanceof Error) {
+      summary = (error.message || error.name || 'Unknown error').trim();
+      const parts = [`name: ${error.name || 'Error'}`, `message: ${error.message || '(empty)'}`];
+      const stack = typeof error.stack === 'string' ? error.stack.trim() : '';
+      if (stack) parts.push(`stack:\n${stack}`);
+      detailBody = parts.join('\n');
+    } else if (typeof error === 'string') {
+      summary = error.trim() || 'Unknown error';
+      detailBody = error;
+    } else {
+      try {
+        detailBody = JSON.stringify(error, null, 2);
+      } catch {
+        detailBody = String(error);
+      }
+      summary = detailBody.split('\n')[0]?.trim() || 'Unknown error';
+    }
+
+    const details = [text.errorDialogContext(context), detailBody].join('\n\n');
+    return { summary, details };
+  }, [text]);
+
+  const reportError = useCallback((context: string, error: unknown) => {
+    const { summary, details } = formatErrorDetails(context, error);
+    const dedupeKey = `${context}::${summary}`;
+    const now = Date.now();
+    const last = lastErrorRef.current;
+    if (last && last.key === dedupeKey && now - last.at < 2500) return;
+    lastErrorRef.current = { key: dedupeKey, at: now };
+
+    setStatusMessage(`${text.errorDialogTitle}: ${context} - ${summary}`);
+    setErrorDialogTitle(text.errorDialogTitle);
+    setErrorDialogMessage(summary);
+    setErrorDialogDetails(details);
+    setErrorDialogOpen(true);
+  }, [
+    formatErrorDetails,
+    setErrorDialogDetails,
+    setErrorDialogMessage,
+    setErrorDialogOpen,
+    setErrorDialogTitle,
+    setStatusMessage,
+    text,
+  ]);
 
   const {
     canvasRef,
@@ -404,6 +462,7 @@ function App() {
     setCustomPresetDef,
     setActivePreset,
     setPresetMenuOpen,
+    reportError,
     buildCustomPresetDefFromPersisted,
     clamp,
     text,
@@ -428,6 +487,7 @@ function App() {
     setIsExporting,
     setProgress,
     setStatusMessage,
+    reportError,
   });
   useEffect(() => {
     if (!supportsMp4Export && exportFormat !== 'webm') {
@@ -561,6 +621,7 @@ function App() {
     createPreviewRenderer,
     applyPreviewViewport,
     terminateExportWorker,
+    reportError,
   });
 
   const {
@@ -584,6 +645,7 @@ function App() {
     setSoloTracks,
     setSelectedTrack,
     setStatusMessage,
+    reportError,
     showUploadToast,
     text,
     volume,
@@ -647,6 +709,7 @@ function App() {
     setPlayHint,
     setSeekHint,
     setStatusMessage,
+    reportError,
     playbackBlockedText: text.statusPlaybackBlocked,
     previewClickDelayMs: PREVIEW_CLICK_DELAY_MS,
   });
@@ -655,6 +718,7 @@ function App() {
     backgroundImageFileRef,
     setOptions,
     setStatusMessage,
+    reportError,
     setBgPickerOpen,
     setBgPickerAdvancedOpen,
     text,
@@ -1021,6 +1085,13 @@ function App() {
     statusMessage,
     infoTermsModalOpen,
     setInfoTermsModalOpen,
+    errorDialogOpen,
+    setErrorDialogOpen,
+    errorDialogTitle: errorDialogTitle ?? text.errorDialogTitle,
+    errorDialogMessage,
+    errorDialogDetails,
+    errorDialogDetailsLabel: text.errorDialogDetails,
+    errorDialogCloseLabel: text.errorDialogClose,
   });
 
   return <AppLayout {...layoutProps} />;

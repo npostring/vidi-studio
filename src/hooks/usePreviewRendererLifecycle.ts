@@ -35,6 +35,7 @@ type UsePreviewRendererLifecycleArgs = {
   createPreviewRenderer: (options: PreviewRenderOptions) => Promise<VidiRendererType>;
   applyPreviewViewport: () => void;
   terminateExportWorker: (reason: string) => void;
+  reportError: (context: string, error: unknown) => void;
 };
 
 const clearWindowTimerRef = (ref: MutableRefObject<number | null>) => {
@@ -90,6 +91,7 @@ export const usePreviewRendererLifecycle = ({
   createPreviewRenderer,
   applyPreviewViewport,
   terminateExportWorker,
+  reportError,
 }: UsePreviewRendererLifecycleArgs) => {
   const rafIdRef = useRef(0);
   const isInitializingRef = useRef(false);
@@ -132,7 +134,9 @@ export const usePreviewRendererLifecycle = ({
                 isIntroPhaseRef.current = false;
                 if (audioRef.current) {
                   audioRef.current.currentTime = 0;
-                  audioRef.current.play().catch(() => { });
+                  audioRef.current.play().catch(err => {
+                    reportError('Preview intro-end playback', err);
+                  });
                 }
                 videoTime = delay + (audioRef.current?.currentTime ?? 0);
               }
@@ -152,6 +156,9 @@ export const usePreviewRendererLifecycle = ({
       } catch (err) {
         renderErrorStreakRef.current += 1;
         console.error('[render exception]', err);
+        if (renderErrorStreakRef.current === 1) {
+          reportError('Preview render', err);
+        }
         if (renderErrorStreakRef.current >= 3 && !isRecoveringRef.current) {
           void (async () => {
             if (!isMountedRef.current || isRecoveringRef.current) return;
@@ -180,6 +187,7 @@ export const usePreviewRendererLifecycle = ({
               console.warn('[recovery end] renderer reinitialized');
             } catch (recoveryErr) {
               console.error('[recovery end] failed to reinitialize renderer', recoveryErr);
+              reportError('Preview recovery', recoveryErr);
             } finally {
               isRecoveringRef.current = false;
             }
@@ -202,6 +210,7 @@ export const usePreviewRendererLifecycle = ({
     midiDataRef,
     optionsRef,
     rendererRef,
+    reportError,
     setCurrentTime,
     stopPreviewLoop,
     videoTimeRef,
@@ -251,6 +260,7 @@ export const usePreviewRendererLifecycle = ({
         startPreviewLoop();
       } catch (err) {
         console.error('Renderer init failed:', err);
+        reportError('Preview init', err);
       } finally {
         isInitializingRef.current = false;
       }

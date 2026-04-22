@@ -58,6 +58,7 @@ type UseSettingsPersistenceArgs = {
   setCustomPresetDef: Dispatch<SetStateAction<PresetDef | null>>;
   setActivePreset: Dispatch<SetStateAction<PresetMenuKey>>;
   setPresetMenuOpen: Dispatch<SetStateAction<boolean>>;
+  reportError: (context: string, error: unknown) => void;
   buildCustomPresetDefFromPersisted: (persisted: PersistedSettingsV4) => PresetDef;
   clamp: (value: number, min: number, max: number) => number;
   text: StatusText;
@@ -96,6 +97,7 @@ export const useSettingsPersistence = ({
   setCustomPresetDef,
   setActivePreset,
   setPresetMenuOpen,
+  reportError,
   buildCustomPresetDefFromPersisted,
   clamp,
   text,
@@ -208,8 +210,9 @@ export const useSettingsPersistence = ({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setStatusMessage(text.statusSettingsExportError(message));
+      reportError('Settings export', err);
     }
-  }, [serializeCurrentSettings, setStatusMessage, text]);
+  }, [reportError, serializeCurrentSettings, setStatusMessage, text]);
 
   const importSettingsJson = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -225,12 +228,14 @@ export const useSettingsPersistence = ({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setStatusMessage(text.statusSettingsImportError(message));
+      reportError('Settings import', err);
     } finally {
       e.target.value = '';
     }
   }, [
     applyPersistedSettings,
     buildCustomPresetDefFromPersisted,
+    reportError,
     setActivePreset,
     setCustomPresetDef,
     setPresetMenuOpen,

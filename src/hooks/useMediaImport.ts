@@ -24,6 +24,7 @@ type UseMediaImportArgs = {
   setSoloTracks: (updater: Record<number, boolean>) => void;
   setSelectedTrack: (track: number | null) => void;
   setStatusMessage: (message: string) => void;
+  reportError: (context: string, error: unknown) => void;
   showUploadToast: (message: string) => void;
   text: ImportTexts;
   volume: number;
@@ -85,6 +86,7 @@ export const useMediaImport = ({
   setSoloTracks,
   setSelectedTrack,
   setStatusMessage,
+  reportError,
   showUploadToast,
   text,
   volume,
@@ -116,12 +118,27 @@ export const useMediaImport = ({
   setMidiDropActive,
   setPreviewFileDropActive,
 }: UseMediaImportArgs) => {
-  const processAudioFile = useCallback((file: File) => {
+  const processAudioFile = useCallback(async (file: File) => {
     if (!file) return;
     if (!file.type.startsWith('audio/') || isMidiFile(file)) {
       setStatusMessage(text.statusInvalidAudio);
       return;
     }
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const decodeCtx = new AudioContext();
+      try {
+        await decodeCtx.decodeAudioData(buffer);
+      } finally {
+        await safeCloseAudioContext(decodeCtx);
+      }
+    } catch (err) {
+      setStatusMessage(text.statusInvalidAudio);
+      reportError('Audio decode', err);
+      return;
+    }
+
     const hadAudio = !!audioFile;
     setAudioFile(file);
     if (audioRef.current) audioRef.current.pause();
@@ -259,6 +276,7 @@ export const useMediaImport = ({
     } catch (err) {
       console.error('MIDI parse error:', err);
       setStatusMessage(text.statusMidiParseError);
+      reportError('MIDI parse', err);
     }
   }, [
     applyHorizontalViewport,
@@ -275,6 +293,7 @@ export const useMediaImport = ({
     setSelectedTrack,
     setSoloTracks,
     setStatusMessage,
+    reportError,
     setTrackOrder,
     setTrackSettings,
     setViewDuration,
@@ -287,7 +306,7 @@ export const useMediaImport = ({
   const handleAudioUpload = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    processAudioFile(file);
+    void processAudioFile(file);
     e.target.value = '';
   }, [processAudioFile]);
 
@@ -309,7 +328,7 @@ export const useMediaImport = ({
     setAudioDropActive(false);
     const file = getDroppedFile(e.dataTransfer.files, 'audio');
     if (!file) return;
-    processAudioFile(file);
+    void processAudioFile(file);
   }, [processAudioFile, setAudioDropActive]);
 
   const handleMidiDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
@@ -354,7 +373,7 @@ export const useMediaImport = ({
     if (!dropped.length) return;
     const midi = dropped.find(isMidiFile) ?? null;
     const audio = dropped.find(file => !isMidiFile(file) && file.type.startsWith('audio/')) ?? null;
-    if (audio) processAudioFile(audio);
+    if (audio) void processAudioFile(audio);
     if (midi) void processMidiFile(midi);
     if (!audio && !midi) {
       setStatusMessage(text.statusInvalidAudio);
