@@ -32,6 +32,8 @@ type PreviewWorkspaceProps = {
   verticalRangeRef: MutableRefObject<HTMLDivElement | null>;
   tip: (en: string, ja: string) => string;
   startVerticalScrollEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
+  startVerticalZoomSliderEdit: () => void;
+  endVerticalZoomSliderEdit: () => void;
   verticalTopPct: number;
   verticalVisibleRatio: number;
   handleVerticalZoom: (v: number) => void;
@@ -98,6 +100,8 @@ export function PreviewWorkspace({
   verticalRangeRef,
   tip,
   startVerticalScrollEdit,
+  startVerticalZoomSliderEdit,
+  endVerticalZoomSliderEdit,
   verticalTopPct,
   verticalVisibleRatio,
   handleVerticalZoom,
@@ -216,6 +220,10 @@ export function PreviewWorkspace({
                 title={tip('Vertical zoom bar (Ctrl + Shift + Wheel)', '縦方向の拡大縮小バー (Ctrl + Shift + Wheel)')}
                 aria-label={tip('Vertical zoom bar (Ctrl + Shift + Wheel)', '縦方向の拡大縮小バー (Ctrl + Shift + Wheel)')}
                 onChange={e => handleVerticalZoom(parseFloat(e.target.value))}
+                onPointerDown={startVerticalZoomSliderEdit}
+                onPointerUp={endVerticalZoomSliderEdit}
+                onPointerCancel={endVerticalZoomSliderEdit}
+                onBlur={endVerticalZoomSliderEdit}
                 onClick={resetOnCtrlClick(() => handleVerticalZoom(0.5))}
               />
             </div>

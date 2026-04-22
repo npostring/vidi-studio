@@ -80,6 +80,8 @@ type Args = {
   progress: number;
   verticalRangeRef: React.MutableRefObject<HTMLDivElement | null>;
   startVerticalScrollEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
+  startVerticalZoomSliderEdit: () => void;
+  endVerticalZoomSliderEdit: () => void;
   verticalTopPct: number;
   verticalVisibleRatio: number;
   handleVerticalZoom: (v: number) => void;
@@ -297,6 +299,8 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       verticalRangeRef: args.verticalRangeRef,
       tip: args.tip,
       startVerticalScrollEdit: args.startVerticalScrollEdit,
+      startVerticalZoomSliderEdit: args.startVerticalZoomSliderEdit,
+      endVerticalZoomSliderEdit: args.endVerticalZoomSliderEdit,
       verticalTopPct: args.verticalTopPct,
       verticalVisibleRatio: args.verticalVisibleRatio,
       handleVerticalZoom: args.handleVerticalZoom,

@@ -1,5 +1,6 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 
 type ResizeMode = 'left' | 'right';
 
@@ -13,6 +14,8 @@ type UsePreviewGesturesArgs = {
   verticalRangeRef: RefObject<HTMLDivElement | null>;
   optionsPitchMin: number;
   optionsPitchMax: number;
+  optionsRef: MutableRefObject<PreviewRenderOptions>;
+  midiPitchCenterRef: MutableRefObject<number>;
   pitchMinSpan: number;
   totalPitchRange: number;
   leftPaneWidth: number;
@@ -24,7 +27,6 @@ type UsePreviewGesturesArgs = {
   seekToVideoTime: (time: number) => void;
   setLeftPaneWidth: (value: number) => void;
   setRightPaneWidth: (value: number) => void;
-  handlePitchRange: (v: number) => void;
 };
 
 export const usePreviewGestures = ({
@@ -37,6 +39,8 @@ export const usePreviewGestures = ({
   verticalRangeRef,
   optionsPitchMin,
   optionsPitchMax,
+  optionsRef,
+  midiPitchCenterRef,
   pitchMinSpan,
   totalPitchRange,
   leftPaneWidth,
@@ -48,8 +52,8 @@ export const usePreviewGestures = ({
   seekToVideoTime,
   setLeftPaneWidth,
   setRightPaneWidth,
-  handlePitchRange,
 }: UsePreviewGesturesArgs) => {
+  const verticalZoomAnchorCenterRef = useRef<number | null>(null);
   const bindGlobalPointerDrag = useCallback((
     onMove: (ev: PointerEvent) => void,
     onFinalize: (reason: 'pointerup' | 'pointercancel' | 'blur') => void,
@@ -84,8 +88,35 @@ export const usePreviewGestures = ({
   }, [applyHorizontalViewport, currentTime, duration, horizRatioFromSlider, isPlayingRef, viewDuration, viewStartTime]);
 
   const handleVerticalZoom = useCallback((v: number) => {
-    handlePitchRange(v);
-  }, [handlePitchRange]);
+    const slider = clamp(v, 0, 1);
+    const nextSpan = Math.round(pitchMinSpan + (totalPitchRange - pitchMinSpan) * slider);
+    const currentMin = optionsRef.current.pitchMin ?? optionsPitchMin;
+    const currentMax = optionsRef.current.pitchMax ?? optionsPitchMax;
+    const fallbackCenter = (currentMin + currentMax) / 2;
+    const centerRef = midiPitchCenterRef.current;
+    const liveCenter = Number.isFinite(centerRef)
+      ? clamp(centerRef, 0, totalPitchRange)
+      : fallbackCenter;
+    const anchoredCenter = verticalZoomAnchorCenterRef.current;
+    const currentCenter = Number.isFinite(anchoredCenter ?? NaN)
+      ? (anchoredCenter as number)
+      : liveCenter;
+    applyPitchViewport(currentCenter - nextSpan / 2, nextSpan);
+  }, [applyPitchViewport, clamp, midiPitchCenterRef, optionsPitchMax, optionsPitchMin, optionsRef, pitchMinSpan, totalPitchRange]);
+
+  const startVerticalZoomSliderEdit = useCallback(() => {
+    const currentMin = optionsRef.current.pitchMin ?? optionsPitchMin;
+    const currentMax = optionsRef.current.pitchMax ?? optionsPitchMax;
+    const fallbackCenter = (currentMin + currentMax) / 2;
+    const centerRef = midiPitchCenterRef.current;
+    verticalZoomAnchorCenterRef.current = Number.isFinite(centerRef)
+      ? clamp(centerRef, 0, totalPitchRange)
+      : fallbackCenter;
+  }, [clamp, midiPitchCenterRef, optionsPitchMax, optionsPitchMin, optionsRef, totalPitchRange]);
+
+  const endVerticalZoomSliderEdit = useCallback(() => {
+    verticalZoomAnchorCenterRef.current = null;
+  }, []);
 
   const startPlaybackSeekEdit = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (!playbackSeekRef.current || !duration) return;
@@ -111,8 +142,10 @@ export const usePreviewGestures = ({
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = verticalRangeRef.current.getBoundingClientRect();
     const barHeight = Math.max(1, rect.height);
-    const viewPitchStart = optionsPitchMin;
-    const viewPitchDuration = Math.max(optionsPitchMax - optionsPitchMin, pitchMinSpan);
+    const currentMin = optionsRef.current.pitchMin ?? optionsPitchMin;
+    const currentMax = optionsRef.current.pitchMax ?? optionsPitchMax;
+    const viewPitchStart = currentMin;
+    const viewPitchDuration = Math.max(currentMax - currentMin, pitchMinSpan);
     const thumbHeight = Math.max(16, (viewPitchDuration / totalPitchRange) * barHeight);
     const maxThumbTop = Math.max(0, barHeight - thumbHeight);
     const thumbTop = maxThumbTop > 0
@@ -136,6 +169,7 @@ export const usePreviewGestures = ({
     clamp,
     optionsPitchMax,
     optionsPitchMin,
+    optionsRef,
     pitchMinSpan,
     totalPitchRange,
     verticalRangeRef,
@@ -161,9 +195,10 @@ export const usePreviewGestures = ({
   return {
     handleHorizZoom,
     handleVerticalZoom,
+    startVerticalZoomSliderEdit,
+    endVerticalZoomSliderEdit,
     startPlaybackSeekEdit,
     startVerticalScrollEdit,
     startPaneResize,
   };
 };
-

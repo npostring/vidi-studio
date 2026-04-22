@@ -809,6 +809,8 @@ function App() {
   const {
     handleHorizZoom,
     handleVerticalZoom,
+    startVerticalZoomSliderEdit,
+    endVerticalZoomSliderEdit,
     startPlaybackSeekEdit,
     startVerticalScrollEdit,
     startPaneResize,
@@ -822,6 +824,8 @@ function App() {
     verticalRangeRef,
     optionsPitchMin: options.pitchMin ?? 0,
     optionsPitchMax: options.pitchMax ?? 127,
+    optionsRef,
+    midiPitchCenterRef,
     pitchMinSpan: PITCH_MIN_SPAN,
     totalPitchRange: TOTAL_PITCH_RANGE,
     leftPaneWidth,
@@ -833,7 +837,6 @@ function App() {
     seekToVideoTime,
     setLeftPaneWidth,
     setRightPaneWidth,
-    handlePitchRange,
   });
 
   const { handleCenterPaneWheel } = useGlobalInteractionHandlers({
@@ -1017,6 +1020,8 @@ function App() {
     progress,
     verticalRangeRef,
     startVerticalScrollEdit,
+    startVerticalZoomSliderEdit,
+    endVerticalZoomSliderEdit,
     verticalTopPct,
     verticalVisibleRatio,
     handleVerticalZoom,
