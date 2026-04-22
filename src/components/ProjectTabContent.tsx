@@ -166,7 +166,7 @@ export function ProjectTabContent({
               value={liveOffset}
               min={-2}
               max={2}
-              step={0.05}
+              step={0.01}
               unit="s"
               digits={2}
               defaultValue={0}
