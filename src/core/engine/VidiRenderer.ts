@@ -5,7 +5,7 @@ import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
-import { computeGlowAlpha, computeMarkerState, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
+import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
 import type { AmbientDirection, PreviewRenderOptions } from './renderOptions';
@@ -469,13 +469,16 @@ export class VidiRenderer {
     const height = this.options.height;
     const centerX = width / 2;
     const scrollStep = 180 * this.options.scrollSpeed;
+    const horizontalMarkerScale = computeMarkerHorizontalScale(this.options.scrollSpeed);
     const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
     const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
     const pitchRange = Math.max(1, pMax - pMin + 1);
+    const verticalMarkerScale = computeMarkerVerticalScale(pitchRange);
     const SEMITONE = height / pitchRange;
     // Note height scales inversely with pitch range (wider range → thinner notes)
     const noteScale = 24 / pitchRange;
     const NOTE_H = (this.options.noteHeight ?? 10) * noteScale;
+    const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83);
     const MARKER_PAD = 8;
     const MARKER_SIZE_MULTIPLIER = 1.3;
     const SINK_AMOUNT = 12;
@@ -824,7 +827,8 @@ export class VidiRenderer {
           const scale = markerState.scale;
           const alpha = markerState.alpha;
           const trackSize = sizeScaleFor(orderOf(track));
-          const sz = (NOTE_H + MARKER_PAD * 2) * trackSize * scale * MARKER_SIZE_MULTIPLIER;
+          const markerBaseSize = markerBaseNoteH + MARKER_PAD * 2;
+          const sz = markerBaseSize * trackSize * scale * MARKER_SIZE_MULTIPLIER * horizontalMarkerScale * verticalMarkerScale;
           if (shape === 'emoji') {
             const emojiSprite = this.getMarkerEmojiSprite(markerEmojiIndex++);
             if (emojiSprite.text !== markerEmoji) emojiSprite.text = markerEmoji;

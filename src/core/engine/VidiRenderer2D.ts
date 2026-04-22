@@ -3,7 +3,7 @@ import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
-import { computeGlowAlpha, computeMarkerState, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
+import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
 import { getInterpolated, getTrackAutomation, type AutomationEvent } from './shared-logic';
@@ -474,9 +474,11 @@ export class VidiRenderer2D {
                 const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
                 const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
                 const pitchRange = Math.max(1, pMax - pMin + 1);
+                const verticalMarkerScale = computeMarkerVerticalScale(pitchRange);
                 const SEMITONE = height / pitchRange;
                 const noteScale = 24 / pitchRange;
                 const baseNoteH = (this.options.noteHeight ?? 10) * noteScale;
+                const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83);
                 const MARKER_PAD = 8;
                 const MARKER_SIZE_MULTIPLIER = 1.3;
                 const SINK_AMOUNT = 12;
@@ -484,6 +486,7 @@ export class VidiRenderer2D {
                 const DEPTH_FALLOFF = 0.25;
 
                 const scrollStep = 180 * scrollSpeed;
+                const horizontalMarkerScale = computeMarkerHorizontalScale(scrollSpeed);
                 const perspective = (this.options.perspectiveAmount ?? 0.5) * 2;
                 const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
                 const centerY = height / 2;
@@ -752,7 +755,8 @@ export class VidiRenderer2D {
                                 if (!markerState.visible) continue;
                                 const scale = markerState.scale;
                                 const alpha = markerState.alpha;
-                                const sz = (baseNoteH + MARKER_PAD * 2) * stats.sizeScale * scale * MARKER_SIZE_MULTIPLIER;
+                                const markerBaseSize = markerBaseNoteH + MARKER_PAD * 2;
+                                const sz = markerBaseSize * stats.sizeScale * scale * MARKER_SIZE_MULTIPLIER * horizontalMarkerScale * verticalMarkerScale;
                                 ctx.save();
                                 ctx.globalAlpha = alpha;
                                 if (shape === 'emoji') {

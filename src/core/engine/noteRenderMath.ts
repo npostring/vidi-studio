@@ -70,6 +70,28 @@ export const computeMarkerState = (dt: number, duration: number, attack = 0.18, 
   return { visible: scale > 0.08, scale, alpha: 1 };
 };
 
+export const computeMarkerHorizontalScale = (scrollSpeed: number) => {
+  const safeSpeed = Math.max(0.05, scrollSpeed);
+  const zoomBias = Math.log2(safeSpeed);
+  // Plus side: keep default-or-larger. Minus side: shrink more noticeably.
+  if (zoomBias >= 0) {
+    return Math.max(1, Math.min(1.12, 1 + zoomBias * 0.04));
+  }
+  return Math.max(0.72, Math.min(1, 1 + zoomBias * 0.12));
+};
+
+const DEFAULT_MARKER_PITCH_RANGE = 83;
+
+export const computeMarkerVerticalScale = (pitchRange: number) => {
+  const safeRange = Math.max(1, pitchRange);
+  const ratio = DEFAULT_MARKER_PITCH_RANGE / safeRange;
+  // Make vertical zoom response more visible while still bounded.
+  if (ratio >= 1) {
+    return Math.max(1, Math.min(1.22, 1 + (ratio - 1) * 0.28));
+  }
+  return Math.max(0.68, Math.min(1, 1 - (1 - ratio) * 0.9));
+};
+
 export const getDashedPattern = (noteH: number) => {
   const dash = Math.max(6, Math.min(10, Math.round(noteH)));
   const gap = Math.max(4, Math.round(dash * 0.75));
