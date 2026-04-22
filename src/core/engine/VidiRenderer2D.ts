@@ -98,7 +98,7 @@ export class VidiRenderer2D {
         punchV: 0,
         lastTime: null as number | null,
     };
-    
+
     private trackStats: Map<number, {
         baseColor: number;
         colorHex: string;
@@ -403,7 +403,7 @@ export class VidiRenderer2D {
         const frameScale = Math.max(scaleX, scaleY);
         const frameOffsetX = (physWidth - width * frameScale) * 0.5;
         const frameOffsetY = (physHeight - height * frameScale) * 0.5;
-        
+
         const { backgroundColor, scrollSpeed } = this.options;
         const adjustedTime = time;
         const camera = this.updateCameraReaction(adjustedTime);
@@ -485,7 +485,7 @@ export class VidiRenderer2D {
                 const RELEASE_TIME = 0.34;
                 const DEPTH_FALLOFF = 0.25;
 
-                const scrollStep = 180 * scrollSpeed;
+                const scrollStep = 360 * scrollSpeed;
                 const horizontalMarkerScale = computeMarkerHorizontalScale(scrollSpeed);
                 const perspective = (this.options.perspectiveAmount ?? 0.5) * 2;
                 const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
@@ -544,7 +544,7 @@ export class VidiRenderer2D {
                 }
                 const noteWindowSec = width / Math.max(0.01, scrollStep * 0.1) + 2;
                 const visibleRange = getVisibleRange(this.noteWindowIndex, adjustedTime, noteWindowSec, this.options.scrollSpeed, width, 0.8);
-                
+
                 for (let noteIdx = visibleRange.start; noteIdx < visibleRange.end; noteIdx++) {
                     const note = midiData.notes[noteIdx];
                     const track = note.track ?? 0;
@@ -580,7 +580,7 @@ export class VidiRenderer2D {
                     const noteEndTime = note.time + note.duration;
                     const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
                     const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, adjustedTime));
-                    
+
                     const pitchBendEvents = getTrackAutomation(midiData.pitchBend as any, track);
                     const cc1Events = getTrackAutomation(midiData.cc1 as any, track);
                     const rawVibratoNow = getInterpolated(cc1Events, automationTime);
@@ -912,7 +912,7 @@ export class VidiRenderer2D {
         const bloomEnabled = !!this.options.bloomEnabled;
         const bloomIntensity = Math.max(0, Math.min(2, (this.options.bloomIntensity ?? 0) * 2));
         const bloomRadius = Math.max(0, Math.min(50, this.options.bloomRadius ?? 0));
-        
+
         if (bloomEnabled && bloomIntensity > 0.001 && bloomRadius > 0.1) {
             const scale = 0.125;
             const bw = Math.max(1, Math.round(physWidth * scale));

@@ -468,7 +468,7 @@ export class VidiRenderer {
     const width = this.options.width;
     const height = this.options.height;
     const centerX = width / 2;
-    const scrollStep = 180 * this.options.scrollSpeed;
+    const scrollStep = 360 * this.options.scrollSpeed;
     const horizontalMarkerScale = computeMarkerHorizontalScale(this.options.scrollSpeed);
     const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
     const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
