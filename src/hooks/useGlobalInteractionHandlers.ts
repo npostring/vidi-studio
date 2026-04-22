@@ -9,6 +9,7 @@ type UseGlobalInteractionHandlersArgs = {
   pitchSliderRef: MutableRefObject<number>;
   midiPitchCenterRef: MutableRefObject<number>;
   togglePlayRef: MutableRefObject<(() => void) | null>;
+  setRepeatMode: Dispatch<SetStateAction<boolean>>;
   setMutedTracks: Dispatch<SetStateAction<Record<number, boolean>>>;
   setSoloTracks: Dispatch<SetStateAction<Record<number, boolean>>>;
   setIsPreviewMaximized: Dispatch<SetStateAction<boolean>>;
@@ -26,6 +27,7 @@ export const useGlobalInteractionHandlers = ({
   pitchSliderRef,
   midiPitchCenterRef,
   togglePlayRef,
+  setRepeatMode,
   setMutedTracks,
   setSoloTracks,
   setIsPreviewMaximized,
@@ -115,6 +117,9 @@ export const useGlobalInteractionHandlers = ({
             return { ...prev, [t]: next };
           });
         }
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        setRepeatMode(prev => !prev);
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setIsPreviewMaximized(prev => !prev);
@@ -122,7 +127,7 @@ export const useGlobalInteractionHandlers = ({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [seekBy, selectedTrackRef, setIsPreviewMaximized, setMutedTracks, setSoloTracks, showSeekHint, togglePlayRef]);
+  }, [seekBy, selectedTrackRef, setIsPreviewMaximized, setMutedTracks, setRepeatMode, setSoloTracks, showSeekHint, togglePlayRef]);
 
   return {
     handleCenterPaneWheel,

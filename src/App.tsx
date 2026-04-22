@@ -843,6 +843,7 @@ function App() {
     pitchSliderRef,
     midiPitchCenterRef,
     togglePlayRef,
+    setRepeatMode,
     setMutedTracks,
     setSoloTracks,
     setIsPreviewMaximized,

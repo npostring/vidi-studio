@@ -2338,6 +2338,11 @@ body {
   padding-left: 0px;
 }
 
+.app-shell.preview-maximized .timeline-v-controls {
+  padding-bottom: var(--bottom-pane-height);
+  box-sizing: border-box;
+}
+
 .timeline-vrangebar {
   position: relative;
   flex: 1;

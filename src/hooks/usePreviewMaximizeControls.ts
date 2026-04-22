@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { MAX_CONTROL_HIDE_DELAY_MS } from '../app/appConstants';
 
 type UsePreviewMaximizeControlsArgs = {
   isPreviewMaximized: boolean;
@@ -28,11 +27,7 @@ export const usePreviewMaximizeControls = ({
 
   const scheduleMaxControlsHide = useCallback(() => {
     clearMaxHideTimer();
-    maxHideTimerRef.current = window.setTimeout(() => {
-      if (!maxControlBarHoverRef.current) {
-        setIsMaxControlBarVisible(false);
-      }
-    }, MAX_CONTROL_HIDE_DELAY_MS);
+    setIsMaxControlBarVisible(true);
   }, [clearMaxHideTimer, maxControlBarHoverRef, maxHideTimerRef, setIsMaxControlBarVisible]);
 
   const showMaxControls = useCallback(() => {
@@ -57,15 +52,8 @@ export const usePreviewMaximizeControls = ({
       setIsMaxControlBarVisible(true);
       return;
     }
-    showMaxControls();
-    const onMouseMove = () => {
-      showMaxControls();
-    };
-    window.addEventListener('mousemove', onMouseMove);
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      clearMaxHideTimer();
-    };
+    setIsMaxControlBarVisible(true);
+    return () => clearMaxHideTimer();
   }, [clearMaxHideTimer, isPreviewMaximized, setIsMaxControlBarVisible, showMaxControls]);
 
   useEffect(() => {

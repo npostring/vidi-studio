@@ -130,7 +130,7 @@ export function PlaybackControls({
       </div>
       <div className="transport-bar">
         <div className="transport-left">
-          <button className={`transport-btn${repeatMode ? ' active' : ''}`} onClick={() => setRepeatMode(m => !m)} title={text.tooltipRepeat}>
+          <button className={`transport-btn${repeatMode ? ' active' : ''}`} onClick={() => setRepeatMode(m => !m)} title={`${text.tooltipRepeat} (R)`}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
             </svg>

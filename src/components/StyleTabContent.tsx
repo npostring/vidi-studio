@@ -356,7 +356,7 @@ export function StyleTabContent({
               </div>
             )}
             <NumberScrubber
-              label="Perspective"
+              label="Depth"
               tooltip={tip('Increases or decreases the scene depth feel.', 'シーンの奥行き感を調整します。')}
               value={livePerspective}
               min={0}
