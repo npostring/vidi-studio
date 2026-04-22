@@ -66,6 +66,10 @@ type PreviewWorkspaceProps = {
     setVolume: React.Dispatch<React.SetStateAction<number>>;
     defaultVolume: number;
     midiData: MidiData | null;
+    liveBpm: number;
+    sourceBpm: number;
+    applyBpmOverride: (value: number) => void;
+    bpmOverrideDisabled: boolean;
     togglePreviewMaximize: () => void;
   };
 };
@@ -254,6 +258,10 @@ export function PreviewWorkspace({
           setVolume={playbackControls.setVolume}
           defaultVolume={playbackControls.defaultVolume}
           midiData={playbackControls.midiData}
+          liveBpm={playbackControls.liveBpm}
+          sourceBpm={playbackControls.sourceBpm}
+          applyBpmOverride={playbackControls.applyBpmOverride}
+          bpmOverrideDisabled={playbackControls.bpmOverrideDisabled}
           togglePreviewMaximize={playbackControls.togglePreviewMaximize}
           isPreviewMaximized={isPreviewMaximized}
         />

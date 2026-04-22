@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import './App.css'
 import { AdvancedColorEditor } from './components/AdvancedColorEditor'
 import { AppLayout } from './components/AppLayout'
@@ -48,6 +48,7 @@ import { useAppState } from './hooks/useAppState'
 import { useHorizontalViewport } from './hooks/useHorizontalViewport'
 import { usePreviewScrubOptions } from './hooks/usePreviewScrubOptions'
 import type { PreviewRenderOptions } from './core/engine/renderOptions'
+import type { MidiData } from './core/audio/MidiParser'
 import { useBuildExportOptions } from './hooks/useBuildExportOptions'
 import { useResetOnCtrlClick } from './hooks/useResetOnCtrlClick'
 import { useInputGateNode } from './hooks/useInputGateNode'
@@ -59,6 +60,36 @@ import type { ExportFormat } from './core/settings/settingsSchema'
 const createPreviewRenderer = async (options: PreviewRenderOptions) => {
   const mod = await import('./core/engine/VidiRenderer');
   return new mod.VidiRenderer(options);
+};
+
+const scaleMidiByBpm = (source: MidiData, targetBpm: number): MidiData => {
+  const sourceBpm = Number.isFinite(source.bpm) && source.bpm > 0 ? source.bpm : 120;
+  const safeTarget = Number.isFinite(targetBpm) && targetBpm > 0 ? targetBpm : sourceBpm;
+  const scale = sourceBpm / safeTarget;
+  if (Math.abs(scale - 1) < 1e-9) return source;
+
+  return {
+    ...source,
+    notes: source.notes.map(note => ({
+      ...note,
+      time: note.time * scale,
+      duration: note.duration * scale,
+    })),
+    pitchBend: new Map(
+      Array.from(source.pitchBend.entries()).map(([trackId, events]) => ([
+        trackId,
+        events.map(event => ({ ...event, time: event.time * scale })),
+      ]))
+    ),
+    cc1: new Map(
+      Array.from(source.cc1.entries()).map(([trackId, events]) => ([
+        trackId,
+        events.map(event => ({ ...event, time: event.time * scale })),
+      ]))
+    ),
+    duration: source.duration * scale,
+    bpm: Math.round(safeTarget),
+  };
 };
 
 const detectSupportsMp4Export = () => {
@@ -95,6 +126,8 @@ function App() {
     setPitchSlider,
     midiData,
     setMidiData,
+    bpmOverride,
+    setBpmOverride,
     midiFileName,
     setMidiFileName,
     audioFile,
@@ -224,6 +257,28 @@ function App() {
     infoTermsModalOpen,
     setInfoTermsModalOpen,
   } = useAppState();
+
+  useEffect(() => {
+    setBpmOverride(null);
+  }, [midiData, setBpmOverride]);
+
+  const sourceBpm = midiData?.bpm ?? 120;
+  const liveBpm = bpmOverride ?? sourceBpm;
+  const effectiveMidiData = useMemo(() => {
+    if (!midiData) return null;
+    return bpmOverride === null ? midiData : scaleMidiByBpm(midiData, bpmOverride);
+  }, [bpmOverride, midiData]);
+
+  const applyBpmOverride = useCallback((next: number) => {
+    if (!midiData) return;
+    const snapped = Math.round(next);
+    if (!Number.isFinite(snapped) || snapped <= 0) return;
+    if (Math.abs(snapped - midiData.bpm) < 0.0001) {
+      setBpmOverride(null);
+      return;
+    }
+    setBpmOverride(snapped);
+  }, [midiData, setBpmOverride]);
 
   const lastErrorRef = useRef<{ key: string; at: number } | null>(null);
   const formatErrorDetails = useCallback((context: string, error: unknown) => {
@@ -515,7 +570,7 @@ function App() {
   });
 
   const { trackList } = useAppStateSynchronization({
-    midiData,
+    midiData: effectiveMidiData,
     trackOrder,
     getResolvedTrackSetting,
     buildResolvedTrackVisualOptions,
@@ -1059,6 +1114,10 @@ function App() {
     exportQualityLabels: EXPORT_QUALITY_LABELS,
     liveIntroDelay,
     liveOffset,
+    liveBpm,
+    sourceBpm,
+    applyBpmOverride,
+    bpmOverrideDisabled: !midiData,
     appVersion: APP_VERSION,
     currentYear,
     onExportVideo: () => startExport(effectiveExportFormat),

@@ -107,6 +107,10 @@ type Args = {
   setVolume: React.Dispatch<React.SetStateAction<number>>;
   defaultVolume: number;
   midiData: MidiData | null;
+  liveBpm: number;
+  sourceBpm: number;
+  applyBpmOverride: (value: number) => void;
+  bpmOverrideDisabled: boolean;
   togglePreviewMaximize: () => void;
   activeSettingsTab: 'style' | 'fx' | 'project';
   setActiveSettingsTab: React.Dispatch<React.SetStateAction<'style' | 'fx' | 'project'>>;
@@ -323,6 +327,10 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
         setVolume: args.setVolume,
         defaultVolume: args.defaultVolume,
         midiData: args.midiData,
+        liveBpm: args.liveBpm,
+        sourceBpm: args.sourceBpm,
+        applyBpmOverride: args.applyBpmOverride,
+        bpmOverrideDisabled: args.bpmOverrideDisabled,
         togglePreviewMaximize: args.togglePreviewMaximize,
       },
     },

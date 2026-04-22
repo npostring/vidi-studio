@@ -14,6 +14,7 @@ export function useAppState() {
   const [scrollSlider, setScrollSlider] = useState(0);
   const [pitchSlider, setPitchSlider] = useState(0.5);
   const [midiData, setMidiData] = useState<MidiData | null>(null);
+  const [bpmOverride, setBpmOverride] = useState<number | null>(null);
   const [midiFileName, setMidiFileName] = useState<string | null>(null);
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -87,6 +88,8 @@ export function useAppState() {
     setPitchSlider,
     midiData,
     setMidiData,
+    bpmOverride,
+    setBpmOverride,
     midiFileName,
     setMidiFileName,
     audioFile,
