@@ -45,7 +45,7 @@ export const useGlobalInteractionHandlers = ({
       return;
     }
     if (accelKey) {
-      const delta = -Math.sign(e.deltaY) * 0.1;
+      const delta = -Math.sign(e.deltaY) * 0.05;
       handleHorizZoom(scrollSliderRef.current + delta);
       return;
     }

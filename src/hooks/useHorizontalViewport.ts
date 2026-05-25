@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
-import { H_MIN_RATIO, sliderFromHorizRatio } from '../app/previewMath';
+import { sliderFromHorizRatio } from '../app/previewMath';
 import { WORLD_WIDTH } from '../core/config/defaults';
 import { clamp } from '../utils/number';
 
@@ -27,9 +27,10 @@ export function useHorizontalViewport({
     if (total <= 0) {
       return { start: 0, duration: 1 };
     }
-    const minDuration = Math.max(total * H_MIN_RATIO, 0.001);
-    const nextDuration = clamp(durationValue, minDuration, total);
-    const nextStart = clamp(start, 0, total - nextDuration);
+    const minDuration = 0.000001;
+    const nextDuration = Math.max(durationValue, minDuration);
+    const maxStart = Math.max(0, total - nextDuration);
+    const nextStart = clamp(start, 0, maxStart);
     return { start: nextStart, duration: nextDuration };
   }, []);
 

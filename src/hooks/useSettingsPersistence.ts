@@ -2,6 +2,7 @@ import { useCallback, type ChangeEvent } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { DEFAULT_VOLUME, MUTE_STORAGE_KEY, VOLUME_STORAGE_KEY } from '../app/appConstants';
 import { EXPORT_BITRATE_PRESETS } from '../app/presets';
+import { scrollSpeedFromSlider, sliderFromScrollSpeed } from '../app/previewMath';
 import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
 import type { PresetDef, PresetMenuKey } from '../app/presets';
 import { useAppPersistence } from './useAppPersistence';
@@ -107,11 +108,11 @@ export const useSettingsPersistence = ({
     const restoredSpeed = typeof restoredOptions.scrollSpeed === 'number' ? restoredOptions.scrollSpeed : 1;
     const restoredSliderRaw = typeof persisted.scrollSlider === 'number'
       ? clamp(persisted.scrollSlider, -1, 1)
-      : clamp(Math.log10(clamp(restoredSpeed, 0.1, 10)), -1, 1);
-    const speedFromSlider = Math.pow(10, restoredSliderRaw);
+      : sliderFromScrollSpeed(restoredSpeed);
+    const speedFromSlider = scrollSpeedFromSlider(restoredSliderRaw);
     const speedMismatch = Math.abs(speedFromSlider - restoredSpeed) > 0.2;
-    const resolvedSlider = speedMismatch ? clamp(Math.log10(clamp(restoredSpeed, 0.1, 10)), -1, 1) : restoredSliderRaw;
-    restoredOptions.scrollSpeed = Math.pow(10, resolvedSlider);
+    const resolvedSlider = speedMismatch ? sliderFromScrollSpeed(restoredSpeed) : restoredSliderRaw;
+    restoredOptions.scrollSpeed = scrollSpeedFromSlider(resolvedSlider);
     restoredOptions.width = WORLD_WIDTH;
     restoredOptions.height = WORLD_HEIGHT;
     restoredOptions.backgroundFrameAspect = PREVIEW_BASE_ASPECT;

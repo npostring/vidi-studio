@@ -66,7 +66,7 @@ export const useTimelineViewportSync = ({
 
   useEffect(() => {
     if (!duration) return;
-    if (timelineBootstrappedRef.current && viewDuration > 0 && viewDuration <= duration) return;
+    if (timelineBootstrappedRef.current && viewDuration > 0) return;
     timelineBootstrappedRef.current = true;
     const defaultDuration = duration * DEFAULT_HORIZ_RATIO;
     applyHorizontalViewport(0, defaultDuration, duration);
