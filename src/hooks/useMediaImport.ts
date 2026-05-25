@@ -20,9 +20,6 @@ type UseMediaImportArgs = {
   setMidiFileName: (name: string) => void;
   setTrackOrder: (updater: number[] | ((prev: number[]) => number[])) => void;
   setTrackSettings: (updater: Record<number, TrackSetting> | ((prev: Record<number, TrackSetting>) => Record<number, TrackSetting>)) => void;
-  setMutedTracks: (updater: Record<number, boolean>) => void;
-  setSoloTracks: (updater: Record<number, boolean>) => void;
-  setSelectedTrack: (track: number | null) => void;
   setStatusMessage: (message: string) => void;
   reportError: (context: string, error: unknown) => void;
   showUploadToast: (message: string) => void;
@@ -75,6 +72,45 @@ const getDroppedFile = (files: FileList, kind: 'audio' | 'midi') => {
   return candidates.find(isMidiFile) ?? candidates[0] ?? null;
 };
 
+const mergeMidiDataAsNewTracks = (base: MidiData | null, incoming: MidiData): MidiData => {
+  if (!base) return incoming;
+
+  const existingTrackIds = new Set(base.notes.map(note => note.track));
+  const baseMaxTrackId = existingTrackIds.size > 0 ? Math.max(...existingTrackIds) : -1;
+  const offset = baseMaxTrackId + 1;
+
+  const remappedNotes = incoming.notes.map(note => ({
+    ...note,
+    track: note.track + offset,
+  }));
+
+  const remappedPitchBend = new Map(base.pitchBend);
+  incoming.pitchBend.forEach((events, trackId) => {
+    remappedPitchBend.set(trackId + offset, events);
+  });
+
+  const remappedCc1 = new Map(base.cc1);
+  incoming.cc1.forEach((events, trackId) => {
+    remappedCc1.set(trackId + offset, events);
+  });
+
+  const mergedTrackNames = [...base.trackNames];
+  incoming.trackNames.forEach((name, trackId) => {
+    mergedTrackNames[trackId + offset] = name;
+  });
+
+  return {
+    ...base,
+    notes: [...base.notes, ...remappedNotes].sort((a, b) => a.time - b.time),
+    pitchBend: remappedPitchBend,
+    cc1: remappedCc1,
+    duration: Math.max(base.duration, incoming.duration),
+    trackNames: mergedTrackNames,
+    pitchMin: Math.min(base.pitchMin, incoming.pitchMin),
+    pitchMax: Math.max(base.pitchMax, incoming.pitchMax),
+  };
+};
+
 export const useMediaImport = ({
   audioFile,
   setAudioFile,
@@ -82,9 +118,6 @@ export const useMediaImport = ({
   setMidiFileName,
   setTrackOrder,
   setTrackSettings,
-  setMutedTracks,
-  setSoloTracks,
-  setSelectedTrack,
   setStatusMessage,
   reportError,
   showUploadToast,
@@ -220,6 +253,7 @@ export const useMediaImport = ({
     setDuration,
     setIsPlaying,
     setStatusMessage,
+    reportError,
     showUploadToast,
     text,
     timelineBootstrappedRef,
@@ -236,30 +270,31 @@ export const useMediaImport = ({
     try {
       const hadMidi = !!midiDataRef.current;
       const data = await MidiParser.parse(file);
-      midiDataRef.current = data;
-      setMidiData(data);
+      const mergedData = mergeMidiDataAsNewTracks(midiDataRef.current, data);
+      midiDataRef.current = mergedData;
+      setMidiData(mergedData);
       setMidiFileName(file.name);
 
-      fitPitchViewportToMidi(data);
+      fitPitchViewportToMidi(mergedData);
 
-      const ids = [...new Set(data.notes.map(n => n.track))].sort((a, b) => a - b);
-      setTrackOrder(ids);
+      const ids = [...new Set(mergedData.notes.map(n => n.track))].sort((a, b) => a - b);
+      setTrackOrder(prev => {
+        if (prev.length === 0) return ids;
+        const merged = [...new Set([...prev, ...ids])];
+        merged.sort((a, b) => a - b);
+        return merged;
+      });
       setTrackSettings(prev => {
-        const next: Record<number, TrackSetting> = {};
+        const next: Record<number, TrackSetting> = { ...prev };
         ids.forEach((id) => {
-          next[id] = {
-            color: prev[id]?.color,
-            markerShape: prev[id]?.markerShape,
-          };
+          if (next[id]) return;
+          next[id] = {};
         });
         return next;
       });
-      setMutedTracks({});
-      setSoloTracks({});
-      setSelectedTrack(null);
 
       const audioTotal = Math.max(0, audioDurationRef.current + introDelayRef.current);
-      const midiTotal = Math.max(0, data.duration + introDelayRef.current);
+      const midiTotal = Math.max(0, mergedData.duration + introDelayRef.current);
       const knownTotal = Math.max(duration, audioTotal, midiTotal);
       if (knownTotal > 0) {
         const defaultDuration = knownTotal * defaultHorizRatio;
@@ -271,7 +306,7 @@ export const useMediaImport = ({
         setViewStartTime(0);
         setViewDuration(1);
       }
-      setStatusMessage(text.statusMidiLoaded(file.name, data.notes.length));
+      setStatusMessage(text.statusMidiLoaded(file.name, mergedData.notes.length));
       if (hadMidi) showUploadToast(text.toastUploaded(file.name));
     } catch (err) {
       console.error('MIDI parse error:', err);
@@ -288,10 +323,7 @@ export const useMediaImport = ({
     midiDataRef,
     setMidiData,
     setMidiFileName,
-    setMutedTracks,
     setScrollSlider,
-    setSelectedTrack,
-    setSoloTracks,
     setStatusMessage,
     reportError,
     setTrackOrder,
