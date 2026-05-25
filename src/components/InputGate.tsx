@@ -113,7 +113,7 @@ export function InputGate({
             }}
             onKeyDown={(e) => onUploadKeyDown(e, midiInputRef.current)}
           >
-            <input ref={midiInputRef} type="file" hidden accept=".mid,.midi,audio/midi,audio/x-midi,application/midi" onChange={onMidiUpload} />
+            <input ref={midiInputRef} type="file" hidden multiple accept=".mid,.midi,audio/midi,audio/x-midi,application/midi" onChange={onMidiUpload} />
             <span className="input-gate-icon">{midiData ? '✓' : '♩'}</span>
             <span>{midiData ? 'MIDI LOADED' : 'LOAD MIDI'}</span>
             <span className="input-gate-upload-hint">
