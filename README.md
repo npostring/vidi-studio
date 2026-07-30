@@ -1,73 +1,97 @@
-# React + TypeScript + Vite
+# VIDI STUDIO
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A browser-based web application for creating and exporting synchronized piano-roll music videos from audio and MIDI files.
 
-Currently, two official plugins are available:
+[Open VIDI STUDIO](https://app.dozingwhale.net/vidi-studio/)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+![VIDI STUDIO](public/ogp.png)
 
-## React Compiler
+## Features
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Load audio files (MP3, WAV, M4A, OGG, and any other browser-decodable format) and MIDI files (`.mid` / `.midi`)
+- Import multiple MIDI files, reorder tracks, and toggle mute/solo per track
+- Customize per-track colors, line styles, and marker shapes (including emoji)
+- Adjust background color/image, note animations, ripples, particles, and camera reactions
+- Apply built-in presets and import/export settings as JSON
+- Configure BPM, intro delay, audio offset, pitch range, and time range
+- Export videos in `16:9` / `4:3` / `1:1` / `9:16`, short-edge `480p` / `720p` / `1080p`, at `30` / `60` FPS
+- Export as MP4 (H.264 / AAC) or WebM (VP9 / Opus)
+- English and Japanese UI (auto-selected from browser language settings)
 
-## Expanding the ESLint configuration
+All audio, MIDI, and image analysis as well as video rendering run entirely on your device. Loaded files are never uploaded to or stored on any server. Editor settings are automatically saved in browser Local Storage, while loaded media files and background images are not stored.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Usage
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+1. Drop an audio file into the Audio section and a MIDI file into the MIDI section (or select them via the file picker).
+2. Review playback in the center preview and timeline.
+3. Adjust visuals, synchronization, and output settings from the track list on the left and the Style / Project panels on the right.
+4. Click **Export** in the header to render and download the video.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+Video export relies on WebCodecs and OffscreenCanvas. On Firefox, MP4 export is not available; use WebM instead. Long, high-resolution, or 60 FPS exports require significant time and memory. A modern desktop browser is recommended for the best experience.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### Keyboard & Mouse Controls
+
+| Action | Description |
+| --- | --- |
+| `Space` | Play / Pause |
+| `←` / `→` | Seek backward / forward by 5 seconds |
+| `R` | Toggle repeat |
+| `F` | Maximize preview |
+| `M` / `S` | Mute / Solo selected track |
+| Scroll wheel | Shift visible pitch center |
+| `Shift` + Scroll wheel | Seek in 0.5-second steps |
+| `Ctrl` / `⌘` + Scroll wheel | Zoom timeline horizontally |
+| `Ctrl` / `⌘` + `Shift` + Scroll wheel | Zoom pitch range vertically |
+
+## Development
+
+### Prerequisites
+
+- Node.js 20.19 or later
+- npm
+
+### Setup
+
+```bash
+git clone https://github.com/npostring/vidi-studio.git
+cd vidi-studio
+npm install
+npx playwright install chromium
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Open the URL printed by the Vite dev server in your browser. Production builds assume deployment under the `/vidi-studio/` subpath.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Commands
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run lint` | Run ESLint |
+| `npm run test:unit` | Run unit tests |
+| `npm run build` | Type-check with TypeScript and build for production |
+| `npm run test:e2e` | Run Playwright E2E tests |
+| `npm run preview` | Preview the production build locally |
+| `node generate-license-texts.js` | Regenerate third-party license notices for production dependencies |
+
+## Tech Stack
+
+- React 19 + TypeScript
+- Vite 8
+- PixiJS 8 (preview and WebGL rendering)
+- Tone.js MIDI (MIDI parsing)
+- Mediabunny + WebCodecs (MP4 / WebM encoding)
+- Web Worker + OffscreenCanvas (video export)
+
+## Docker
+
+```bash
+docker build -t vidi-studio .
+docker run --rm -p 8080:8080 vidi-studio
 ```
+
+After startup, open `http://localhost:8080/vidi-studio/`. The listening port can be changed via the `PORT` environment variable.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
