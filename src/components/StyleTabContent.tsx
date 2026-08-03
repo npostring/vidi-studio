@@ -28,9 +28,8 @@ type StyleTabContentProps = {
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string,
+    colorLabel: string,
+    valueLabel: string,
   ) => ReactNode;
   selectedTrackId: number | null;
   bgColorControlRef: MutableRefObject<HTMLDivElement | null>;
@@ -249,9 +248,8 @@ export function StyleTabContent({
                       renderAdvancedColorEditor(
                         options.trackColors?.[selectedTrackId ?? 0] ?? colorPickerPalette[0],
                         applyGlobalTrackColor,
-                        'All track color wheel',
-                        'Brightness',
-                        'all-track-color-wheel',
+                        'All track color',
+                        'Hex color',
                       )
                     )}
                   </div>
@@ -308,8 +306,8 @@ export function StyleTabContent({
                       renderAdvancedColorEditor(
                         options.backgroundColor,
                         color => setOptions(prev => ({ ...prev, backgroundColor: color })),
-                        'Background color wheel',
-                        'Brightness',
+                        'Background color',
+                        'Hex color',
                       )
                     )}
                   </div>
@@ -420,8 +418,8 @@ export function StyleTabContent({
                           renderAdvancedColorEditor(
                             options.playheadColor ?? 0xffffff,
                             color => setOptions(prev => ({ ...prev, playheadColor: color })),
-                            'Playhead color wheel',
-                            'Brightness',
+                            'Playhead color',
+                            'Hex color',
                           )
                         )}
                       </div>

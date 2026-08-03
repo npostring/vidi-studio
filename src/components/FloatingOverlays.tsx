@@ -22,9 +22,8 @@ type FloatingOverlaysProps = {
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string,
+    colorLabel: string,
+    valueLabel: string,
   ) => ReactNode;
   markerEmojiPickerOpen: boolean;
   markerEmojiPickerPos: { x: number; y: number } | null;
@@ -159,8 +158,8 @@ export function FloatingOverlays({
             renderAdvancedColorEditor(
               colorPickerTrack === null ? colorPickerPalette[0] : getResolvedTrackSetting(colorPickerTrack).color,
               color => setTrackColor(colorPickerTrack, color),
-              'Track color wheel',
-              'Brightness',
+              'Track color',
+              'Hex color',
             )
           )}
         </div>

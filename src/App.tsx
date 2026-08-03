@@ -424,16 +424,14 @@ function App() {
   const renderAdvancedColorEditor = (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName = 'color-popup-wheel',
+    colorLabel: string,
+    valueLabel: string,
   ) => (
     <AdvancedColorEditor
       currentColor={currentColor}
       onChange={onChange}
-      wheelLabel={wheelLabel}
-      brightnessLabel={brightnessLabel}
-      wheelClassName={wheelClassName}
+      colorLabel={colorLabel}
+      valueLabel={valueLabel}
     />
   );
 

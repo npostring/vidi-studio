@@ -138,9 +138,8 @@ type Args = {
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string
+    colorLabel: string,
+    valueLabel: string
   ) => React.ReactNode;
   bgColorControlRef: React.MutableRefObject<HTMLDivElement | null>;
   hasBackgroundImage: boolean;

@@ -38,9 +38,8 @@ type FxTabContentProps = {
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string,
+    colorLabel: string,
+    valueLabel: string,
   ) => ReactNode;
 };
 
@@ -309,8 +308,8 @@ export function FxTabContent({
                         renderAdvancedColorEditor(
                           options.ambientParticleColor ?? 0xffffff,
                           color => setOptions(prev => ({ ...prev, ambientParticleColor: color })),
-                          'Particle color wheel',
-                          'Brightness',
+                          'Particle color',
+                          'Hex color',
                         )
                       )}
                     </div>

@@ -36,9 +36,8 @@ type InspectorWorkspaceProps = {
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string
+    colorLabel: string,
+    valueLabel: string
   ) => React.ReactNode;
   selectedTrack: number | null;
   bgColorControlRef: MutableRefObject<HTMLDivElement | null>;
