@@ -341,6 +341,7 @@ function App() {
     audioRef,
     analyzerRef,
     midiDataRef,
+    sourceMidiDataRef,
     optionsRef,
     playbackSeekRef,
     verticalRangeRef,
@@ -575,6 +576,7 @@ function App() {
 
   const { trackList } = useAppStateSynchronization({
     midiData: effectiveMidiData,
+    sourceMidiData: midiData,
     trackOrder,
     getResolvedTrackSetting,
     buildResolvedTrackVisualOptions,
@@ -590,6 +592,7 @@ function App() {
     setDuration,
     optionsRef,
     midiDataRef,
+    sourceMidiDataRef,
     rendererRef,
     introDelayRef,
     audioDurationRef,
@@ -722,7 +725,8 @@ function App() {
     analyzerRef,
     audioCtxRef,
     audioUrlRef,
-    midiDataRef,
+    sourceMidiDataRef,
+    isMountedRef,
     repeatModeRef,
     introDelayRef,
     audioDurationRef,
@@ -801,6 +805,8 @@ function App() {
 
   const { handleImageUpload, clearBackgroundImage } = useBackgroundImageUpload({
     backgroundImageFileRef,
+    backgroundImageBitmap: options.backgroundImageBitmap ?? null,
+    isMountedRef,
     setOptions,
     setStatusMessage,
     reportError,
@@ -879,6 +885,8 @@ function App() {
     setRepeatMode,
     setMutedTracks,
     setSoloTracks,
+    mutedTracks,
+    soloTracks,
     setIsPreviewMaximized,
     seekBy,
     showSeekHint,

@@ -1,7 +1,7 @@
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
+import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
@@ -485,7 +485,7 @@ export class VidiRenderer2D {
                 const RELEASE_TIME = 0.34;
                 const DEPTH_FALLOFF = 0.25;
 
-                const scrollStep = 360 * scrollSpeed;
+                const scrollStep = SCROLL_PIXELS_PER_SECOND * scrollSpeed;
                 const horizontalMarkerScale = computeMarkerHorizontalScale(scrollSpeed);
                 const perspective = (this.options.perspectiveAmount ?? 0.5) * 2;
                 const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
@@ -581,8 +581,8 @@ export class VidiRenderer2D {
                     const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
                     const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, adjustedTime));
 
-                    const pitchBendEvents = getTrackAutomation(midiData.pitchBend as any, track);
-                    const cc1Events = getTrackAutomation(midiData.cc1 as any, track);
+                    const pitchBendEvents = getTrackAutomation(midiData.pitchBend, track);
+                    const cc1Events = getTrackAutomation(midiData.cc1, track);
                     const rawVibratoNow = getInterpolated(cc1Events, automationTime);
                     const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
                     const waveBaseNow = wavePhase * vibratoNow * (1.5 + SEMITONE * 0.12);

@@ -10,6 +10,8 @@ type UseGlobalInteractionHandlersArgs = {
   midiPitchCenterRef: MutableRefObject<number>;
   togglePlayRef: MutableRefObject<(() => void) | null>;
   setRepeatMode: Dispatch<SetStateAction<boolean>>;
+  mutedTracks: Record<number, boolean>;
+  soloTracks: Record<number, boolean>;
   setMutedTracks: Dispatch<SetStateAction<Record<number, boolean>>>;
   setSoloTracks: Dispatch<SetStateAction<Record<number, boolean>>>;
   setIsPreviewMaximized: Dispatch<SetStateAction<boolean>>;
@@ -28,6 +30,8 @@ export const useGlobalInteractionHandlers = ({
   midiPitchCenterRef,
   togglePlayRef,
   setRepeatMode,
+  mutedTracks,
+  soloTracks,
   setMutedTracks,
   setSoloTracks,
   setIsPreviewMaximized,
@@ -101,21 +105,17 @@ export const useGlobalInteractionHandlers = ({
         const t = selectedTrackRef.current;
         if (t !== null) {
           e.preventDefault();
-          setMutedTracks(prev => {
-            const next = !prev[t];
-            if (next) setSoloTracks(s => ({ ...s, [t]: false }));
-            return { ...prev, [t]: next };
-          });
+          const next = !mutedTracks[t];
+          setMutedTracks(prev => ({ ...prev, [t]: next }));
+          if (next) setSoloTracks(prev => ({ ...prev, [t]: false }));
         }
       } else if (e.key === 's' || e.key === 'S') {
         const t = selectedTrackRef.current;
         if (t !== null) {
           e.preventDefault();
-          setSoloTracks(prev => {
-            const next = !prev[t];
-            if (next) setMutedTracks(m => ({ ...m, [t]: false }));
-            return { ...prev, [t]: next };
-          });
+          const next = !soloTracks[t];
+          setSoloTracks(prev => ({ ...prev, [t]: next }));
+          if (next) setMutedTracks(prev => ({ ...prev, [t]: false }));
         }
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
@@ -127,7 +127,7 @@ export const useGlobalInteractionHandlers = ({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [seekBy, selectedTrackRef, setIsPreviewMaximized, setMutedTracks, setRepeatMode, setSoloTracks, showSeekHint, togglePlayRef]);
+  }, [mutedTracks, seekBy, selectedTrackRef, setIsPreviewMaximized, setMutedTracks, setRepeatMode, setSoloTracks, showSeekHint, soloTracks, togglePlayRef]);
 
   return {
     handleCenterPaneWheel,

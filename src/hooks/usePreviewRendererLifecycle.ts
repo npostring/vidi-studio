@@ -57,10 +57,6 @@ const cleanupAudioElementRef = (audioRef: MutableRefObject<HTMLAudioElement | nu
   cleanupAudioElement(audioRef.current);
 };
 
-const closeBackgroundBitmap = (optionsRef: MutableRefObject<PreviewRenderOptions>) => {
-  optionsRef.current.backgroundImageBitmap?.close();
-};
-
 export const usePreviewRendererLifecycle = ({
   canvasRef,
   previewRef,
@@ -186,6 +182,7 @@ export const usePreviewRendererLifecycle = ({
               startPreviewLoop();
               console.warn('[recovery end] renderer reinitialized');
             } catch (recoveryErr) {
+              if (!isMountedRef.current) return;
               console.error('[recovery end] failed to reinitialize renderer', recoveryErr);
               reportError('Preview recovery', recoveryErr);
             } finally {
@@ -259,6 +256,7 @@ export const usePreviewRendererLifecycle = ({
         applyPreviewViewportRef.current();
         startPreviewLoop();
       } catch (err) {
+        if (!isMountedRef.current) return;
         console.error('Renderer init failed:', err);
         reportError('Preview init', err);
       } finally {
@@ -292,7 +290,6 @@ export const usePreviewRendererLifecycle = ({
         URL.revokeObjectURL(audioUrlRef.current);
         audioUrlRef.current = null;
       }
-      closeBackgroundBitmap(optionsRef);
       backgroundImageFileRef.current = null;
       if (rendererRef.current) {
         rendererRef.current.destroy();

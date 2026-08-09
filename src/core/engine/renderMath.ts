@@ -1,5 +1,7 @@
 import type { BaseRenderOptions, MarkerShape, NoteLineStyle } from './renderOptions';
 
+export const SCROLL_PIXELS_PER_SECOND = 120;
+
 type CameraState = {
   x: number;
   y: number;

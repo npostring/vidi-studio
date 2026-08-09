@@ -16,6 +16,7 @@ type TrackListItem = {
 
 type UseAppStateSynchronizationArgs = {
   midiData: MidiData | null;
+  sourceMidiData: MidiData | null;
   trackOrder: number[];
   getResolvedTrackSetting: (trackId: number, visualIndex?: number) => TrackSetting;
   buildResolvedTrackVisualOptions: (order: number[]) => {
@@ -36,6 +37,7 @@ type UseAppStateSynchronizationArgs = {
   setDuration: Dispatch<SetStateAction<number>>;
   optionsRef: MutableRefObject<PreviewRenderOptions>;
   midiDataRef: MutableRefObject<MidiData | null>;
+  sourceMidiDataRef: MutableRefObject<MidiData | null>;
   rendererRef: MutableRefObject<VidiRendererType | null>;
   introDelayRef: MutableRefObject<number>;
   audioDurationRef: MutableRefObject<number>;
@@ -48,6 +50,7 @@ type UseAppStateSynchronizationArgs = {
 
 export const useAppStateSynchronization = ({
   midiData,
+  sourceMidiData,
   trackOrder,
   getResolvedTrackSetting,
   buildResolvedTrackVisualOptions,
@@ -63,6 +66,7 @@ export const useAppStateSynchronization = ({
   setDuration,
   optionsRef,
   midiDataRef,
+  sourceMidiDataRef,
   rendererRef,
   introDelayRef,
   audioDurationRef,
@@ -114,12 +118,16 @@ export const useAppStateSynchronization = ({
   }, [midiData, midiDataRef]);
 
   useEffect(() => {
+    sourceMidiDataRef.current = sourceMidiData;
+  }, [sourceMidiData, sourceMidiDataRef]);
+
+  useEffect(() => {
     optionsRef.current = options;
     introDelayRef.current = options.introDelay;
     if (rendererRef.current) rendererRef.current.updateOptions(options);
     applyPreviewViewport();
     if (audioDurationRef.current > 0) {
-      setDuration(audioDurationRef.current + options.introDelay);
+      setDuration(Math.max(0, audioDurationRef.current + options.introDelay));
     }
   }, [applyPreviewViewport, audioDurationRef, introDelayRef, options, optionsRef, rendererRef, setDuration]);
 

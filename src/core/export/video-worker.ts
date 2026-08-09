@@ -89,19 +89,23 @@ self.onmessage = async (e: MessageEvent) => {
             hardwareAcceleration: 'no-preference',
         });
 
-        const introDelay = Math.max(0, options.introDelay || 0);
+        const introDelay = Number.isFinite(options.introDelay) ? options.introDelay : 0;
         const midiDuration = midiData?.duration || 10;
         const audioFileDuration = audioData ? (audioData.channels[0].length / audioData.sampleRate) : 0;
-        const totalDuration = introDelay + Math.max(audioFileDuration, midiDuration);
+        const totalDuration = Math.max(0, introDelay + Math.max(audioFileDuration, midiDuration));
         const totalFrames = Math.ceil(fps * totalDuration);
 
         const audioPromise = (async () => {
             if (audioEncoder && audioData) {
                 const sampleRate = audioData.sampleRate;
                 const numberOfChannels = audioData.channels.length;
-                const silenceSamples = Math.floor(introDelay * sampleRate);
                 const originalLength = audioData.channels[0].length;
-                const totalAudioFrames = silenceSamples + originalLength;
+                const silenceSamples = Math.floor(Math.max(0, introDelay) * sampleRate);
+                const sourceStartSamples = Math.min(
+                    originalLength,
+                    Math.floor(Math.max(0, -introDelay) * sampleRate),
+                );
+                const totalAudioFrames = silenceSamples + Math.max(0, originalLength - sourceStartSamples);
                 const framesPerChunk = 16384;
 
                 for (let frameStart = 0; frameStart < totalAudioFrames; frameStart += framesPerChunk) {
@@ -109,7 +113,7 @@ self.onmessage = async (e: MessageEvent) => {
                     const chunk = new Float32Array(chunkFrames * numberOfChannels);
                     for (let i = 0; i < chunkFrames; i++) {
                         const globalFrame = frameStart + i;
-                        const srcFrame = globalFrame - silenceSamples;
+                        const srcFrame = globalFrame - silenceSamples + sourceStartSamples;
                         if (srcFrame < 0 || srcFrame >= originalLength) continue;
                         for (let ch = 0; ch < numberOfChannels; ch++) {
                             chunk[i * numberOfChannels + ch] = audioData.channels[ch][srcFrame];

@@ -10,6 +10,7 @@ import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWin
 import { easeOutExpo, hash01 } from './mathUtils';
 import type { AmbientDirection, PreviewRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath, getInterpolated } from './shared-logic';
+import { SCROLL_PIXELS_PER_SECOND } from './renderMath';
 
 type NoteRect = {
   noteX: number;
@@ -468,7 +469,7 @@ export class VidiRenderer {
     const width = this.options.width;
     const height = this.options.height;
     const centerX = width / 2;
-    const scrollStep = 120 * this.options.scrollSpeed;
+    const scrollStep = SCROLL_PIXELS_PER_SECOND * this.options.scrollSpeed;
     const horizontalMarkerScale = computeMarkerHorizontalScale(this.options.scrollSpeed);
     const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
     const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;

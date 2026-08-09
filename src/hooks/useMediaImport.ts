@@ -40,7 +40,8 @@ type UseMediaImportArgs = {
   analyzerRef: MutableRefObject<AnalyserNode | null>;
   audioCtxRef: MutableRefObject<AudioContext | null>;
   audioUrlRef: MutableRefObject<string | null>;
-  midiDataRef: MutableRefObject<MidiData | null>;
+  sourceMidiDataRef: MutableRefObject<MidiData | null>;
+  isMountedRef: MutableRefObject<boolean>;
   repeatModeRef: MutableRefObject<boolean>;
   introDelayRef: MutableRefObject<number>;
   audioDurationRef: MutableRefObject<number>;
@@ -64,10 +65,26 @@ const isMidiFile = (file: File) => {
     || type === 'application/x-midi';
 };
 
+const isAudioFile = (file: File) => {
+  if (isMidiFile(file)) return false;
+  const lowerName = file.name.toLowerCase();
+  return file.type.toLowerCase().startsWith('audio/')
+    || /\.(aac|flac|m4a|mp3|ogg|wav)$/.test(lowerName);
+};
+
+const cleanupAudioElement = (audio: HTMLAudioElement | null) => {
+  if (!audio) return;
+  audio.pause();
+  audio.onended = null;
+  audio.onloadedmetadata = null;
+  audio.onerror = null;
+  audio.src = '';
+};
+
 const getDroppedFile = (files: FileList, kind: 'audio' | 'midi') => {
   const candidates = Array.from(files);
   if (kind === 'audio') {
-    return candidates.find(file => file.type.startsWith('audio/') && !isMidiFile(file)) ?? candidates[0] ?? null;
+    return candidates.find(isAudioFile) ?? candidates[0] ?? null;
   }
   return candidates.find(isMidiFile) ?? candidates[0] ?? null;
 };
@@ -144,7 +161,8 @@ export const useMediaImport = ({
   analyzerRef,
   audioCtxRef,
   audioUrlRef,
-  midiDataRef,
+  sourceMidiDataRef,
+  isMountedRef,
   repeatModeRef,
   introDelayRef,
   audioDurationRef,
@@ -159,7 +177,7 @@ export const useMediaImport = ({
 }: UseMediaImportArgs) => {
   const processAudioFile = useCallback(async (file: File) => {
     if (!file) return;
-    if (!file.type.startsWith('audio/') || isMidiFile(file)) {
+    if (!isAudioFile(file)) {
       setStatusMessage(text.statusInvalidAudio);
       return;
     }
@@ -173,70 +191,91 @@ export const useMediaImport = ({
         await safeCloseAudioContext(decodeCtx);
       }
     } catch (err) {
+      if (!isMountedRef.current) return;
       setStatusMessage(text.statusInvalidAudio);
       reportError('Audio decode', err);
       return;
     }
+    if (!isMountedRef.current) return;
 
     const hadAudio = !!audioFile;
-    setAudioFile(file);
-    if (audioRef.current) audioRef.current.pause();
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-    if (audioCtxRef.current) {
-      void safeCloseAudioContext(audioCtxRef.current);
-      audioCtxRef.current = null;
+    const url = URL.createObjectURL(file);
+    const audio = new Audio(url);
+    let ctx: AudioContext | null = null;
+    let analyzer: AnalyserNode | null = null;
+    try {
+      ctx = new AudioContext();
+      const source = ctx.createMediaElementSource(audio);
+      analyzer = ctx.createAnalyser();
+      analyzer.fftSize = 512;
+      source.connect(analyzer);
+      analyzer.connect(ctx.destination);
+
+      audio.loop = false;
+      audio.preload = 'auto';
+      audio.onended = () => {
+        if (repeatModeRef.current) {
+          videoTimeRef.current = 0;
+          setCurrentTime(0);
+          const delay = introDelayRef.current;
+          if (delay > 0) {
+            isIntroPhaseRef.current = true;
+            introStartWallRef.current = performance.now();
+            audio.pause();
+            audio.currentTime = 0;
+          } else {
+            isIntroPhaseRef.current = false;
+            audio.currentTime = Math.max(0, -delay);
+            audio.play().catch(() => { });
+          }
+        } else {
+          const endTime = Math.max(0, audioDurationRef.current + introDelayRef.current);
+          videoTimeRef.current = endTime;
+          setCurrentTime(endTime);
+          setIsPlaying(false);
+        }
+      };
+      audio.onloadedmetadata = () => {
+        const totalDuration = Math.max(0, audio.duration + introDelayRef.current);
+        audioDurationRef.current = audio.duration;
+        setDuration(totalDuration);
+        if (sourceMidiDataRef.current) {
+          const defaultDuration = totalDuration * defaultHorizRatio;
+          applyHorizontalViewport(0, defaultDuration, totalDuration);
+          timelineBootstrappedRef.current = true;
+        }
+      };
+      audio.volume = isMuted ? 0 : volume;
+      if (!isMountedRef.current) {
+        cleanupAudioElement(audio);
+        await safeCloseAudioContext(ctx);
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      cleanupAudioElement(audioRef.current);
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+      if (audioCtxRef.current) void safeCloseAudioContext(audioCtxRef.current);
+      audioUrlRef.current = url;
+      audioRef.current = audio;
+      audioCtxRef.current = ctx;
+      analyzerRef.current = analyzer;
+      setAudioFile(file);
+      audio.load();
+    } catch (err) {
+      cleanupAudioElement(audio);
+      if (ctx) await safeCloseAudioContext(ctx);
+      URL.revokeObjectURL(url);
+      if (audioRef.current === audio) audioRef.current = null;
+      if (analyzerRef.current === analyzer) analyzerRef.current = null;
+      if (audioCtxRef.current === ctx) audioCtxRef.current = null;
+      if (audioUrlRef.current === url) audioUrlRef.current = null;
+      if (!isMountedRef.current) return;
+      setStatusMessage(text.statusInvalidAudio);
+      reportError('Audio setup', err);
+      return;
     }
 
-    const url = URL.createObjectURL(file);
-    audioUrlRef.current = url;
-    const audio = new Audio(url);
-    audioRef.current = audio;
-
-    const ctx = new AudioContext();
-    audioCtxRef.current = ctx;
-    const source = ctx.createMediaElementSource(audio);
-    const analyzer = ctx.createAnalyser();
-    analyzer.fftSize = 512;
-    source.connect(analyzer);
-    analyzer.connect(ctx.destination);
-    analyzerRef.current = analyzer;
-
-    audio.loop = false;
-    audio.preload = 'auto';
-    audio.onended = () => {
-      if (repeatModeRef.current) {
-        videoTimeRef.current = 0;
-        setCurrentTime(0);
-        const delay = introDelayRef.current;
-        if (delay > 0) {
-          isIntroPhaseRef.current = true;
-          introStartWallRef.current = performance.now();
-          audio.pause();
-          audio.currentTime = 0;
-        } else {
-          isIntroPhaseRef.current = false;
-          audio.currentTime = 0;
-          audio.play().catch(() => { });
-        }
-      } else {
-        const endTime = audioDurationRef.current + introDelayRef.current;
-        videoTimeRef.current = endTime;
-        setCurrentTime(endTime);
-        setIsPlaying(false);
-      }
-    };
-    audio.onloadedmetadata = () => {
-      const totalDuration = audio.duration + introDelayRef.current;
-      audioDurationRef.current = audio.duration;
-      setDuration(totalDuration);
-      if (midiDataRef.current) {
-        const defaultDuration = totalDuration * defaultHorizRatio;
-        applyHorizontalViewport(0, defaultDuration, totalDuration);
-        timelineBootstrappedRef.current = true;
-      }
-    };
-    audio.load();
-    audio.volume = isMuted ? 0 : volume;
     setStatusMessage(text.statusAudioLoaded(file.name));
     if (hadAudio) showUploadToast(text.toastUploaded(file.name));
   }, [
@@ -252,7 +291,7 @@ export const useMediaImport = ({
     introStartWallRef,
     isIntroPhaseRef,
     isMuted,
-    midiDataRef,
+    isMountedRef,
     repeatModeRef,
     setAudioFile,
     setCurrentTime,
@@ -265,6 +304,7 @@ export const useMediaImport = ({
     timelineBootstrappedRef,
     videoTimeRef,
     volume,
+    sourceMidiDataRef,
   ]);
 
   const processMidiFile = useCallback(async (file: File, opts: ProcessMidiOptions = {}) => {
@@ -274,10 +314,11 @@ export const useMediaImport = ({
       return;
     }
     try {
-      const hadMidi = !!midiDataRef.current;
+      const hadMidi = !!sourceMidiDataRef.current;
       const data = await MidiParser.parse(file);
-      const mergedData = mergeMidiDataAsNewTracks(midiDataRef.current, data);
-      midiDataRef.current = mergedData;
+      if (!isMountedRef.current) return;
+      const mergedData = mergeMidiDataAsNewTracks(sourceMidiDataRef.current, data);
+      sourceMidiDataRef.current = mergedData;
       setMidiData(mergedData);
       setMidiFileName(file.name);
 
@@ -321,6 +362,7 @@ export const useMediaImport = ({
       setStatusMessage(text.statusMidiLoaded(file.name, mergedData.notes.length));
       if (hadMidi && !opts.suppressToast) showUploadToast(text.toastUploaded(file.name));
     } catch (err) {
+      if (!isMountedRef.current) return;
       console.error('MIDI parse error:', err);
       setStatusMessage(text.statusMidiParseError);
       reportError('MIDI parse', err);
@@ -332,7 +374,7 @@ export const useMediaImport = ({
     duration,
     fitPitchViewportToMidi,
     introDelayRef,
-    midiDataRef,
+    isMountedRef,
     setMidiData,
     setMidiFileName,
     setScrollSlider,
@@ -346,6 +388,7 @@ export const useMediaImport = ({
     showUploadToast,
     text,
     timelineBootstrappedRef,
+    sourceMidiDataRef,
   ]);
 
   const handleAudioUpload = useCallback((e: ChangeEvent<HTMLInputElement>) => {
@@ -358,7 +401,7 @@ export const useMediaImport = ({
   const handleMidiUpload = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files).filter(isMidiFile) : [];
     if (!files.length) return;
-    const hadMidiBeforeBatch = !!midiDataRef.current;
+    const hadMidiBeforeBatch = !!sourceMidiDataRef.current;
     for (const file of files) {
       await processMidiFile(file, { suppressToast: files.length > 1 });
     }
@@ -368,7 +411,7 @@ export const useMediaImport = ({
       if (hadMidiBeforeBatch) showUploadToast(text.toastUploaded(joined));
     }
     e.target.value = '';
-  }, [midiDataRef, processMidiFile, setMidiFileName, showUploadToast, text]);
+  }, [processMidiFile, setMidiFileName, showUploadToast, sourceMidiDataRef, text]);
 
   const handleGateDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -390,7 +433,7 @@ export const useMediaImport = ({
     setMidiDropActive(false);
     const files = Array.from(e.dataTransfer.files).filter(isMidiFile);
     if (!files.length) return;
-    const hadMidiBeforeBatch = !!midiDataRef.current;
+    const hadMidiBeforeBatch = !!sourceMidiDataRef.current;
     void (async () => {
       for (const file of files) {
         await processMidiFile(file, { suppressToast: files.length > 1 });
@@ -401,7 +444,7 @@ export const useMediaImport = ({
         if (hadMidiBeforeBatch) showUploadToast(text.toastUploaded(joined));
       }
     })();
-  }, [midiDataRef, processMidiFile, setMidiDropActive, setMidiFileName, showUploadToast, text]);
+  }, [processMidiFile, setMidiDropActive, setMidiFileName, showUploadToast, sourceMidiDataRef, text]);
 
   const handlePreviewFileDragEnter = useCallback((e: DragEvent<HTMLDivElement>) => {
     if (!Array.from(e.dataTransfer.types).includes('Files')) return;
@@ -435,9 +478,9 @@ export const useMediaImport = ({
     const dropped = Array.from(e.dataTransfer.files);
     if (!dropped.length) return;
     const midis = dropped.filter(isMidiFile);
-    const audio = dropped.find(file => !isMidiFile(file) && file.type.startsWith('audio/')) ?? null;
+    const audio = dropped.find(isAudioFile) ?? null;
     if (audio) void processAudioFile(audio);
-    const hadMidiBeforeBatch = !!midiDataRef.current;
+    const hadMidiBeforeBatch = !!sourceMidiDataRef.current;
     if (midis.length > 0) {
       void (async () => {
         for (const midi of midis) {
@@ -453,7 +496,7 @@ export const useMediaImport = ({
     if (!audio && midis.length === 0) {
       setStatusMessage(text.statusInvalidAudio);
     }
-  }, [midiDataRef, previewDropDepthRef, processAudioFile, processMidiFile, setMidiFileName, setPreviewFileDropActive, setStatusMessage, showUploadToast, text]);
+  }, [previewDropDepthRef, processAudioFile, processMidiFile, setMidiFileName, setPreviewFileDropActive, setStatusMessage, showUploadToast, sourceMidiDataRef, text]);
 
   return {
     handleAudioUpload,

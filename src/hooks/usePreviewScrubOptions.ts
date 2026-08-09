@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { ScrubPreview } from './useInspectorState';
 import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
@@ -18,24 +18,24 @@ export function usePreviewScrubOptions({
   optionsRef,
   rendererRef,
 }: Args) {
+  const scrubPreviewRef = useRef<ScrubPreview>({});
+
   const previewScrubOption = useCallback((patch: ScrubPreview) => {
-    setScrubPreview(prev => {
-      const next = { ...prev, ...patch };
-      const previewOptions = { ...options, ...next } as PreviewRenderOptions;
-      optionsRef.current = previewOptions;
-      rendererRef.current?.updateOptions(previewOptions);
-      return next;
-    });
-  }, [options, optionsRef, rendererRef, setScrubPreview]);
+    const next = { ...scrubPreviewRef.current, ...patch };
+    scrubPreviewRef.current = next;
+    setScrubPreview(next);
+    const previewOptions = { ...options, ...next } as PreviewRenderOptions;
+    optionsRef.current = previewOptions;
+    rendererRef.current?.updateOptions(previewOptions);
+  }, [options, optionsRef, rendererRef, scrubPreviewRef, setScrubPreview]);
 
   const commitScrubOption = useCallback((patch: ScrubPreview) => {
     setOptions(prev => ({ ...prev, ...patch }));
-    setScrubPreview(prev => {
-      const next = { ...prev };
-      (Object.keys(patch) as (keyof ScrubPreview)[]).forEach(k => delete next[k]);
-      return next;
-    });
-  }, [setOptions, setScrubPreview]);
+    const next = { ...scrubPreviewRef.current };
+    (Object.keys(patch) as (keyof ScrubPreview)[]).forEach(k => delete next[k]);
+    scrubPreviewRef.current = next;
+    setScrubPreview(next);
+  }, [scrubPreviewRef, setOptions, setScrubPreview]);
 
   return { previewScrubOption, commitScrubOption };
 }

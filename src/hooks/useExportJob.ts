@@ -41,8 +41,10 @@ export const useExportJob = ({
   reportError,
 }: UseExportJobArgs) => {
   const exportWorkerRef = useRef<Worker | null>(null);
+  const exportGenerationRef = useRef(0);
 
   const terminateExportWorker = useCallback((reason: string) => {
+    exportGenerationRef.current += 1;
     if (!exportWorkerRef.current) return;
     console.warn(`[worker forced terminate] ${reason}`);
     exportWorkerRef.current.terminate();
@@ -54,7 +56,10 @@ export const useExportJob = ({
       terminateExportWorker('pagehide cleanup');
     };
     window.addEventListener('pagehide', handlePageHide);
-    return () => window.removeEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      terminateExportWorker('unmount cleanup');
+    };
   }, [terminateExportWorker]);
 
   const startExport = useCallback(async (type: ExportType) => {
@@ -62,12 +67,17 @@ export const useExportJob = ({
       setStatusMessage(text.statusExportNeedsInputs);
       return;
     }
+    terminateExportWorker('replacing pending export');
+    const generation = exportGenerationRef.current;
+    const isCurrent = () => isMountedRef.current && exportGenerationRef.current === generation;
     setIsExporting(true);
     setProgress(0);
     setStatusMessage(text.statusDecodingAudio);
 
+    let bgBitmap: ImageBitmap | null = null;
     try {
       const arrayBuffer = await audioFile.arrayBuffer();
+      if (!isCurrent()) return;
       const audioCtx = new AudioContext();
       let audioBuffer: AudioBuffer;
       try {
@@ -75,6 +85,7 @@ export const useExportJob = ({
       } finally {
         await safeCloseAudioContext(audioCtx);
       }
+      if (!isCurrent()) return;
 
       const channels: Float32Array[] = [];
       for (let i = 0; i < audioBuffer.numberOfChannels; i += 1) {
@@ -82,11 +93,15 @@ export const useExportJob = ({
       }
       const audioSamples = { sampleRate: audioBuffer.sampleRate, channels };
 
-      const bgBitmap: ImageBitmap | null = backgroundImageFileRef.current
+      bgBitmap = backgroundImageFileRef.current
         ? await createImageBitmap(backgroundImageFileRef.current)
         : optionsRef.current.backgroundImageBitmap
           ? await createImageBitmap(optionsRef.current.backgroundImageBitmap)
           : null;
+      if (!isCurrent()) {
+        bgBitmap?.close();
+        return;
+      }
 
       const sourceMidi = midiDataRef.current;
       if (!sourceMidi) {
@@ -104,14 +119,23 @@ export const useExportJob = ({
         pitchMax: sourceMidi.pitchMax,
       };
 
-      terminateExportWorker('replacing active worker');
       // Inline worker to handle subpath deployment issues (text/html MIME error)
       const VideoWorker = (await import('../core/export/video-worker?worker&inline')).default;
+      if (!isCurrent()) {
+        bgBitmap?.close();
+        return;
+      }
       const worker = new VideoWorker();
       exportWorkerRef.current = worker;
+      if (!isCurrent()) {
+        worker.terminate();
+        if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+        bgBitmap?.close();
+        return;
+      }
 
       worker.onerror = (e) => {
-        if (!isMountedRef.current) return;
+        if (!isCurrent()) return;
         reportError('Worker runtime', e.message || 'Worker runtime error');
         setIsExporting(false);
         worker.terminate();
@@ -119,7 +143,7 @@ export const useExportJob = ({
       };
 
       worker.onmessage = (e) => {
-        if (!isMountedRef.current) return;
+        if (!isCurrent()) return;
         if (e.data.error) {
           reportError('Export worker', e.data.error);
           setIsExporting(false);
@@ -155,12 +179,24 @@ export const useExportJob = ({
       const transferables: Transferable[] = [];
       if (bgBitmap) transferables.push(bgBitmap);
       audioSamples.channels.forEach(ch => transferables.push(ch.buffer));
+      if (!isCurrent()) {
+        worker.terminate();
+        if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+        bgBitmap?.close();
+        return;
+      }
       worker.postMessage(workerData, transferables);
+      bgBitmap = null;
     } catch (err: unknown) {
+      if (!isCurrent()) {
+        bgBitmap?.close();
+        return;
+      }
       const message = err instanceof Error ? err.message : String(err);
       setStatusMessage(text.statusExportError(message));
       reportError('Export pipeline', err);
       setIsExporting(false);
+      bgBitmap?.close();
       terminateExportWorker('export exception');
     }
   }, [

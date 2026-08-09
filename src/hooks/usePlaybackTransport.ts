@@ -166,7 +166,7 @@ export const usePlaybackTransport = ({
     const liveAudioDur = Number.isFinite(audio.duration) && audio.duration > 0
       ? audio.duration
       : audioDurationRef.current;
-    const totalDur = liveAudioDur + delay;
+    const totalDur = Math.max(0, liveAudioDur + delay);
     const t = Math.max(0, Math.min(totalDur, target));
     videoTimeRef.current = t;
     setCurrentTime(t);

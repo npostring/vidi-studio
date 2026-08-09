@@ -11,6 +11,7 @@ import type {
   TrackSetting,
 } from './settingsSchema';
 import { clamp } from '../../utils/number';
+import { SCROLL_SPEED_MAX, SCROLL_SPEED_MIN } from '../../app/previewMath';
 
 type BuildArgs = {
   options: PreviewRenderOptions;
@@ -75,8 +76,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
 const normalizeTrackKey = (key: string) => {
-  const num = Number.parseInt(key, 10);
-  return Number.isFinite(num) ? num : null;
+  const num = Number(key);
+  return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
 const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'introDelay'> = {
@@ -89,6 +90,24 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
 };
 
 const asFiniteNumber = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const normalizeColor = (v: unknown, fallback?: number) => {
+  const value = asFiniteNumber(v);
+  return value === undefined ? fallback : clamp(Math.trunc(value), 0, 0xffffff);
+};
+const normalizeAspectPreset = (v: unknown): AspectPreset => (
+  v === '4:3' || v === '1:1' || v === '9:16' ? v : '16:9'
+);
+const normalizeShortEdgeResolution = (v: unknown): ShortEdgeResolution => (
+  v === 480 || v === 720 ? v : 1080
+);
+const normalizeExportFps = (v: unknown): ExportFps => (v === 30 ? 30 : 60);
+const normalizeExportBitrate = (v: unknown): 8 | 16 | 24 => {
+  const value = asFiniteNumber(v);
+  if (value === 8 || value === 16 || value === 24) return value;
+  if (value !== undefined && value <= 12) return 8;
+  if (value !== undefined && value <= 20) return 16;
+  return 24;
+};
 const asBoolean = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
 const asString = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const asMarkerShape = (v: unknown): MarkerShape | undefined => {
@@ -110,23 +129,26 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   const bool = (k: string) => asBoolean(src[k]);
   const str = (k: string) => asString(src[k]);
 
-  options.width = num('width') ?? options.width;
-  options.height = num('height') ?? options.height;
-  options.fps = num('fps') ?? options.fps;
-  options.backgroundColor = num('backgroundColor') ?? options.backgroundColor;
-  options.scrollSpeed = num('scrollSpeed') ?? options.scrollSpeed;
-  options.introDelay = num('introDelay') ?? options.introDelay;
+  options.width = WORLD_WIDTH;
+  options.height = WORLD_HEIGHT;
+  options.fps = clamp(Math.trunc(num('fps') ?? options.fps), 1, 240);
+  options.backgroundColor = normalizeColor(src.backgroundColor, options.backgroundColor) ?? options.backgroundColor;
+  options.scrollSpeed = clamp(num('scrollSpeed') ?? options.scrollSpeed, SCROLL_SPEED_MIN, SCROLL_SPEED_MAX);
+  options.introDelay = clamp(num('introDelay') ?? options.introDelay, -2, 2);
 
   const backgroundImageOpacity = num('backgroundImageOpacity');
   if (backgroundImageOpacity !== undefined) options.backgroundImageOpacity = clamp(backgroundImageOpacity, 0, 1);
   const backgroundFrameAspect = num('backgroundFrameAspect');
-  if (backgroundFrameAspect !== undefined) options.backgroundFrameAspect = backgroundFrameAspect;
+  if (backgroundFrameAspect !== undefined) options.backgroundFrameAspect = clamp(backgroundFrameAspect, 0.1, 10);
   const noteHeight = num('noteHeight');
-  if (noteHeight !== undefined) options.noteHeight = noteHeight;
+  if (noteHeight !== undefined) options.noteHeight = clamp(noteHeight, 0.1, 100);
   const pitchMin = num('pitchMin');
-  if (pitchMin !== undefined) options.pitchMin = pitchMin;
+  if (pitchMin !== undefined) options.pitchMin = clamp(Math.trunc(pitchMin), 0, 127);
   const pitchMax = num('pitchMax');
-  if (pitchMax !== undefined) options.pitchMax = pitchMax;
+  if (pitchMax !== undefined) options.pitchMax = clamp(Math.trunc(pitchMax), 0, 127);
+  if (options.pitchMin !== undefined && options.pitchMax !== undefined && options.pitchMin > options.pitchMax) {
+    [options.pitchMin, options.pitchMax] = [options.pitchMax, options.pitchMin];
+  }
 
   const markerShape = asMarkerShape(src.markerShape);
   if (markerShape) options.markerShape = markerShape;
@@ -136,11 +158,11 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (markerEmoji !== undefined) options.markerEmoji = markerEmoji;
 
   const perspectiveAmount = num('perspectiveAmount');
-  if (perspectiveAmount !== undefined) options.perspectiveAmount = perspectiveAmount;
+  if (perspectiveAmount !== undefined) options.perspectiveAmount = clamp(perspectiveAmount, 0, 1);
   const showPlayheadLine = bool('showPlayheadLine');
   if (showPlayheadLine !== undefined) options.showPlayheadLine = showPlayheadLine;
   const playheadColor = num('playheadColor');
-  if (playheadColor !== undefined) options.playheadColor = playheadColor;
+  if (playheadColor !== undefined) options.playheadColor = normalizeColor(playheadColor);
   const noteRoundness = num('noteRoundness');
   if (noteRoundness !== undefined) options.noteRoundness = noteRoundness;
   const noteRippleStyle = src.noteRippleStyle;
@@ -155,7 +177,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   const ambientDirection = asAmbientDirection(src.ambientDirection);
   if (ambientDirection) options.ambientDirection = ambientDirection;
   const ambientParticleAmount = num('ambientParticleAmount');
-  if (ambientParticleAmount !== undefined) options.ambientParticleAmount = ambientParticleAmount;
+  if (ambientParticleAmount !== undefined) options.ambientParticleAmount = clamp(Math.trunc(ambientParticleAmount), 0, 500);
   const ambientParticleSize = num('ambientParticleSize');
   if (ambientParticleSize !== undefined) options.ambientParticleSize = ambientParticleSize;
   const ambientDriftSpeed = num('ambientDriftSpeed');
@@ -163,16 +185,16 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   const ambientOpacity = num('ambientOpacity');
   if (ambientOpacity !== undefined) options.ambientOpacity = clamp(ambientOpacity, 0, 1);
   const ambientParticleColor = num('ambientParticleColor');
-  if (ambientParticleColor !== undefined) options.ambientParticleColor = ambientParticleColor;
+  if (ambientParticleColor !== undefined) options.ambientParticleColor = normalizeColor(ambientParticleColor);
 
   const bloomEnabled = bool('bloomEnabled');
   if (bloomEnabled !== undefined) options.bloomEnabled = bloomEnabled;
   const bloomIntensity = num('bloomIntensity');
-  if (bloomIntensity !== undefined) options.bloomIntensity = bloomIntensity;
+  if (bloomIntensity !== undefined) options.bloomIntensity = clamp(bloomIntensity, 0, 1);
   const bloomRadius = num('bloomRadius');
-  if (bloomRadius !== undefined) options.bloomRadius = bloomRadius;
+  if (bloomRadius !== undefined) options.bloomRadius = clamp(bloomRadius, 0, 50);
   const offsetTime = num('offsetTime');
-  if (offsetTime !== undefined) options.offsetTime = offsetTime;
+  if (offsetTime !== undefined) options.offsetTime = clamp(offsetTime, -2, 2);
 
   const cameraReactionEnabled = bool('cameraReactionEnabled');
   if (cameraReactionEnabled !== undefined) options.cameraReactionEnabled = cameraReactionEnabled;
@@ -181,7 +203,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   const cameraReactionShake = num('cameraReactionShake');
   if (cameraReactionShake !== undefined) options.cameraReactionShake = clamp(cameraReactionShake, 0, 1);
   const cameraReactionSourceTrack = src.cameraReactionSourceTrack;
-  if (cameraReactionSourceTrack === null || typeof cameraReactionSourceTrack === 'number') {
+  if (cameraReactionSourceTrack === null || (typeof cameraReactionSourceTrack === 'number' && Number.isInteger(cameraReactionSourceTrack) && cameraReactionSourceTrack >= 0)) {
     options.cameraReactionSourceTrack = cameraReactionSourceTrack;
   }
 
@@ -190,7 +212,8 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
     for (const [k, v] of Object.entries(src.trackColors)) {
       const key = normalizeTrackKey(k);
       if (key === null) continue;
-      if (typeof v === 'number' && Number.isFinite(v)) next[key] = v;
+      const color = normalizeColor(v);
+      if (color !== undefined) next[key] = color;
     }
     options.trackColors = next;
   }
@@ -219,7 +242,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
     for (const [k, v] of Object.entries(src.trackOrder)) {
       const key = normalizeTrackKey(k);
       if (key === null) continue;
-      if (typeof v === 'number' && Number.isFinite(v)) next[key] = v;
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 0) next[key] = v;
     }
     options.trackOrder = next;
   }
@@ -237,9 +260,23 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
 
 const buildTrackSettings = (
   options: Partial<Omit<PreviewRenderOptions, 'backgroundImageBitmap'>> | undefined,
-  trackSettings: Record<number, TrackSetting> | undefined
+  trackSettings: unknown
 ) => {
-  const next: Record<number, TrackSetting> = { ...(trackSettings ?? {}) };
+  const next: Record<number, TrackSetting> = {};
+  if (isObject(trackSettings)) {
+    for (const [rawKey, value] of Object.entries(trackSettings)) {
+      const key = normalizeTrackKey(rawKey);
+      if (key === null || !isObject(value)) continue;
+      const slot: TrackSetting = {};
+      const color = normalizeColor(value.color);
+      if (color !== undefined) slot.color = color;
+      const markerShape = asMarkerShape(value.markerShape);
+      if (markerShape) slot.markerShape = markerShape;
+      const lineStyle = asLineStyle(value.lineStyle);
+      if (lineStyle) slot.lineStyle = lineStyle;
+      next[key] = slot;
+    }
+  }
   const colors = options?.trackColors ?? {};
   const markers = options?.trackMarkerShapes ?? {};
   const lines = options?.trackLineStyles ?? {};
@@ -270,17 +307,27 @@ const buildTrackSettings = (
 };
 
 export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): PersistedSettingsV4 => {
-  const options = sanitizeOptions(input.options);
+  const raw = input as unknown as Record<string, unknown>;
+  const options = sanitizeOptions(raw.options);
   options.noteRoundness = normalizeRoundness(options.noteRoundness);
   options.noteRippleStyle = normalizeRippleStyle(options.noteRippleStyle);
   options.ambientParticleSize = normalizeAmbientSize(options.ambientParticleSize);
   options.ambientDriftSpeed = normalizeAmbientDrift(options.ambientDriftSpeed);
   return {
-    ...input,
-    defaultMarkerShape: normalizeMarkerShape(input.defaultMarkerShape),
-    trackSettings: buildTrackSettings(options, input.trackSettings),
-    activeSettingsTab: normalizeSettingsTab(input.activeSettingsTab),
-    exportFormat: normalizeExportFormat(input.exportFormat),
+    version: 4,
+    aspectPreset: normalizeAspectPreset(raw.aspectPreset),
+    shortEdgeResolution: normalizeShortEdgeResolution(raw.shortEdgeResolution),
+    defaultMarkerShape: normalizeMarkerShape(raw.defaultMarkerShape),
+    trackSettings: buildTrackSettings(options, raw.trackSettings),
+    scrollSlider: clamp(asFiniteNumber(raw.scrollSlider) ?? 0, -1, 1),
+    pitchSlider: clamp(asFiniteNumber(raw.pitchSlider) ?? 0.5, 0, 1),
+    volume: clamp(asFiniteNumber(raw.volume) ?? 1, 0, 1),
+    isMuted: raw.isMuted === true,
+    repeatMode: raw.repeatMode === true,
+    activeSettingsTab: normalizeSettingsTab(asString(raw.activeSettingsTab)),
+    exportBitrateMbps: normalizeExportBitrate(raw.exportBitrateMbps),
+    exportFps: normalizeExportFps(raw.exportFps),
+    exportFormat: normalizeExportFormat(raw.exportFormat),
     options,
   };
 };

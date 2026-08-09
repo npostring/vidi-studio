@@ -34,11 +34,12 @@ export const useAppPersistence = <TSettings>({
     try {
       const raw = localStorage.getItem(settingsStorageKey);
       if (raw) {
-        applyPersistedSettings(migratePersistedSettings(JSON.parse(raw)));
+        try {
+          applyPersistedSettings(migratePersistedSettings(JSON.parse(raw)));
+        } catch (err) {
+          console.warn('Failed to restore saved settings:', err);
+        }
       }
-    } catch (err) {
-      console.warn('Failed to restore settings from localStorage:', err);
-    } finally {
       const savedVolume = Number.parseFloat(localStorage.getItem(volumeStorageKey) ?? '');
       if (Number.isFinite(savedVolume)) {
         setVolume(clamp(savedVolume, 0, 1));
@@ -47,6 +48,9 @@ export const useAppPersistence = <TSettings>({
       if (savedMuted === '1' || savedMuted === '0') {
         setIsMuted(savedMuted === '1');
       }
+    } catch (err) {
+      console.warn('Failed to restore settings from localStorage:', err);
+    } finally {
       queueMicrotask(() => {
         hasHydratedVolumeRef.current = true;
         hasLoadedPrefsRef.current = true;
@@ -82,4 +86,3 @@ export const useAppPersistence = <TSettings>({
     }
   }, [clamp, isMuted, muteStorageKey, volume, volumeStorageKey]);
 };
-

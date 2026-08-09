@@ -13,6 +13,7 @@ export function useAppRefs(options: PreviewRenderOptions) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyzerRef = useRef<AnalyserNode | null>(null);
   const midiDataRef = useRef<MidiData | null>(null);
+  const sourceMidiDataRef = useRef<MidiData | null>(null);
   const optionsRef = useRef<PreviewRenderOptions>(options);
   const playbackSeekRef = useRef<HTMLDivElement>(null);
   const verticalRangeRef = useRef<HTMLDivElement>(null);
@@ -66,6 +67,7 @@ export function useAppRefs(options: PreviewRenderOptions) {
     audioRef,
     analyzerRef,
     midiDataRef,
+    sourceMidiDataRef,
     optionsRef,
     playbackSeekRef,
     verticalRangeRef,

@@ -285,11 +285,9 @@ export function FxTabContent({
                     style={{ background: toHexColor(options.ambientParticleColor ?? 0xffffff) }}
                     onClick={e => {
                       e.stopPropagation();
-                      setParticleColorPickerOpen(v => {
-                        const next = !v;
-                        if (!next) setParticleColorAdvancedOpen(false);
-                        return next;
-                      });
+                      const next = !particleColorPickerOpen;
+                      setParticleColorPickerOpen(next);
+                      if (!next) setParticleColorAdvancedOpen(false);
                     }}
                   />
                   {particleColorPickerOpen && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import { clamp } from '../utils/number';
@@ -67,24 +67,19 @@ export function PlaybackControls({
   isPreviewMaximized,
 }: PlaybackControlsProps) {
   const hasMidiLoaded = !!midiData;
-  const [bpmInput, setBpmInput] = useState(String(Math.round(liveBpm)));
-
-  useEffect(() => {
-    if (bpmOverrideDisabled) {
-      setBpmInput('');
-      return;
-    }
-    setBpmInput(String(Math.round(liveBpm)));
-  }, [bpmOverrideDisabled, liveBpm]);
+  const [bpmInputDraft, setBpmInputDraft] = useState<{ midiData: MidiData | null; value: string } | null>(null);
+  const draftValue = bpmInputDraft?.midiData === midiData ? bpmInputDraft.value : null;
+  const bpmInput = bpmOverrideDisabled ? '' : draftValue ?? String(Math.round(liveBpm));
 
   const commitBpmEditor = () => {
     if (bpmOverrideDisabled) return;
     const parsed = Number.parseInt(bpmInput, 10);
     if (Number.isFinite(parsed)) {
       applyBpmOverride(Math.round(clamp(parsed, 20, 999)));
+      setBpmInputDraft(null);
       return;
     }
-    setBpmInput(String(Math.round(liveBpm)));
+    setBpmInputDraft(null);
   };
 
   return (
@@ -166,11 +161,11 @@ export function PlaybackControls({
             <input
               className="bpm-input"
               value={bpmInput}
-              onChange={e => setBpmInput(e.target.value)}
+              onChange={e => setBpmInputDraft({ midiData, value: e.target.value })}
               onBlur={commitBpmEditor}
               onKeyDown={e => {
                 if (e.key === 'Enter') commitBpmEditor();
-                if (e.key === 'Escape') setBpmInput(String(Math.round(liveBpm)));
+                if (e.key === 'Escape') setBpmInputDraft(null);
               }}
               type="text"
               inputMode="numeric"

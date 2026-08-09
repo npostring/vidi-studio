@@ -1,10 +1,12 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import type { MutableRefObject } from 'react';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { getMaxBackgroundTextureSize, resizeBitmapForPreview } from '../app/backgroundImageUtils';
 
 type UseBackgroundImageUploadArgs = {
   backgroundImageFileRef: MutableRefObject<File | null>;
+  backgroundImageBitmap: ImageBitmap | null;
+  isMountedRef: MutableRefObject<boolean>;
   setOptions: React.Dispatch<React.SetStateAction<PreviewRenderOptions>>;
   setStatusMessage: (message: string) => void;
   reportError: (context: string, error: unknown) => void;
@@ -18,6 +20,8 @@ type UseBackgroundImageUploadArgs = {
 
 export const useBackgroundImageUpload = ({
   backgroundImageFileRef,
+  backgroundImageBitmap,
+  isMountedRef,
   setOptions,
   setStatusMessage,
   reportError,
@@ -34,30 +38,31 @@ export const useBackgroundImageUpload = ({
       }
       const decodedBitmap = await createImageBitmap(file);
       const bitmap = await resizeBitmapForPreview(decodedBitmap, getMaxBackgroundTextureSize());
+      if (!isMountedRef.current) {
+        bitmap.close();
+        return;
+      }
       backgroundImageFileRef.current = file;
-      setOptions(prev => {
-        prev.backgroundImageBitmap?.close();
-        return { ...prev, backgroundImageBitmap: bitmap };
-      });
+      setOptions(prev => ({ ...prev, backgroundImageBitmap: bitmap }));
       setStatusMessage(text.statusBgLoaded(file.name));
     } catch (err) {
+      if (!isMountedRef.current) return;
       console.error('BG load failed:', err);
       setStatusMessage(text.statusBgLoadFailed);
       reportError('Background image load', err);
     } finally {
       e.target.value = '';
     }
-  }, [backgroundImageFileRef, reportError, setOptions, setStatusMessage, text]);
+  }, [backgroundImageFileRef, isMountedRef, reportError, setOptions, setStatusMessage, text]);
 
   const clearBackgroundImage = useCallback(() => {
     backgroundImageFileRef.current = null;
-    setOptions(prev => {
-      prev.backgroundImageBitmap?.close();
-      return { ...prev, backgroundImageBitmap: null };
-    });
+    setOptions(prev => ({ ...prev, backgroundImageBitmap: null }));
     setBgPickerOpen(false);
     setBgPickerAdvancedOpen(false);
   }, [backgroundImageFileRef, setBgPickerAdvancedOpen, setBgPickerOpen, setOptions]);
+
+  useEffect(() => () => backgroundImageBitmap?.close(), [backgroundImageBitmap]);
 
   return { handleImageUpload, clearBackgroundImage };
 };

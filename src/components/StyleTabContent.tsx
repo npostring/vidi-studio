@@ -224,11 +224,11 @@ export function StyleTabContent({
                 <button
                   className="track-color-circle"
                   style={{ background: toHexColor(allTrackColorSwatch) }}
-                  onClick={() => setAllTrackColorPickerOpen(v => {
-                    const next = !v;
+                  onClick={() => {
+                    const next = !allTrackColorPickerOpen;
+                    setAllTrackColorPickerOpen(next);
                     if (!next) setAllTrackColorAdvancedOpen(false);
-                    return next;
-                  })}
+                  }}
                 />
                 {allTrackColorPickerOpen && (
                   <AnchoredColorPopup anchorRef={allTrackColorControlRef} className="all-track-color-popup">
@@ -268,11 +268,9 @@ export function StyleTabContent({
                   onClick={e => {
                     e.stopPropagation();
                     if (hasBackgroundImage) return;
-                    setBgPickerOpen(o => {
-                      const next = !o;
-                      if (!next) setBgPickerAdvancedOpen(false);
-                      return next;
-                    });
+                    const next = !bgPickerOpen;
+                    setBgPickerOpen(next);
+                    if (!next) setBgPickerAdvancedOpen(false);
                   }}
                 />
                 {bgPickerOpen && (
@@ -367,11 +365,9 @@ export function StyleTabContent({
                       style={{ background: toHexColor(options.playheadColor ?? 0xffffff) }}
                       onClick={e => {
                         e.stopPropagation();
-                        setPlayheadColorPickerOpen(v => {
-                          const next = !v;
-                          if (!next) setPlayheadColorAdvancedOpen(false);
-                          return next;
-                        });
+                        const next = !playheadColorPickerOpen;
+                        setPlayheadColorPickerOpen(next);
+                        if (!next) setPlayheadColorAdvancedOpen(false);
                       }}
                     />
                     {playheadColorPickerOpen && (
