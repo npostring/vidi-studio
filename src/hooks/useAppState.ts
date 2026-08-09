@@ -58,7 +58,6 @@ export function useAppState() {
   const [exportFps, setExportFps] = useState<ExportFps>(60);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
-  const [isMaxControlBarVisible, setIsMaxControlBarVisible] = useState(true);
   const [leftPaneWidth, setLeftPaneWidth] = useState(228);
   const [rightPaneWidth, setRightPaneWidth] = useState(330);
   const [viewStartTime, setViewStartTime] = useState(0);
@@ -172,8 +171,6 @@ export function useAppState() {
     setExportFormat,
     isPreviewMaximized,
     setIsPreviewMaximized,
-    isMaxControlBarVisible,
-    setIsMaxControlBarVisible,
     leftPaneWidth,
     setLeftPaneWidth,
     rightPaneWidth,

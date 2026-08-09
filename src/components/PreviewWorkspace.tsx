@@ -40,10 +40,6 @@ type PreviewWorkspaceProps = {
   pitchSlider: number;
   resetOnCtrlClick: (reset: () => void) => React.MouseEventHandler<HTMLElement>;
   isPreviewMaximized: boolean;
-  isMaxControlBarVisible: boolean;
-  setIsMaxControlBarVisible: React.Dispatch<React.SetStateAction<boolean>>;
-  maxControlBarHoverRef: MutableRefObject<boolean>;
-  scheduleMaxControlsHide: () => void;
   playbackControls: {
     playbackSeekRef: MutableRefObject<HTMLDivElement | null>;
     startPlaybackSeekEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -108,10 +104,6 @@ export function PreviewWorkspace({
   pitchSlider,
   resetOnCtrlClick,
   isPreviewMaximized,
-  isMaxControlBarVisible,
-  setIsMaxControlBarVisible,
-  maxControlBarHoverRef,
-  scheduleMaxControlsHide,
   playbackControls,
 }: PreviewWorkspaceProps) {
   return (
@@ -233,16 +225,7 @@ export function PreviewWorkspace({
       </div>
       <PlaybackPanel
         isMaximized={isPreviewMaximized}
-        isVisibleInMaximized={isMaxControlBarVisible}
         onClick={e => e.stopPropagation()}
-        onMouseEnter={() => {
-          maxControlBarHoverRef.current = true;
-          if (isPreviewMaximized) setIsMaxControlBarVisible(true);
-        }}
-        onMouseLeave={() => {
-          maxControlBarHoverRef.current = false;
-          if (isPreviewMaximized) scheduleMaxControlsHide();
-        }}
       >
         <PlaybackControls
           playbackSeekRef={playbackControls.playbackSeekRef}

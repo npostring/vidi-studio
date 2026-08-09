@@ -1,7 +1,6 @@
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
 
-export const MAX_CONTROL_HIDE_DELAY_MS = 2500;
 export const PREVIEW_CLICK_DELAY_MS = 300;
 export const DEFAULT_VOLUME = 1.0;
 export const APP_VERSION = '1.0.4';

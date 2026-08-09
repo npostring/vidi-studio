@@ -53,8 +53,6 @@ export function useAppRefs(options: PreviewRenderOptions) {
   const previewLayoutRef = useRef<PreviewLayoutRef | null>(null);
   const isMountedRef = useRef(true);
   const viewportSizeRef = useRef({ width: 0, height: 0 });
-  const maxControlBarHoverRef = useRef(false);
-  const maxHideTimerRef = useRef<number | null>(null);
   const previewClickTimerRef = useRef<number | null>(null);
   const previewDropDepthRef = useRef(0);
   const currentTimeUiLastUpdateRef = useRef(0);
@@ -107,8 +105,6 @@ export function useAppRefs(options: PreviewRenderOptions) {
     previewLayoutRef,
     isMountedRef,
     viewportSizeRef,
-    maxControlBarHoverRef,
-    maxHideTimerRef,
     previewClickTimerRef,
     previewDropDepthRef,
     currentTimeUiLastUpdateRef,

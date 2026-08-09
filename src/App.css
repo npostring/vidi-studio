@@ -784,12 +784,6 @@ body {
   transition: opacity 0.24s ease, transform 0.24s ease;
 }
 
-.control-bar--hidden {
-  opacity: 0;
-  transform: translateY(8px);
-  pointer-events: none;
-}
-
 .control-top-row {
   display: flex;
   align-items: center;

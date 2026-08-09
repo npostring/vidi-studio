@@ -241,8 +241,6 @@ function App() {
     setExportFormat,
     isPreviewMaximized,
     setIsPreviewMaximized,
-    isMaxControlBarVisible,
-    setIsMaxControlBarVisible,
     leftPaneWidth,
     setLeftPaneWidth,
     rightPaneWidth,
@@ -381,8 +379,6 @@ function App() {
     previewLayoutRef,
     isMountedRef,
     viewportSizeRef,
-    maxControlBarHoverRef,
-    maxHideTimerRef,
     previewClickTimerRef,
     previewDropDepthRef,
     currentTimeUiLastUpdateRef,
@@ -634,12 +630,9 @@ function App() {
     presetControlRef,
   });
 
-  const { scheduleMaxControlsHide, togglePreviewMaximize, clearPreviewClickTimer } = usePreviewMaximizeControls({
+  const { togglePreviewMaximize, clearPreviewClickTimer } = usePreviewMaximizeControls({
     isPreviewMaximized,
     setIsPreviewMaximized,
-    setIsMaxControlBarVisible,
-    maxControlBarHoverRef,
-    maxHideTimerRef,
     previewClickTimerRef,
   });
 
@@ -675,7 +668,6 @@ function App() {
     seekHintTimerRef,
     volumeHintTimerRef,
     uploadToastTimerRef,
-    maxHideTimerRef,
     previewClickTimerRef,
     previewRafRef,
     previewResizeRafRef,
@@ -1065,10 +1057,6 @@ function App() {
     handleVerticalZoom,
     pitchSlider,
     resetOnCtrlClick,
-    isMaxControlBarVisible,
-    setIsMaxControlBarVisible,
-    maxControlBarHoverRef,
-    scheduleMaxControlsHide,
     playbackSeekRef,
     startPlaybackSeekEdit,
     playbackSeekPct,

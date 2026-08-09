@@ -87,10 +87,6 @@ type Args = {
   handleVerticalZoom: (v: number) => void;
   pitchSlider: number;
   resetOnCtrlClick: (reset: () => void) => React.MouseEventHandler<HTMLElement>;
-  isMaxControlBarVisible: boolean;
-  setIsMaxControlBarVisible: React.Dispatch<React.SetStateAction<boolean>>;
-  maxControlBarHoverRef: React.MutableRefObject<boolean>;
-  scheduleMaxControlsHide: () => void;
   playbackSeekRef: React.MutableRefObject<HTMLDivElement | null>;
   startPlaybackSeekEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
   playbackSeekPct: number;
@@ -308,10 +304,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       pitchSlider: args.pitchSlider,
       resetOnCtrlClick: args.resetOnCtrlClick,
       isPreviewMaximized: args.isPreviewMaximized,
-      isMaxControlBarVisible: args.isMaxControlBarVisible,
-      setIsMaxControlBarVisible: args.setIsMaxControlBarVisible,
-      maxControlBarHoverRef: args.maxControlBarHoverRef,
-      scheduleMaxControlsHide: args.scheduleMaxControlsHide,
       playbackControls: {
         playbackSeekRef: args.playbackSeekRef,
         startPlaybackSeekEdit: args.startPlaybackSeekEdit,

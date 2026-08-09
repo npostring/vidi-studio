@@ -27,7 +27,6 @@ type UsePreviewRendererLifecycleArgs = {
   seekHintTimerRef: MutableRefObject<number | null>;
   volumeHintTimerRef: MutableRefObject<number | null>;
   uploadToastTimerRef: MutableRefObject<number | null>;
-  maxHideTimerRef: MutableRefObject<number | null>;
   previewClickTimerRef: MutableRefObject<number | null>;
   previewRafRef: MutableRefObject<number | null>;
   previewResizeRafRef: MutableRefObject<number | null>;
@@ -79,7 +78,6 @@ export const usePreviewRendererLifecycle = ({
   seekHintTimerRef,
   volumeHintTimerRef,
   uploadToastTimerRef,
-  maxHideTimerRef,
   previewClickTimerRef,
   previewRafRef,
   previewResizeRafRef,
@@ -272,10 +270,6 @@ export const usePreviewRendererLifecycle = ({
       clearWindowTimerRef(seekHintTimerRef);
       clearWindowTimerRef(volumeHintTimerRef);
       clearWindowTimerRef(uploadToastTimerRef);
-      if (maxHideTimerRef.current !== null) {
-        window.clearTimeout(maxHideTimerRef.current);
-        maxHideTimerRef.current = null;
-      }
       if (previewClickTimerRef.current !== null) {
         window.clearTimeout(previewClickTimerRef.current);
         previewClickTimerRef.current = null;
