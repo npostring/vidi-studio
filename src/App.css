@@ -1867,14 +1867,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 340px;
-  max-width: min(340px, calc(100vw - 32px));
+  width: 308px;
+  max-width: min(308px, calc(100vw - 32px));
   box-sizing: border-box;
 }
 
 .color-editor-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px;
+  grid-template-columns: minmax(0, 1fr) 64px;
   gap: 10px;
 }
 
@@ -2024,7 +2024,7 @@ body {
 
 @media (max-width: 560px) {
   .color-popup-advanced {
-    width: min(340px, calc(100vw - 32px));
+    width: min(308px, calc(100vw - 32px));
   }
 
   .color-editor-layout {
