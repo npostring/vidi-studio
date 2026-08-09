@@ -1,33 +1,141 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type AdvancedColorEditorProps = {
   currentColor: number;
   onChange: (next: number) => void;
+  onClose?: () => void;
   colorLabel: string;
   valueLabel: string;
 };
 
-const toHexValue = (color: number) =>
-  color.toString(16).padStart(6, '0').slice(-6).toUpperCase();
+type RgbColor = { r: number; g: number; b: number };
+type HsvColor = { h: number; s: number; v: number };
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+const toHexValue = (color: number) => color.toString(16).padStart(6, '0').slice(-6).toUpperCase();
 
 const parseHexColor = (value: string) => {
   const normalized = value.trim().replace(/^#/, '');
-  return /^[0-9a-f]{6}$/i.test(normalized)
-    ? Number.parseInt(normalized, 16)
-    : null;
+  return /^[0-9a-f]{6}$/i.test(normalized) ? Number.parseInt(normalized, 16) : null;
+};
+
+const colorToRgb = (color: number): RgbColor => ({
+  r: (color >> 16) & 0xff,
+  g: (color >> 8) & 0xff,
+  b: color & 0xff,
+});
+
+const rgbToColor = ({ r, g, b }: RgbColor) => (r << 16) | (g << 8) | b;
+
+const rgbToHsv = ({ r, g, b }: RgbColor): HsvColor => {
+  const red = r / 255;
+  const green = g / 255;
+  const blue = b / 255;
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const delta = max - min;
+  let h = 0;
+
+  if (delta > 0) {
+    if (max === red) h = 60 * (((green - blue) / delta) % 6);
+    else if (max === green) h = 60 * ((blue - red) / delta + 2);
+    else h = 60 * ((red - green) / delta + 4);
+  }
+
+  return {
+    h: h < 0 ? h + 360 : h,
+    s: max === 0 ? 0 : delta / max,
+    v: max,
+  };
+};
+
+const hsvToRgb = ({ h, s, v }: HsvColor): RgbColor => {
+  const hue = ((h % 360) + 360) % 360;
+  const sector = hue / 60;
+  const chroma = v * s;
+  const x = chroma * (1 - Math.abs((sector % 2) - 1));
+  const match = v - chroma;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+
+  if (sector < 1) [red, green, blue] = [chroma, x, 0];
+  else if (sector < 2) [red, green, blue] = [x, chroma, 0];
+  else if (sector < 3) [red, green, blue] = [0, chroma, x];
+  else if (sector < 4) [red, green, blue] = [0, x, chroma];
+  else if (sector < 5) [red, green, blue] = [x, 0, chroma];
+  else [red, green, blue] = [chroma, 0, x];
+
+  return {
+    r: Math.round((red + match) * 255),
+    g: Math.round((green + match) * 255),
+    b: Math.round((blue + match) * 255),
+  };
 };
 
 export function AdvancedColorEditor({
   currentColor,
   onChange,
+  onClose,
   colorLabel,
   valueLabel,
 }: AdvancedColorEditorProps) {
+  const svRef = useRef<HTMLDivElement>(null);
+  const hueRef = useRef<HTMLDivElement>(null);
+  const [draftColor, setDraftColor] = useState(currentColor);
   const [hexValue, setHexValue] = useState(() => toHexValue(currentColor));
+  const [hsv, setHsv] = useState<HsvColor>(() => rgbToHsv(colorToRgb(currentColor)));
+  const rgb = colorToRgb(draftColor);
 
   useEffect(() => {
+    setDraftColor(currentColor);
     setHexValue(toHexValue(currentColor));
+    setHsv(rgbToHsv(colorToRgb(currentColor)));
   }, [currentColor]);
+
+  const applyHsv = (next: HsvColor) => {
+    const normalized = {
+      h: clamp(next.h, 0, 360),
+      s: clamp(next.s, 0, 1),
+      v: clamp(next.v, 0, 1),
+    };
+    const color = rgbToColor(hsvToRgb(normalized));
+    setDraftColor(color);
+    setHsv(normalized);
+    setHexValue(toHexValue(color));
+  };
+
+  const applyRgb = (next: RgbColor) => {
+    const normalized = {
+      r: clamp(Math.round(next.r), 0, 255),
+      g: clamp(Math.round(next.g), 0, 255),
+      b: clamp(Math.round(next.b), 0, 255),
+    };
+    const color = rgbToColor(normalized);
+    setDraftColor(color);
+    setHsv(rgbToHsv(normalized));
+    setHexValue(toHexValue(color));
+  };
+
+  const updateSaturationValue = (clientX: number, clientY: number) => {
+    const rect = svRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    applyHsv({
+      h: hsv.h,
+      s: clamp((clientX - rect.left) / rect.width, 0, 1),
+      v: 1 - clamp((clientY - rect.top) / rect.height, 0, 1),
+    });
+  };
+
+  const updateHue = (clientY: number) => {
+    const rect = hueRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    applyHsv({
+      ...hsv,
+      h: clamp(((clientY - rect.top) / rect.height) * 360, 0, 360),
+    });
+  };
 
   const commitHexValue = (value: string) => {
     const color = parseHexColor(value);
@@ -35,54 +143,120 @@ export function AdvancedColorEditor({
       setHexValue(toHexValue(currentColor));
       return;
     }
-    const normalized = toHexValue(color);
-    setHexValue(normalized);
-    if (color === currentColor) return;
-    onChange(color);
+    setDraftColor(color);
+    setHexValue(toHexValue(color));
+    setHsv(rgbToHsv(colorToRgb(color)));
+  };
+
+  const handleCancel = () => {
+    setDraftColor(currentColor);
+    setHexValue(toHexValue(currentColor));
+    setHsv(rgbToHsv(colorToRgb(currentColor)));
+    onClose?.();
+  };
+
+  const handleConfirm = () => {
+    onChange(draftColor);
+    onClose?.();
+  };
+
+  const handleHueKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(event.key)) return;
+    event.preventDefault();
+    const direction = event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : -1;
+    applyHsv({ ...hsv, h: hsv.h + direction * 5 });
   };
 
   return (
     <div className="color-popup-advanced">
-      <div className="color-popup-color-row">
-        <input
-          className="color-popup-color-input"
-          type="color"
-          value={`#${toHexValue(currentColor)}`}
-          onChange={(e) => {
-            const next = e.currentTarget.value.slice(1).toUpperCase();
-            setHexValue(next);
-            onChange(Number.parseInt(next, 16));
-          }}
-          aria-label={colorLabel}
-        />
-        <label className="color-popup-value">
-          <span className="color-popup-value-label">{valueLabel}</span>
-          <span className="color-popup-value-prefix">#</span>
-          <input
-            className="color-popup-value-input"
-            type="text"
-            inputMode="text"
-            spellCheck={false}
-            maxLength={6}
-            value={hexValue}
-            onChange={(e) => {
-              const next = e.currentTarget.value
-                .replace(/[^0-9a-f]/gi, '')
-                .slice(0, 6)
-                .toUpperCase();
-              setHexValue(next);
-              if (next.length === 6) onChange(Number.parseInt(next, 16));
+      <div className="color-editor-layout">
+        <div className="color-editor-picker">
+          <div
+            ref={svRef}
+            className="color-editor-sv"
+            style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))` }}
+            role="slider"
+            aria-label={`${colorLabel} saturation and brightness`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(hsv.s * 100)}
+            tabIndex={0}
+            onPointerDown={event => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              updateSaturationValue(event.clientX, event.clientY);
             }}
-            onBlur={(e) => commitHexValue(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commitHexValue(e.currentTarget.value);
-              }
+            onPointerMove={event => {
+              if (event.buttons > 0) updateSaturationValue(event.clientX, event.clientY);
             }}
-            aria-label={valueLabel}
-          />
-        </label>
+          >
+            <span
+              className="color-editor-sv-thumb"
+              style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
+            />
+          </div>
+          <div
+            ref={hueRef}
+            className="color-editor-hue"
+            role="slider"
+            aria-label={`${colorLabel} hue`}
+            aria-valuemin={0}
+            aria-valuemax={360}
+            aria-valuenow={Math.round(hsv.h)}
+            tabIndex={0}
+            onKeyDown={handleHueKeyDown}
+            onPointerDown={event => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              updateHue(event.clientY);
+            }}
+            onPointerMove={event => {
+              if (event.buttons > 0) updateHue(event.clientY);
+            }}
+          >
+            <span className="color-editor-hue-thumb" style={{ top: `${(hsv.h / 360) * 100}%` }} />
+          </div>
+        </div>
+        <div className="color-editor-values">
+          <label className="color-editor-hex">
+            <span>{valueLabel}</span>
+            <input
+              type="text"
+              inputMode="text"
+              spellCheck={false}
+              maxLength={7}
+              value={`#${hexValue}`}
+              onChange={event => {
+                const next = event.currentTarget.value.replace(/[^#0-9a-f]/gi, '').slice(0, 7).toUpperCase();
+                setHexValue(next.replace(/^#/, ''));
+                if (next.replace(/^#/, '').length === 6) commitHexValue(next);
+              }}
+              onBlur={event => commitHexValue(event.currentTarget.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  commitHexValue(event.currentTarget.value);
+                }
+              }}
+              aria-label={valueLabel}
+            />
+          </label>
+          {(['r', 'g', 'b'] as const).map(channel => (
+            <label className="color-editor-number" key={channel}>
+              <span>{channel.toUpperCase()}</span>
+              <input
+                type="number"
+                min={0}
+                max={255}
+                value={rgb[channel]}
+                onChange={event => applyRgb({ ...rgb, [channel]: Number(event.currentTarget.value) })}
+                aria-label={`${colorLabel} ${channel.toUpperCase()}`}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="color-editor-actions">
+        <button type="button" className="color-editor-action color-editor-action--confirm" onClick={handleConfirm}>OK</button>
+        <button type="button" className="color-editor-action color-editor-action--cancel" onClick={handleCancel}>キャンセル</button>
       </div>
     </div>
   );

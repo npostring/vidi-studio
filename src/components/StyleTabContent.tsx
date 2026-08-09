@@ -1,6 +1,8 @@
 import type { ChangeEvent, MutableRefObject, ReactNode } from 'react';
 import type { MarkerShape, NoteAnimationStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
+import { ColorPalette } from './ColorPalette';
+import { AnchoredColorPopup } from './AnchoredColorPopup';
 import { NumberScrubber } from './NumberScrubber';
 
 type StyleTabContentProps = {
@@ -23,6 +25,8 @@ type StyleTabContentProps = {
   setAllTrackColorAdvancedOpen: React.Dispatch<React.SetStateAction<boolean>>;
   allTrackColorAdvancedOpen: boolean;
   colorPickerPalette: number[];
+  customColorSlots: Array<number | null>;
+  saveCustomColor: (slot: number, color: number | null) => void;
   toHexColor: (n: number) => string;
   applyGlobalTrackColor: (forcedColor?: number) => void;
   renderAdvancedColorEditor: (
@@ -30,8 +34,8 @@ type StyleTabContentProps = {
     onChange: (next: number) => void,
     colorLabel: string,
     valueLabel: string,
+    onClose?: () => void,
   ) => ReactNode;
-  selectedTrackId: number | null;
   bgColorControlRef: MutableRefObject<HTMLDivElement | null>;
   hasBackgroundImage: boolean;
   setBgPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -70,10 +74,11 @@ export function StyleTabContent({
   setAllTrackColorAdvancedOpen,
   allTrackColorAdvancedOpen,
   colorPickerPalette,
+  customColorSlots,
+  saveCustomColor,
   toHexColor,
   applyGlobalTrackColor,
   renderAdvancedColorEditor,
-  selectedTrackId,
   bgColorControlRef,
   hasBackgroundImage,
   setBgPickerOpen,
@@ -226,33 +231,20 @@ export function StyleTabContent({
                   })}
                 />
                 {allTrackColorPickerOpen && (
-                  <div className="all-track-color-popup">
-                    <div className="all-track-color-palette">
-                      {colorPickerPalette.map(c => (
-                        <button
-                          key={c}
-                          className="color-swatch"
-                          style={{ background: toHexColor(c) }}
-                          onClick={() => applyGlobalTrackColor(c)}
-                        />
-                      ))}
-                    </div>
-                    <button
-                      className={`color-popup-toggle${allTrackColorAdvancedOpen ? ' open' : ''}`}
-                      onClick={() => setAllTrackColorAdvancedOpen(v => !v)}
-                    >
-                      <span>{allTrackColorAdvancedOpen ? '−' : '+'}</span>
-                      <span>Custom Color</span>
-                    </button>
-                    {allTrackColorAdvancedOpen && (
-                      renderAdvancedColorEditor(
-                        options.trackColors?.[selectedTrackId ?? 0] ?? colorPickerPalette[0],
-                        applyGlobalTrackColor,
-                        'All track color',
-                        'Hex color',
-                      )
-                    )}
-                  </div>
+                  <AnchoredColorPopup anchorRef={allTrackColorControlRef} className="all-track-color-popup">
+                    <ColorPalette
+                      palette={colorPickerPalette}
+                      currentColor={allTrackColorSwatch}
+                      customColorSlots={customColorSlots}
+                      toHexColor={toHexColor}
+                      onSelectColor={applyGlobalTrackColor}
+                      saveCustomColor={saveCustomColor}
+                      customColorAdvancedOpen={allTrackColorAdvancedOpen}
+                      setCustomColorAdvancedOpen={setAllTrackColorAdvancedOpen}
+                      renderAdvancedColorEditor={renderAdvancedColorEditor}
+                      colorLabel="All track color"
+                    />
+                  </AnchoredColorPopup>
                 )}
               </div>
             </div>
@@ -284,33 +276,20 @@ export function StyleTabContent({
                   }}
                 />
                 {bgPickerOpen && (
-                  <div className="color-popup color-popup--down-out-left" onClick={e => e.stopPropagation()}>
-                    <div className="color-popup-palette">
-                      {bgPalette.map(c => (
-                        <button
-                          key={c}
-                          className={`color-swatch${options.backgroundColor === c ? ' active' : ''}`}
-                          style={{ background: toHexColor(c) }}
-                          onClick={() => { setOptions(prev => ({ ...prev, backgroundColor: c })); }}
-                        />
-                      ))}
-                    </div>
-                    <button
-                      className={`color-popup-toggle${bgPickerAdvancedOpen ? ' open' : ''}`}
-                      onClick={() => setBgPickerAdvancedOpen(v => !v)}
-                    >
-                      <span>{bgPickerAdvancedOpen ? '−' : '+'}</span>
-                      <span>Custom Color</span>
-                    </button>
-                    {bgPickerAdvancedOpen && (
-                      renderAdvancedColorEditor(
-                        options.backgroundColor,
-                        color => setOptions(prev => ({ ...prev, backgroundColor: color })),
-                        'Background color',
-                        'Hex color',
-                      )
-                    )}
-                  </div>
+                  <AnchoredColorPopup anchorRef={bgColorControlRef} className="color-popup">
+                    <ColorPalette
+                      palette={bgPalette}
+                      currentColor={options.backgroundColor}
+                      customColorSlots={customColorSlots}
+                      toHexColor={toHexColor}
+                      onSelectColor={color => setOptions(prev => ({ ...prev, backgroundColor: color }))}
+                      saveCustomColor={saveCustomColor}
+                      customColorAdvancedOpen={bgPickerAdvancedOpen}
+                      setCustomColorAdvancedOpen={setBgPickerAdvancedOpen}
+                      renderAdvancedColorEditor={renderAdvancedColorEditor}
+                      colorLabel="Background color"
+                    />
+                  </AnchoredColorPopup>
                 )}
               </div>
             </div>
@@ -396,33 +375,20 @@ export function StyleTabContent({
                       }}
                     />
                     {playheadColorPickerOpen && (
-                      <div className="color-popup color-popup--down-out-left" onClick={e => e.stopPropagation()}>
-                        <div className="color-popup-palette">
-                          {colorPickerPalette.map(c => (
-                            <button
-                              key={c}
-                              className={`color-swatch${(options.playheadColor ?? 0xffffff) === c ? ' active' : ''}`}
-                              style={{ background: toHexColor(c) }}
-                              onClick={() => setOptions(prev => ({ ...prev, playheadColor: c }))}
-                            />
-                          ))}
-                        </div>
-                        <button
-                          className={`color-popup-toggle${playheadColorAdvancedOpen ? ' open' : ''}`}
-                          onClick={() => setPlayheadColorAdvancedOpen(v => !v)}
-                        >
-                          <span>{playheadColorAdvancedOpen ? '−' : '+'}</span>
-                          <span>Custom Color</span>
-                        </button>
-                        {playheadColorAdvancedOpen && (
-                          renderAdvancedColorEditor(
-                            options.playheadColor ?? 0xffffff,
-                            color => setOptions(prev => ({ ...prev, playheadColor: color })),
-                            'Playhead color',
-                            'Hex color',
-                          )
-                        )}
-                      </div>
+                      <AnchoredColorPopup anchorRef={playheadColorControlRef} className="color-popup">
+                        <ColorPalette
+                          palette={colorPickerPalette}
+                          currentColor={options.playheadColor ?? 0xffffff}
+                          customColorSlots={customColorSlots}
+                          toHexColor={toHexColor}
+                          onSelectColor={color => setOptions(prev => ({ ...prev, playheadColor: color }))}
+                          saveCustomColor={saveCustomColor}
+                          customColorAdvancedOpen={playheadColorAdvancedOpen}
+                          setCustomColorAdvancedOpen={setPlayheadColorAdvancedOpen}
+                          renderAdvancedColorEditor={renderAdvancedColorEditor}
+                          colorLabel="Playhead color"
+                        />
+                      </AnchoredColorPopup>
                     )}
                   </div>
                 </div>

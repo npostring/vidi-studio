@@ -66,23 +66,24 @@ export const usePopoverDismiss = ({
     const onPointerDown = (ev: PointerEvent) => {
       const target = ev.target as Element | null;
       if (!target) return;
+      const inFixedColorPopup = !!target.closest('.color-popup--fixed-anchor');
 
-      if (bgPickerOpen && bgColorControlRef.current && !bgColorControlRef.current.contains(target)) {
+      if (bgPickerOpen && bgColorControlRef.current && !bgColorControlRef.current.contains(target) && !inFixedColorPopup) {
         setBgPickerOpen(false);
         setBgPickerAdvancedOpen(false);
       }
 
-      if (allTrackColorPickerOpen && allTrackColorControlRef.current && !allTrackColorControlRef.current.contains(target)) {
+      if (allTrackColorPickerOpen && allTrackColorControlRef.current && !allTrackColorControlRef.current.contains(target) && !inFixedColorPopup) {
         setAllTrackColorPickerOpen(false);
         setAllTrackColorAdvancedOpen(false);
       }
 
-      if (playheadColorPickerOpen && playheadColorControlRef.current && !playheadColorControlRef.current.contains(target)) {
+      if (playheadColorPickerOpen && playheadColorControlRef.current && !playheadColorControlRef.current.contains(target) && !inFixedColorPopup) {
         setPlayheadColorPickerOpen(false);
         setPlayheadColorAdvancedOpen(false);
       }
 
-      if (particleColorPickerOpen && particleColorControlRef.current && !particleColorControlRef.current.contains(target)) {
+      if (particleColorPickerOpen && particleColorControlRef.current && !particleColorControlRef.current.contains(target) && !inFixedColorPopup) {
         setParticleColorPickerOpen(false);
         setParticleColorAdvancedOpen(false);
       }

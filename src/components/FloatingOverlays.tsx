@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import type { TrackSetting } from '../core/settings/settingsSchema';
+import { ColorPalette } from './ColorPalette';
 
 const EmojiPicker = lazy(async () => {
   const mod = await import('emoji-picker-react');
@@ -10,8 +10,9 @@ const EmojiPicker = lazy(async () => {
 type FloatingOverlaysProps = {
   colorPickerTrack: number | null;
   colorPickerPos: { x: number; y: number } | null;
-  trackSettings: Record<number, TrackSetting>;
   colorPickerPalette: number[];
+  customColorSlots: Array<number | null>;
+  saveCustomColor: (slot: number, color: number | null) => void;
   toHexColor: (n: number) => string;
   setTrackColor: (trackId: number, color: number) => void;
   setColorPickerTrack: (value: number | null) => void;
@@ -24,6 +25,7 @@ type FloatingOverlaysProps = {
     onChange: (next: number) => void,
     colorLabel: string,
     valueLabel: string,
+    onClose?: () => void,
   ) => ReactNode;
   markerEmojiPickerOpen: boolean;
   markerEmojiPickerPos: { x: number; y: number } | null;
@@ -96,8 +98,9 @@ function renderMarkdownish(text: string) {
 export function FloatingOverlays({
   colorPickerTrack,
   colorPickerPos,
-  trackSettings,
   colorPickerPalette,
+  customColorSlots,
+  saveCustomColor,
   toHexColor,
   setTrackColor,
   setColorPickerTrack,
@@ -132,36 +135,23 @@ export function FloatingOverlays({
           style={{ left: colorPickerPos.x, top: colorPickerPos.y }}
           onClick={e => e.stopPropagation()}
         >
-          <div className="color-popup-palette">
-            {colorPickerPalette.map(c => (
-              <button
-                key={c}
-                className={`color-swatch${trackSettings[colorPickerTrack]?.color === c ? ' active' : ''}`}
-                style={{ background: toHexColor(c) }}
-                onClick={() => {
-                  setTrackColor(colorPickerTrack, c);
-                  setColorPickerTrack(null);
-                  setColorPickerPos(null);
-                  setTrackColorAdvancedOpen(false);
-                }}
-              />
-            ))}
-          </div>
-          <button
-            className={`color-popup-toggle${trackColorAdvancedOpen ? ' open' : ''}`}
-            onClick={() => setTrackColorAdvancedOpen(v => !v)}
-          >
-            <span>{trackColorAdvancedOpen ? '−' : '+'}</span>
-            <span>Custom Color</span>
-          </button>
-          {trackColorAdvancedOpen && (
-            renderAdvancedColorEditor(
-              colorPickerTrack === null ? colorPickerPalette[0] : getResolvedTrackSetting(colorPickerTrack).color,
-              color => setTrackColor(colorPickerTrack, color),
-              'Track color',
-              'Hex color',
-            )
-          )}
+          <ColorPalette
+            palette={colorPickerPalette}
+            currentColor={getResolvedTrackSetting(colorPickerTrack).color}
+            customColorSlots={customColorSlots}
+            toHexColor={toHexColor}
+            onSelectColor={color => {
+              setTrackColor(colorPickerTrack, color);
+              setColorPickerTrack(null);
+              setColorPickerPos(null);
+              setTrackColorAdvancedOpen(false);
+            }}
+            saveCustomColor={saveCustomColor}
+            customColorAdvancedOpen={trackColorAdvancedOpen}
+            setCustomColorAdvancedOpen={setTrackColorAdvancedOpen}
+            renderAdvancedColorEditor={renderAdvancedColorEditor}
+            colorLabel="Track color"
+          />
         </div>
       )}
       {markerEmojiPickerOpen && markerEmojiPickerPos && (
