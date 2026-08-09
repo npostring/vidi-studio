@@ -1,6 +1,8 @@
 import type { MutableRefObject, ReactNode } from 'react';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
+import { ColorPalette } from './ColorPalette';
+import { AnchoredColorPopup } from './AnchoredColorPopup';
 import { NumberScrubber } from './NumberScrubber';
 
 type TrackListItem = {
@@ -34,13 +36,15 @@ type FxTabContentProps = {
   particleColorAdvancedOpen: boolean;
   setParticleColorAdvancedOpen: React.Dispatch<React.SetStateAction<boolean>>;
   colorPickerPalette: number[];
+  customColorSlots: Array<number | null>;
+  saveCustomColor: (slot: number, color: number | null) => void;
   toHexColor: (n: number) => string;
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string,
+    colorLabel: string,
+    valueLabel: string,
+    onClose?: () => void,
   ) => ReactNode;
 };
 
@@ -70,6 +74,8 @@ export function FxTabContent({
   particleColorAdvancedOpen,
   setParticleColorAdvancedOpen,
   colorPickerPalette,
+  customColorSlots,
+  saveCustomColor,
   toHexColor,
   renderAdvancedColorEditor,
 }: FxTabContentProps) {
@@ -287,33 +293,20 @@ export function FxTabContent({
                     }}
                   />
                   {particleColorPickerOpen && (
-                    <div className="color-popup color-popup--down-out-left" onClick={e => e.stopPropagation()}>
-                      <div className="color-popup-palette">
-                        {colorPickerPalette.map(c => (
-                          <button
-                            key={c}
-                            className={`color-swatch${(options.ambientParticleColor ?? 0xffffff) === c ? ' active' : ''}`}
-                            style={{ background: toHexColor(c) }}
-                            onClick={() => setOptions(prev => ({ ...prev, ambientParticleColor: c }))}
-                          />
-                        ))}
-                      </div>
-                      <button
-                        className={`color-popup-toggle${particleColorAdvancedOpen ? ' open' : ''}`}
-                        onClick={() => setParticleColorAdvancedOpen(v => !v)}
-                      >
-                        <span>{particleColorAdvancedOpen ? '−' : '+'}</span>
-                        <span>Custom Color</span>
-                      </button>
-                      {particleColorAdvancedOpen && (
-                        renderAdvancedColorEditor(
-                          options.ambientParticleColor ?? 0xffffff,
-                          color => setOptions(prev => ({ ...prev, ambientParticleColor: color })),
-                          'Particle color wheel',
-                          'Brightness',
-                        )
-                      )}
-                    </div>
+                    <AnchoredColorPopup anchorRef={particleColorControlRef} className="color-popup">
+                      <ColorPalette
+                        palette={colorPickerPalette}
+                        currentColor={options.ambientParticleColor ?? 0xffffff}
+                        customColorSlots={customColorSlots}
+                        toHexColor={toHexColor}
+                        onSelectColor={color => setOptions(prev => ({ ...prev, ambientParticleColor: color }))}
+                        saveCustomColor={saveCustomColor}
+                        customColorAdvancedOpen={particleColorAdvancedOpen}
+                        setCustomColorAdvancedOpen={setParticleColorAdvancedOpen}
+                        renderAdvancedColorEditor={renderAdvancedColorEditor}
+                        colorLabel="Particle color"
+                      />
+                    </AnchoredColorPopup>
                   )}
                 </div>
               </div>

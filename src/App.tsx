@@ -54,8 +54,10 @@ import { useResetOnCtrlClick } from './hooks/useResetOnCtrlClick'
 import { useInputGateNode } from './hooks/useInputGateNode'
 import { useShellDismiss } from './hooks/useShellDismiss'
 import { useAppLayoutProps } from './hooks/useAppLayoutProps'
+import { useCustomColorPalette } from './hooks/useCustomColorPalette'
 import { clamp } from './utils/number'
 import type { ExportFormat } from './core/settings/settingsSchema'
+import { DEV_AUDIO_FILE, DEV_MIDI_FILE, DEV_MODE_ENABLED } from './app/devMode'
 
 const createPreviewRenderer = async (options: PreviewRenderOptions) => {
   const mod = await import('./core/engine/VidiRenderer');
@@ -103,8 +105,10 @@ function App() {
   const [uiLang] = useState<UiLang>(detectUiLang);
   const [isMobileClient, setIsMobileClient] = useState(false);
   const [supportsMp4Export] = useState(detectSupportsMp4Export);
+  const defaultMediaLoadedRef = useRef(false);
   const text = UI_TEXT[uiLang];
   const tip = useCallback((en: string, ja: string) => (uiLang === 'ja' ? ja : en), [uiLang]);
+  const { customColorSlots, saveCustomColor } = useCustomColorPalette();
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mobileMedia = window.matchMedia('(max-width: 900px), (pointer: coarse)');
@@ -424,16 +428,16 @@ function App() {
   const renderAdvancedColorEditor = (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName = 'color-popup-wheel',
+    colorLabel: string,
+    valueLabel: string,
+    onClose?: () => void,
   ) => (
     <AdvancedColorEditor
       currentColor={currentColor}
       onChange={onChange}
-      wheelLabel={wheelLabel}
-      brightnessLabel={brightnessLabel}
-      wheelClassName={wheelClassName}
+      onClose={onClose}
+      colorLabel={colorLabel}
+      valueLabel={valueLabel}
     />
   );
 
@@ -689,6 +693,8 @@ function App() {
     handlePreviewFileDragOver,
     handlePreviewFileDragLeave,
     handlePreviewFileDrop,
+    processAudioFile,
+    processMidiFile,
   } = useMediaImport({
     audioFile,
     setAudioFile,
@@ -729,6 +735,33 @@ function App() {
     setMidiDropActive,
     setPreviewFileDropActive,
   });
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !DEV_MODE_ENABLED || defaultMediaLoadedRef.current) return;
+    defaultMediaLoadedRef.current = true;
+
+    const loadDevAsset = async (fileName: string, type: string) => {
+      const encodedPath = fileName
+        .split('/')
+        .map(segment => encodeURIComponent(segment))
+        .join('/');
+      const response = await fetch(`${import.meta.env.BASE_URL}${encodedPath}`);
+      if (!response.ok) {
+        throw new Error(`Failed to load development asset: ${fileName} (${response.status})`);
+      }
+      const blob = await response.blob();
+      return new File([blob], fileName.split('/').pop() || fileName, { type });
+    };
+
+    const loadDefaultMedia = async () => {
+      const midiFile = await loadDevAsset(DEV_MIDI_FILE, 'audio/midi');
+      const audioFile = await loadDevAsset(DEV_AUDIO_FILE, 'audio/mpeg');
+      await processMidiFile(midiFile);
+      await processAudioFile(audioFile);
+    };
+
+    void loadDefaultMedia().catch(error => reportError('Development media load', error));
+  }, [defaultMediaLoadedRef, processAudioFile, processMidiFile, reportError]);
 
   const {
     togglePlay,
@@ -1067,6 +1100,8 @@ function App() {
     setAllTrackColorAdvancedOpen,
     allTrackColorAdvancedOpen,
     colorPickerPalette: COLOR_PICKER_PALETTE,
+    customColorSlots,
+    saveCustomColor,
     applyGlobalTrackColor,
     renderAdvancedColorEditor,
     bgColorControlRef,
@@ -1133,7 +1168,6 @@ function App() {
     startPaneResizeRight: startPaneResize('right'),
     colorPickerTrack,
     colorPickerPos,
-    trackSettings,
     setTrackColor: setTrackColorAndOptions,
     setColorPickerTrack,
     setColorPickerPos,

@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { AppLayoutProps } from '../components/AppLayout';
 import type { MarkerShape, NoteLineStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
-import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution, TrackSetting } from '../core/settings/settingsSchema';
+import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
 import type { PresetDef, PresetMenuKey } from '../app/presets';
 import type { MidiData } from '../core/audio/MidiParser';
 
@@ -134,13 +134,15 @@ type Args = {
   setAllTrackColorAdvancedOpen: React.Dispatch<React.SetStateAction<boolean>>;
   allTrackColorAdvancedOpen: boolean;
   colorPickerPalette: number[];
+  customColorSlots: Array<number | null>;
+  saveCustomColor: (slot: number, color: number | null) => void;
   applyGlobalTrackColor: (forcedColor?: number) => void;
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string
+    colorLabel: string,
+    valueLabel: string,
+    onClose?: () => void,
   ) => React.ReactNode;
   bgColorControlRef: React.MutableRefObject<HTMLDivElement | null>;
   hasBackgroundImage: boolean;
@@ -198,7 +200,6 @@ type Args = {
   startPaneResizeRight: (e: React.PointerEvent<HTMLDivElement>) => void;
   colorPickerTrack: number | null;
   colorPickerPos: { x: number; y: number } | null;
-  trackSettings: Record<number, TrackSetting>;
   setTrackColor: (trackId: number, color: number) => void;
   setColorPickerTrack: (value: number | null) => void;
   setColorPickerPos: (value: { x: number; y: number } | null) => void;
@@ -362,10 +363,11 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       setAllTrackColorAdvancedOpen: args.setAllTrackColorAdvancedOpen,
       allTrackColorAdvancedOpen: args.allTrackColorAdvancedOpen,
       colorPickerPalette: args.colorPickerPalette,
+      customColorSlots: args.customColorSlots,
+      saveCustomColor: args.saveCustomColor,
       toHexColor: args.toHexColor,
       applyGlobalTrackColor: args.applyGlobalTrackColor,
       renderAdvancedColorEditor: args.renderAdvancedColorEditor,
-      selectedTrack: args.selectedTrack,
       bgColorControlRef: args.bgColorControlRef,
       hasBackgroundImage: args.hasBackgroundImage,
       setBgPickerOpen: args.setBgPickerOpen,
@@ -428,8 +430,9 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
     overlaysProps: {
       colorPickerTrack: args.colorPickerTrack,
       colorPickerPos: args.colorPickerPos,
-      trackSettings: args.trackSettings,
       colorPickerPalette: args.colorPickerPalette,
+      customColorSlots: args.customColorSlots,
+      saveCustomColor: args.saveCustomColor,
       toHexColor: args.toHexColor,
       setTrackColor: args.setTrackColor,
       setColorPickerTrack: args.setColorPickerTrack,

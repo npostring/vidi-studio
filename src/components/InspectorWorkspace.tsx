@@ -31,16 +31,17 @@ type InspectorWorkspaceProps = {
   setAllTrackColorAdvancedOpen: React.Dispatch<React.SetStateAction<boolean>>;
   allTrackColorAdvancedOpen: boolean;
   colorPickerPalette: number[];
+  customColorSlots: Array<number | null>;
+  saveCustomColor: (slot: number, color: number | null) => void;
   toHexColor: (n: number) => string;
   applyGlobalTrackColor: (forcedColor?: number) => void;
   renderAdvancedColorEditor: (
     currentColor: number,
     onChange: (next: number) => void,
-    wheelLabel: string,
-    brightnessLabel: string,
-    wheelClassName?: string
+    colorLabel: string,
+    valueLabel: string,
+    onClose?: () => void,
   ) => React.ReactNode;
-  selectedTrack: number | null;
   bgColorControlRef: MutableRefObject<HTMLDivElement | null>;
   hasBackgroundImage: boolean;
   setBgPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -126,10 +127,11 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     setAllTrackColorAdvancedOpen,
     allTrackColorAdvancedOpen,
     colorPickerPalette,
+    customColorSlots,
+    saveCustomColor,
     toHexColor,
     applyGlobalTrackColor,
     renderAdvancedColorEditor,
-    selectedTrack,
     bgColorControlRef,
     hasBackgroundImage,
     setBgPickerOpen,
@@ -224,10 +226,11 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 setAllTrackColorAdvancedOpen={setAllTrackColorAdvancedOpen}
                 allTrackColorAdvancedOpen={allTrackColorAdvancedOpen}
                 colorPickerPalette={colorPickerPalette}
+                customColorSlots={customColorSlots}
+                saveCustomColor={saveCustomColor}
                 toHexColor={toHexColor}
                 applyGlobalTrackColor={applyGlobalTrackColor}
                 renderAdvancedColorEditor={renderAdvancedColorEditor}
-                selectedTrackId={selectedTrack}
                 bgColorControlRef={bgColorControlRef}
                 hasBackgroundImage={hasBackgroundImage}
                 setBgPickerOpen={setBgPickerOpen}
@@ -273,6 +276,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 particleColorAdvancedOpen={particleColorAdvancedOpen}
                 setParticleColorAdvancedOpen={setParticleColorAdvancedOpen}
                 colorPickerPalette={colorPickerPalette}
+                customColorSlots={customColorSlots}
+                saveCustomColor={saveCustomColor}
                 toHexColor={toHexColor}
                 renderAdvancedColorEditor={renderAdvancedColorEditor}
               />
