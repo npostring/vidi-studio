@@ -28,6 +28,7 @@ export function useAppRefs(options: PreviewRenderOptions) {
   const togglePlayRef = useRef<(() => void) | null>(null);
   const playHintTimerRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioGainRef = useRef<GainNode | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
   const bgColorControlRef = useRef<HTMLDivElement>(null);
@@ -46,7 +47,6 @@ export function useAppRefs(options: PreviewRenderOptions) {
   const pitchSliderRef = useRef(0.5);
   const seekHintTimerRef = useRef<number | null>(null);
   const volumeHintTimerRef = useRef<number | null>(null);
-  const settingsImportRef = useRef<HTMLInputElement>(null);
   const previewRafRef = useRef<number | null>(null);
   const timelineBootstrappedRef = useRef(false);
   const previewResizeRafRef = useRef<number | null>(null);
@@ -80,6 +80,7 @@ export function useAppRefs(options: PreviewRenderOptions) {
     togglePlayRef,
     playHintTimerRef,
     audioCtxRef,
+    audioGainRef,
     previewRef,
     appShellRef,
     bgColorControlRef,
@@ -98,7 +99,6 @@ export function useAppRefs(options: PreviewRenderOptions) {
     pitchSliderRef,
     seekHintTimerRef,
     volumeHintTimerRef,
-    settingsImportRef,
     previewRafRef,
     timelineBootstrappedRef,
     previewResizeRafRef,

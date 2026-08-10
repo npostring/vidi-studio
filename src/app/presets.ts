@@ -1,9 +1,11 @@
 import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
 import { DEFAULT_TRACK_COLORS } from '../core/engine/colorConstants';
-import type { AspectPreset, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
+import type { AspectPreset, ExportFps, PersistedSettingsV4, ShortEdgeResolution, TrackColorSource } from '../core/settings/settingsSchema';
 import { PREVIEW_BASE_ASPECT } from '../core/config/defaults';
 
 export const TRACK_COLORS_UI = [...DEFAULT_TRACK_COLORS];
+export const TRACK_COLOR_SET_SIZE = 8;
+export const DEFAULT_TRACK_COLOR_SET = TRACK_COLORS_UI.slice(0, TRACK_COLOR_SET_SIZE);
 
 export const COLOR_PICKER_PALETTE = [
   0xef4444, 0xf97316, 0xeab308, 0xb9e52b, 0x84cc16,
@@ -40,13 +42,17 @@ export type PresetKey =
   | 'candy_orbit'
   | 'ink_drop'
   | 'morning_sky';
-export type PresetMenuKey = PresetKey | 'custom';
+export type SavedPresetKey = `saved:${string}`;
+export type PresetMenuKey = PresetKey | SavedPresetKey;
 export type PresetDef = {
   label: string;
   labelJa: string;
   options: Partial<PreviewRenderOptions>;
+  settings?: PersistedSettingsV4;
   palette?: number[];
   markerShape?: MarkerShape;
+  trackColorSource?: TrackColorSource;
+  trackColorSet?: number[];
 };
 
 export const PRESET_ORDER: PresetKey[] = [

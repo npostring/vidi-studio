@@ -4,6 +4,7 @@ type TrackRowProps = {
   index: number;
   trackName: string;
   colorHex: string;
+  foregroundColor: string;
   isSelected: boolean;
   isDragging: boolean;
   isDropTarget: boolean;
@@ -25,6 +26,7 @@ export function TrackRow({
   index,
   trackName,
   colorHex,
+  foregroundColor,
   isSelected,
   isDragging,
   isDropTarget,
@@ -53,7 +55,7 @@ export function TrackRow({
     >
       <div
         className="track-color-bar track-color-trigger"
-        style={{ background: colorHex }}
+        style={{ background: colorHex, color: foregroundColor }}
         onClick={onColorClick}
       >
         <span className="track-number">{index + 1}</span>

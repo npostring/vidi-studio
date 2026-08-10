@@ -1,10 +1,9 @@
-import { useCallback, type ChangeEvent } from 'react';
+import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { DEFAULT_VOLUME, MUTE_STORAGE_KEY, VOLUME_STORAGE_KEY } from '../app/appConstants';
-import { EXPORT_BITRATE_PRESETS } from '../app/presets';
+import { DEFAULT_TRACK_COLOR_SET, EXPORT_BITRATE_PRESETS } from '../app/presets';
 import { scrollSpeedFromSlider, sliderFromScrollSpeed } from '../app/previewMath';
 import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
-import type { PresetDef, PresetMenuKey } from '../app/presets';
 import { useAppPersistence } from './useAppPersistence';
 import { buildPersistedSettingsV4, migratePersistedSettings } from '../core/settings/migrateSettings';
 import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
@@ -16,15 +15,9 @@ import {
   type PersistedSettingsV4,
   type SettingsTab,
   type ShortEdgeResolution,
+  type TrackColorSource,
   type TrackSetting,
 } from '../core/settings/settingsSchema';
-
-type StatusText = {
-  statusSettingsExported: string;
-  statusSettingsExportError: (message: string) => string;
-  statusSettingsImported: (fileName: string) => string;
-  statusSettingsImportError: (message: string) => string;
-};
 
 type UseSettingsPersistenceArgs = {
   options: PreviewRenderOptions;
@@ -41,6 +34,8 @@ type UseSettingsPersistenceArgs = {
   exportBitrateMbps: number;
   exportFps: ExportFps;
   exportFormat: ExportFormat;
+  trackColorSource: TrackColorSource;
+  customTrackColors: number[];
   setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
   setDefaultMarkerShape: Dispatch<SetStateAction<MarkerShape>>;
   setTrackSettings: Dispatch<SetStateAction<Record<number, TrackSetting>>>;
@@ -55,14 +50,9 @@ type UseSettingsPersistenceArgs = {
   setExportBitrateMbps: Dispatch<SetStateAction<number>>;
   setExportFps: Dispatch<SetStateAction<ExportFps>>;
   setExportFormat: Dispatch<SetStateAction<ExportFormat>>;
-  setStatusMessage: Dispatch<SetStateAction<string>>;
-  setCustomPresetDef: Dispatch<SetStateAction<PresetDef | null>>;
-  setActivePreset: Dispatch<SetStateAction<PresetMenuKey>>;
-  setPresetMenuOpen: Dispatch<SetStateAction<boolean>>;
-  reportError: (context: string, error: unknown) => void;
-  buildCustomPresetDefFromPersisted: (persisted: PersistedSettingsV4) => PresetDef;
+  setTrackColorSource: Dispatch<SetStateAction<TrackColorSource>>;
+  setCustomTrackColors: Dispatch<SetStateAction<number[]>>;
   clamp: (value: number, min: number, max: number) => number;
-  text: StatusText;
 };
 
 export const useSettingsPersistence = ({
@@ -80,6 +70,8 @@ export const useSettingsPersistence = ({
   exportBitrateMbps,
   exportFps,
   exportFormat,
+  trackColorSource,
+  customTrackColors,
   setOptions,
   setDefaultMarkerShape,
   setTrackSettings,
@@ -94,14 +86,9 @@ export const useSettingsPersistence = ({
   setExportBitrateMbps,
   setExportFps,
   setExportFormat,
-  setStatusMessage,
-  setCustomPresetDef,
-  setActivePreset,
-  setPresetMenuOpen,
-  reportError,
-  buildCustomPresetDefFromPersisted,
+  setTrackColorSource,
+  setCustomTrackColors,
   clamp,
-  text,
 }: UseSettingsPersistenceArgs) => {
   const applyPersistedSettings = useCallback((persisted: PersistedSettingsV4) => {
     const restoredOptions = { ...persisted.options };
@@ -134,6 +121,8 @@ export const useSettingsPersistence = ({
     setExportBitrateMbps(resolvedBitrate);
     setExportFps(persisted.exportFps === 30 ? 30 : 60);
     setExportFormat(persisted.exportFormat === 'webm' ? 'webm' : 'mp4');
+    setTrackColorSource(persisted.trackColorSource ?? 'preset');
+    setCustomTrackColors(persisted.trackColorSet?.length ? persisted.trackColorSet : DEFAULT_TRACK_COLOR_SET);
   }, [
     clamp,
     setActiveSettingsTab,
@@ -149,6 +138,8 @@ export const useSettingsPersistence = ({
     setScrollSlider,
     setShortEdgeResolution,
     setTrackSettings,
+    setTrackColorSource,
+    setCustomTrackColors,
     setVolume,
   ]);
 
@@ -167,6 +158,8 @@ export const useSettingsPersistence = ({
     exportBitrateMbps,
     exportFps,
     exportFormat,
+    trackColorSource,
+    trackColorSet: customTrackColors,
   }), [
     options,
     aspectPreset,
@@ -182,6 +175,8 @@ export const useSettingsPersistence = ({
     exportBitrateMbps,
     exportFps,
     exportFormat,
+    trackColorSource,
+    customTrackColors,
   ]);
 
   useAppPersistence({
@@ -191,62 +186,13 @@ export const useSettingsPersistence = ({
     applyPersistedSettings,
     migratePersistedSettings,
     serializeCurrentSettings,
-    volume,
-    isMuted,
     setVolume,
     setIsMuted,
     clamp,
   });
 
-  const exportSettingsJson = useCallback(() => {
-    try {
-      const blob = new Blob([JSON.stringify(serializeCurrentSettings(), null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `vidi-settings-${Date.now()}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setStatusMessage(text.statusSettingsExported);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      setStatusMessage(text.statusSettingsExportError(message));
-      reportError('Settings export', err);
-    }
-  }, [reportError, serializeCurrentSettings, setStatusMessage, text]);
-
-  const importSettingsJson = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const jsonText = await file.text();
-      const migrated = migratePersistedSettings(JSON.parse(jsonText));
-      applyPersistedSettings(migrated);
-      setCustomPresetDef(buildCustomPresetDefFromPersisted(migrated));
-      setActivePreset('custom');
-      setPresetMenuOpen(false);
-      setStatusMessage(text.statusSettingsImported(file.name));
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      setStatusMessage(text.statusSettingsImportError(message));
-      reportError('Settings import', err);
-    } finally {
-      e.target.value = '';
-    }
-  }, [
-    applyPersistedSettings,
-    buildCustomPresetDefFromPersisted,
-    reportError,
-    setActivePreset,
-    setCustomPresetDef,
-    setPresetMenuOpen,
-    setStatusMessage,
-    text,
-  ]);
-
   return {
-    exportSettingsJson,
-    importSettingsJson,
     serializeCurrentSettings,
+    applyPersistedSettings,
   };
 };

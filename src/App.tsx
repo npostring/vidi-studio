@@ -21,6 +21,7 @@ import {
   EXPORT_FPS_PRESETS,
   EXPORT_QUALITY_LABELS,
   SHORT_EDGE_PRESETS,
+  TRACK_COLORS_UI,
 } from './app/presets'
 import { UI_TEXT, detectUiLang, type UiLang } from './app/uiText'
 import { useAppDerivedState } from './hooks/useAppDerivedState'
@@ -37,6 +38,7 @@ import { usePitchViewport } from './hooks/usePitchViewport'
 import { usePlaybackTransport } from './hooks/usePlaybackTransport'
 import { usePopoverDismiss } from './hooks/usePopoverDismiss'
 import { usePresetManager } from './hooks/usePresetManager'
+import { useColorSetManager } from './hooks/useColorSetManager'
 import { useSettingsPersistence } from './hooks/useSettingsPersistence'
 import { useTrackBulkActions } from './hooks/useTrackBulkActions'
 import { useTrackListInteractions } from './hooks/useTrackListInteractions'
@@ -185,6 +187,7 @@ function App() {
     dropTrackId,
     setDropTrackId,
     getDefaultTrackColor,
+    setDefaultTrackColors,
     setTrackColor,
     getResolvedTrackSetting,
     buildResolvedTrackVisualOptions,
@@ -225,6 +228,10 @@ function App() {
     setParticleColorPickerOpen,
     particleColorAdvancedOpen,
     setParticleColorAdvancedOpen,
+    trackColorSource,
+    setTrackColorSource,
+    customTrackColors,
+    setCustomTrackColors,
     markerEmojiPickerOpen,
     setMarkerEmojiPickerOpen,
     markerEmojiPickerPos,
@@ -354,6 +361,7 @@ function App() {
     togglePlayRef,
     playHintTimerRef,
     audioCtxRef,
+    audioGainRef,
     previewRef,
     appShellRef,
     bgColorControlRef,
@@ -372,7 +380,6 @@ function App() {
     pitchSliderRef,
     seekHintTimerRef,
     volumeHintTimerRef,
-    settingsImportRef,
     previewRafRef,
     timelineBootstrappedRef,
     previewResizeRafRef,
@@ -463,29 +470,7 @@ function App() {
   });
 
   const presetStatusLabel = useCallback((presetName: string) => text.statusPreset(presetName), [text]);
-  const {
-    activePreset,
-    setActivePreset,
-    setCustomPresetDef,
-    presetMenuOpen,
-    setPresetMenuOpen,
-    presetMenuKeys,
-    getPresetDef,
-    applyVisualPreset,
-    buildCustomPresetDefFromPersisted,
-  } = usePresetManager({
-    defaultMarkerShape,
-    setDefaultMarkerShape,
-    trackOrder,
-    getDefaultTrackColor,
-    setTrackSettings,
-    setOptions,
-    setStatusMessage,
-    presetStatusLabel,
-    uiLang,
-  });
-
-  const { exportSettingsJson, importSettingsJson } = useSettingsPersistence({
+  const { serializeCurrentSettings, applyPersistedSettings } = useSettingsPersistence({
     options,
     aspectPreset,
     shortEdgeResolution,
@@ -500,6 +485,8 @@ function App() {
     exportBitrateMbps,
     exportFps,
     exportFormat,
+    trackColorSource,
+    customTrackColors,
     setOptions,
     setDefaultMarkerShape,
     setTrackSettings,
@@ -514,15 +501,112 @@ function App() {
     setExportBitrateMbps,
     setExportFps,
     setExportFormat,
-    setStatusMessage,
-    setCustomPresetDef,
-    setActivePreset,
-    setPresetMenuOpen,
-    reportError,
-    buildCustomPresetDefFromPersisted,
+    setTrackColorSource,
+    setCustomTrackColors,
     clamp,
-    text,
   });
+
+  const {
+    activePreset,
+    presetMenuOpen,
+    setPresetMenuOpen,
+    presetMenuKeys,
+    getPresetDef,
+    applyVisualPreset,
+    buildCustomPresetDefFromPersisted,
+    addCustomPreset,
+    updateCustomPreset,
+    deleteCustomPreset,
+  } = usePresetManager({
+    defaultMarkerShape,
+    setDefaultMarkerShape,
+    trackOrder,
+    customTrackColors,
+    applyPersistedSettings,
+    setDefaultTrackColors,
+    setTrackColorSource,
+    setCustomTrackColors,
+    setTrackSettings,
+    setOptions,
+    setStatusMessage,
+    presetStatusLabel,
+    uiLang,
+  });
+
+  useEffect(() => {
+    if (!activePreset.startsWith('saved:')) return;
+    updateCustomPreset(activePreset, buildCustomPresetDefFromPersisted(serializeCurrentSettings()));
+  }, [activePreset, buildCustomPresetDefFromPersisted, serializeCurrentSettings, updateCustomPreset]);
+
+  const applyCustomTrackColors = useCallback((colors: number[]) => {
+    if (colors.length === 0) return;
+    setCustomTrackColors(colors);
+    setTrackColorSource('custom');
+    setDefaultTrackColors(colors);
+    setTrackSettings(prev => {
+      const next = { ...prev };
+      trackOrder.forEach((id, index) => {
+        next[id] = { ...prev[id], color: colors[index % colors.length] };
+      });
+      return next;
+    });
+  }, [setCustomTrackColors, setDefaultTrackColors, setTrackColorSource, setTrackSettings, trackOrder]);
+
+  const updateCustomTrackColor = useCallback((slot: number, color: number) => {
+    applyCustomTrackColors(customTrackColors.map((current, index) => index === slot ? color : current));
+  }, [applyCustomTrackColors, customTrackColors]);
+
+  const selectColorSet = useCallback((colors: number[]) => {
+    applyCustomTrackColors(colors);
+    setAllTrackColorPickerOpen(false);
+  }, [applyCustomTrackColors, setAllTrackColorPickerOpen]);
+
+  const {
+    activeColorSetKey,
+    activeColorSetLabel,
+    colorSetOptions,
+    addCustomColorSet,
+    updateCustomColorSet,
+    deleteCustomColorSet: deleteNamedColorSet,
+    selectColorSet: selectNamedColorSet,
+  } = useColorSetManager({
+    colors: trackColorSource === 'custom'
+      ? customTrackColors
+      : (getPresetDef(activePreset).palette ?? TRACK_COLORS_UI),
+    enabled: trackColorSource === 'custom',
+    onSelectColorSet: selectColorSet,
+  });
+
+  const updateColorSet = useCallback((key: string, colors: number[]) => {
+    if (!key.startsWith('saved-color-set:')) return;
+    updateCustomColorSet(key, colors);
+  }, [updateCustomColorSet]);
+
+  const addColorSet = useCallback((name: string) => {
+    addCustomColorSet(name, customTrackColors);
+    setStatusMessage(text.statusColorSet(name));
+  }, [addCustomColorSet, customTrackColors, setStatusMessage, text]);
+
+  const saveCustomPreset = useCallback((name: string) => {
+    const def = buildCustomPresetDefFromPersisted(serializeCurrentSettings());
+    def.label = name;
+    def.labelJa = name;
+    const palette = trackColorSource === 'custom'
+      ? [...customTrackColors]
+      : (getPresetDef(activePreset).palette ?? TRACK_COLORS_UI);
+    def.trackColorSource = 'custom';
+    def.trackColorSet = palette;
+    def.palette = palette;
+    if (def.settings) {
+      def.settings = {
+        ...def.settings,
+        trackColorSource: 'custom',
+        trackColorSet: palette,
+      };
+    }
+    addCustomPreset(def);
+    setStatusMessage(text.statusPreset(name));
+  }, [activePreset, addCustomPreset, buildCustomPresetDefFromPersisted, customTrackColors, getPresetDef, serializeCurrentSettings, setStatusMessage, text, trackColorSource]);
 
   const { buildExportOptions } = useBuildExportOptions({
     aspectPreset,
@@ -701,8 +785,6 @@ function App() {
     reportError,
     showUploadToast,
     text,
-    volume,
-    isMuted,
     duration,
     defaultHorizRatio: DEFAULT_HORIZ_RATIO,
     setDuration,
@@ -716,6 +798,9 @@ function App() {
     audioRef,
     analyzerRef,
     audioCtxRef,
+    audioGainRef,
+    volumeRef,
+    isMutedRef,
     audioUrlRef,
     sourceMidiDataRef,
     isMountedRef,
@@ -774,6 +859,7 @@ function App() {
     isMuted,
     audioRef,
     audioCtxRef,
+    audioGainRef,
     audioDurationRef,
     introDelayRef,
     videoTimeRef,
@@ -996,15 +1082,24 @@ function App() {
     onCenterPaneWheel: handleCenterPaneWheel,
     uiLang,
     presetControlRef,
-    settingsImportRef,
     presetMenuOpen,
     setPresetMenuOpen,
     activePreset,
     presetMenuKeys,
     getPresetDef,
     applyVisualPreset,
-    exportSettingsJson,
-    importSettingsJson,
+    onSaveCustomPreset: saveCustomPreset,
+    onDeleteCustomPreset: deleteCustomPreset,
+    colorSetEnabled: trackColorSource === 'custom',
+    activeColorSetKey,
+    activeColorSetLabel,
+    customTrackColors,
+    colorSetOptions,
+    onSelectColorSet: selectNamedColorSet,
+    onCustomTrackColorChange: updateCustomTrackColor,
+    onColorSetChange: updateColorSet,
+    onAddColorSet: addColorSet,
+    onDeleteCustomColorSet: deleteNamedColorSet,
     tip,
     dragTrackId,
     dropTrackId,
@@ -1025,8 +1120,6 @@ function App() {
     onSoloToggle,
     onColorClick,
     startPaneResizeLeft: startPaneResize('left'),
-    setMutedTracks,
-    setSoloTracks,
     hasRequiredInputs,
     previewFileDropActive,
     previewRef,

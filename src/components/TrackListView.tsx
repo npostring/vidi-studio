@@ -1,4 +1,5 @@
 import { TrackRow } from './TrackRow';
+import { getContrastColor } from '../app/formatters';
 
 type TrackListItem = {
   index: number;
@@ -56,6 +57,7 @@ export function TrackListView({
             index={visualIdx}
             trackName={track.name}
             colorHex={hex}
+            foregroundColor={getContrastColor(track.color)}
             isSelected={isSelected}
             isDragging={isDragging}
             isDropTarget={isDropTarget}
@@ -77,4 +79,3 @@ export function TrackListView({
     </>
   );
 }
-

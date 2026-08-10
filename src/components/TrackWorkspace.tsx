@@ -15,12 +15,10 @@ type TrackWorkspaceProps = {
   soloTracks: Record<number, boolean>;
   tip: (en: string, ja: string) => string;
   text: {
-    tooltipResetTrackState: string;
     tracksEmpty: string;
   };
   toHexColor: (n: number) => string;
   onPanelDropFinalize: (targetTrackId: number) => void;
-  onResetTrackState: () => void;
   onTrackClick: (trackId: number) => void;
   onDragStart: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
   onDragOver: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
@@ -45,7 +43,6 @@ export function TrackWorkspace({
   text,
   toHexColor,
   onPanelDropFinalize,
-  onResetTrackState,
   onTrackClick,
   onDragStart,
   onDragOver,
@@ -73,8 +70,6 @@ export function TrackWorkspace({
           onPanelDropFinalize(dropTrackId);
         }}
         tracksLabel="Tracks"
-        onReset={onResetTrackState}
-        resetTooltip={text.tooltipResetTrackState}
         emptyLabel={text.tracksEmpty}
         hasTracks={trackList.length > 0}
       >

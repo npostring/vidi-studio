@@ -5,6 +5,7 @@ export type AspectPreset = '16:9' | '4:3' | '1:1' | '9:16';
 export type ShortEdgeResolution = 480 | 720 | 1080;
 export type ExportFps = 30 | 60;
 export type ExportFormat = 'mp4' | 'webm';
+export type TrackColorSource = 'preset' | 'custom';
 
 export type TrackSetting = {
   color?: number;
@@ -28,6 +29,8 @@ export type PersistedSettingsV4 = {
   exportBitrateMbps?: number;
   exportFps?: ExportFps;
   exportFormat?: ExportFormat;
+  trackColorSource?: TrackColorSource;
+  trackColorSet?: number[];
 };
 
 export type LegacyPersistedSettings = {
@@ -47,6 +50,8 @@ export type LegacyPersistedSettings = {
   exportBitrateMbps?: number;
   exportFps?: ExportFps;
   exportFormat?: ExportFormat;
+  trackColorSource?: TrackColorSource;
+  trackColorSet?: number[];
 };
 
 export type AnyPersistedSettings = PersistedSettingsV4 | LegacyPersistedSettings;

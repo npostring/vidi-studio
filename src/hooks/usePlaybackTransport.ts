@@ -12,6 +12,7 @@ type UsePlaybackTransportArgs = {
   isMuted: boolean;
   audioRef: MutableRefObject<HTMLAudioElement | null>;
   audioCtxRef: MutableRefObject<AudioContext | null>;
+  audioGainRef: MutableRefObject<GainNode | null>;
   audioDurationRef: MutableRefObject<number>;
   introDelayRef: MutableRefObject<number>;
   videoTimeRef: MutableRefObject<number>;
@@ -41,6 +42,7 @@ export const usePlaybackTransport = ({
   isMuted,
   audioRef,
   audioCtxRef,
+  audioGainRef,
   audioDurationRef,
   introDelayRef,
   videoTimeRef,
@@ -154,10 +156,9 @@ export const usePlaybackTransport = ({
   }, [clearPreviewClickTimer, playHintTimerRef, setPlayHint, togglePreviewMaximize]);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = isMuted ? 0 : volume;
-    }
-  }, [audioRef, isMuted, volume]);
+    if (audioRef.current) audioRef.current.volume = 1;
+    if (audioGainRef.current) audioGainRef.current.gain.value = isMuted ? 0 : volume;
+  }, [audioGainRef, audioRef, isMuted, volume]);
 
   const seekToVideoTime = useCallback((target: number) => {
     if (!audioRef.current) return;

@@ -8,8 +8,10 @@ import type {
   PersistedSettingsV4,
   SettingsTab,
   ShortEdgeResolution,
+  TrackColorSource,
   TrackSetting,
 } from './settingsSchema';
+import { DEFAULT_TRACK_COLOR_SET, TRACK_COLOR_SET_SIZE } from '../../app/presets';
 import { clamp } from '../../utils/number';
 import { SCROLL_SPEED_MAX, SCROLL_SPEED_MIN } from '../../app/previewMath';
 
@@ -28,6 +30,8 @@ type BuildArgs = {
   exportBitrateMbps: number;
   exportFps: ExportFps;
   exportFormat: ExportFormat;
+  trackColorSource: TrackColorSource;
+  trackColorSet: number[];
 };
 
 const normalizeRoundness = (v: number | undefined) => {
@@ -70,6 +74,15 @@ const normalizeMarkerShape = (shape: unknown): MarkerShape => {
 const normalizeExportFormat = (value: unknown): ExportFormat => {
   if (value === 'webm') return 'webm';
   return 'mp4';
+};
+const normalizeTrackColorSource = (value: unknown): TrackColorSource => (
+  value === 'custom' ? 'custom' : 'preset'
+);
+const normalizeTrackColorSet = (value: unknown) => {
+  const colors = (Array.isArray(value) ? value : [])
+    .filter((color): color is number => typeof color === 'number' && Number.isInteger(color) && color >= 0 && color <= 0xffffff)
+    .slice(0, TRACK_COLOR_SET_SIZE);
+  return DEFAULT_TRACK_COLOR_SET.map((fallback, index) => colors[index] ?? fallback);
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -328,6 +341,8 @@ export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): Persist
     exportBitrateMbps: normalizeExportBitrate(raw.exportBitrateMbps),
     exportFps: normalizeExportFps(raw.exportFps),
     exportFormat: normalizeExportFormat(raw.exportFormat),
+    trackColorSource: normalizeTrackColorSource(raw.trackColorSource),
+    trackColorSet: normalizeTrackColorSet(raw.trackColorSet),
     options,
   };
 };
@@ -356,6 +371,8 @@ export const migratePersistedSettings = (input: unknown): PersistedSettingsV4 =>
     exportBitrateMbps: parsed.exportBitrateMbps,
     exportFps: parsed.exportFps,
     exportFormat: normalizeExportFormat(parsed.exportFormat),
+    trackColorSource: parsed.trackColorSource,
+    trackColorSet: parsed.trackColorSet,
   };
   return sanitizePersistedSettingsV4(migrated);
 };
@@ -379,5 +396,7 @@ export const buildPersistedSettingsV4 = (args: BuildArgs): PersistedSettingsV4 =
     exportBitrateMbps: args.exportBitrateMbps,
     exportFps: args.exportFps,
     exportFormat: args.exportFormat,
+    trackColorSource: args.trackColorSource,
+    trackColorSet: args.trackColorSet,
   });
 };

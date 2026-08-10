@@ -6,9 +6,10 @@ type AnchoredColorPopupProps = {
   anchorRef: RefObject<HTMLDivElement | null>;
   className: string;
   children: ReactNode;
+  placement?: 'left' | 'below';
 };
 
-export function AnchoredColorPopup({ anchorRef, className, children }: AnchoredColorPopupProps) {
+export function AnchoredColorPopup({ anchorRef, className, children, placement = 'left' }: AnchoredColorPopupProps) {
   const [style, setStyle] = useState<CSSProperties | null>(null);
 
   useLayoutEffect(() => {
@@ -16,11 +17,19 @@ export function AnchoredColorPopup({ anchorRef, className, children }: AnchoredC
       const anchor = anchorRef.current;
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
+      const viewportPadding = 16;
+      const popupWidth = placement === 'below'
+        ? Math.min(300, Math.max(0, window.innerWidth - viewportPadding * 2))
+        : 0;
+      const maxLeft = Math.max(viewportPadding, window.innerWidth - viewportPadding - popupWidth);
+      const left = placement === 'below'
+        ? Math.max(viewportPadding, Math.min(rect.left, maxLeft))
+        : rect.left;
       setStyle({
-        left: rect.left,
+        left,
         top: rect.bottom + 6,
         position: 'fixed',
-        transform: 'translateX(calc(-100% - 6px))',
+        ...(placement === 'left' ? { transform: 'translateX(calc(-100% - 6px))' } : {}),
       });
     };
 
@@ -31,7 +40,7 @@ export function AnchoredColorPopup({ anchorRef, className, children }: AnchoredC
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [anchorRef]);
+  }, [anchorRef, placement]);
 
   if (!style || typeof document === 'undefined') return null;
 

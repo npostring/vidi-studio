@@ -11,6 +11,7 @@ export const useTrackVisualState = ({
   defaultColors,
   initialMarkerShape = 'diamond',
 }: UseTrackVisualStateArgs) => {
+  const [defaultTrackColors, setDefaultTrackColors] = useState(defaultColors);
   const [trackSettings, setTrackSettings] = useState<Record<number, TrackSetting>>({});
   const [mutedTracks, setMutedTracks] = useState<Record<number, boolean>>({});
   const [soloTracks, setSoloTracks] = useState<Record<number, boolean>>({});
@@ -22,8 +23,8 @@ export const useTrackVisualState = ({
 
   const getDefaultTrackColor = useCallback((trackId: number, fallbackVisualIndex = 0) => {
     const stableIndex = Number.isFinite(trackId) ? Math.max(0, Math.trunc(trackId)) : Math.max(0, fallbackVisualIndex);
-    return defaultColors[stableIndex % defaultColors.length];
-  }, [defaultColors]);
+    return defaultTrackColors[stableIndex % defaultTrackColors.length] ?? 0xffffff;
+  }, [defaultTrackColors]);
 
   const setTrackColor = useCallback((trackId: number, color: number) => {
     setTrackSettings(prev => {
@@ -93,6 +94,7 @@ export const useTrackVisualState = ({
     setDragTrackId,
     dropTrackId,
     setDropTrackId,
+    setDefaultTrackColors,
     getDefaultTrackColor,
     setTrackColor,
     getResolvedTrackSetting,
@@ -100,4 +102,3 @@ export const useTrackVisualState = ({
     reorderTracks,
   };
 };
-

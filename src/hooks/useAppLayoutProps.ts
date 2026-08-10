@@ -4,6 +4,7 @@ import type { MarkerShape, NoteLineStyle, PreviewRenderOptions } from '../core/e
 import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
 import type { PresetDef, PresetMenuKey } from '../app/presets';
 import type { MidiData } from '../core/audio/MidiParser';
+import type { ColorSetOption } from './useColorSetManager';
 
 type TrackItem = { index: number; name: string; color: number; markerShape: MarkerShape; lineStyle?: NoteLineStyle };
 type TipFn = (en: string, ja: string) => string;
@@ -18,15 +19,24 @@ type Args = {
   onCenterPaneWheel: React.WheelEventHandler<HTMLDivElement>;
   uiLang: 'ja' | 'en';
   presetControlRef: React.RefObject<HTMLDivElement | null>;
-  settingsImportRef: React.RefObject<HTMLInputElement | null>;
   presetMenuOpen: boolean;
   setPresetMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   activePreset: PresetMenuKey;
   presetMenuKeys: PresetMenuKey[];
   getPresetDef: (key: PresetMenuKey) => PresetDef;
   applyVisualPreset: (key: PresetMenuKey) => void;
-  exportSettingsJson: () => void;
-  importSettingsJson: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onSaveCustomPreset: (name: string) => void;
+  onDeleteCustomPreset: (key: string) => void;
+  colorSetEnabled: boolean;
+  activeColorSetKey: string;
+  activeColorSetLabel: string;
+  customTrackColors: number[];
+  colorSetOptions: ColorSetOption[];
+  onSelectColorSet: (key: string) => void;
+  onCustomTrackColorChange: (slot: number, color: number) => void;
+  onColorSetChange: (key: string, colors: number[]) => void;
+  onAddColorSet: (name: string) => void;
+  onDeleteCustomColorSet: (key: string) => void;
   tip: TipFn;
   dragTrackId: number | null;
   dropTrackId: number | null;
@@ -36,7 +46,6 @@ type Args = {
   mutedTracks: Record<number, boolean>;
   soloTracks: Record<number, boolean>;
   text: {
-    tooltipResetTrackState: string;
     tracksEmpty: string;
     tooltipRepeat: string;
     tooltipUnmuteAudio: string;
@@ -55,8 +64,6 @@ type Args = {
   onSoloToggle: (trackId: number) => void;
   onColorClick: (trackId: number, e: React.MouseEvent<HTMLElement>) => void;
   startPaneResizeLeft: (e: React.PointerEvent<HTMLDivElement>) => void;
-  setMutedTracks: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
-  setSoloTracks: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   hasRequiredInputs: boolean;
   previewFileDropActive: boolean;
   previewRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -237,16 +244,28 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       visible: !args.isPreviewMaximized,
       uiLang: args.uiLang,
       presetControlRef: args.presetControlRef,
-      settingsImportRef: args.settingsImportRef,
       presetMenuOpen: args.presetMenuOpen,
       setPresetMenuOpen: args.setPresetMenuOpen,
       activePreset: args.activePreset,
       presetMenuKeys: args.presetMenuKeys,
       getPresetDef: args.getPresetDef,
       applyVisualPreset: args.applyVisualPreset,
-      exportSettingsJson: args.exportSettingsJson,
-      importSettingsJson: args.importSettingsJson,
-      tip: args.tip,
+      onSaveCustomPreset: args.onSaveCustomPreset,
+      onDeleteCustomPreset: args.onDeleteCustomPreset,
+      colorSetEnabled: args.colorSetEnabled,
+      activeColorSetKey: args.activeColorSetKey,
+      activeColorSetLabel: args.activeColorSetLabel,
+      customTrackColors: args.customTrackColors,
+      colorSetOptions: args.colorSetOptions,
+      colorPickerPalette: args.colorPickerPalette,
+      customColorSlots: args.customColorSlots,
+      saveCustomColor: args.saveCustomColor,
+      toHexColor: args.toHexColor,
+      onSelectColorSet: args.onSelectColorSet,
+      onCustomTrackColorChange: args.onCustomTrackColorChange,
+      onColorSetChange: args.onColorSetChange,
+      onAddColorSet: args.onAddColorSet,
+      onDeleteCustomColorSet: args.onDeleteCustomColorSet,
     },
     trackWorkspaceProps: {
       visible: !args.isPreviewMaximized,
@@ -261,7 +280,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       text: args.text,
       toHexColor: args.toHexColor,
       onPanelDropFinalize: args.finalizeDrop,
-      onResetTrackState: () => { args.setMutedTracks({}); args.setSoloTracks({}); },
       onTrackClick: args.onTrackClick,
       onDragStart: args.onDragStart,
       onDragOver: args.onDragOver,

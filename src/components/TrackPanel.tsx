@@ -7,8 +7,6 @@ type TrackPanelProps = {
   onPanelDragOver: (e: DragEvent<HTMLElement>) => void;
   onPanelDrop: (e: DragEvent<HTMLElement>) => void;
   tracksLabel: string;
-  onReset: () => void;
-  resetTooltip: string;
   emptyLabel: string;
   hasTracks: boolean;
   children: ReactNode;
@@ -21,8 +19,6 @@ export function TrackPanel({
   onPanelDragOver,
   onPanelDrop,
   tracksLabel,
-  onReset,
-  resetTooltip,
   emptyLabel,
   hasTracks,
   children,
@@ -38,18 +34,10 @@ export function TrackPanel({
     >
       <div className="tracks-header">
         <span>{tracksLabel}</span>
-        <div className="track-ms-group tracks-header-ms">
-          <button
-            className="track-reset-btn"
-            onClick={onReset}
-            title={resetTooltip}
-          >
-            Reset
-          </button>
-        </div>
       </div>
-      {hasTracks ? children : <div className="tracks-empty">{emptyLabel}</div>}
+      <div className="tracks-list-scroll">
+        {hasTracks ? children : <div className="tracks-empty">{emptyLabel}</div>}
+      </div>
     </aside>
   );
 }
-

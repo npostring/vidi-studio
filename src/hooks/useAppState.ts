@@ -1,13 +1,35 @@
 import { useState, useEffect } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
-import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution } from '../core/settings/settingsSchema';
+import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution, type TrackColorSource } from '../core/settings/settingsSchema';
 import { createDefaultPreviewOptions, DEFAULT_VOLUME } from '../app/appConstants';
-import { TRACK_COLORS_UI } from '../app/presets';
+import { DEFAULT_TRACK_COLOR_SET, TRACK_COLORS_UI } from '../app/presets';
 import { UI_TEXT, detectUiLang } from '../app/uiText';
 import { useTrackVisualState } from './useTrackVisualState';
 import { useInspectorState } from './useInspectorState';
 import { useUploadToast } from './useUploadToast';
+
+const PANE_WIDTHS_STORAGE_KEY = 'vidi.pane-widths.v1';
+const DEFAULT_LEFT_PANE_WIDTH = 228;
+const DEFAULT_RIGHT_PANE_WIDTH = 330;
+
+const readPaneWidth = (value: unknown, fallback: number, min: number, max: number) => (
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+);
+
+const readPaneWidths = () => {
+  if (typeof window === 'undefined') return { left: DEFAULT_LEFT_PANE_WIDTH, right: DEFAULT_RIGHT_PANE_WIDTH };
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(PANE_WIDTHS_STORAGE_KEY) ?? 'null');
+    const saved = typeof parsed === 'object' && parsed !== null ? parsed as { left?: unknown; right?: unknown } : {};
+    return {
+      left: readPaneWidth(saved.left, DEFAULT_LEFT_PANE_WIDTH, 188, 420),
+      right: readPaneWidth(saved.right, DEFAULT_RIGHT_PANE_WIDTH, 280, 460),
+    };
+  } catch {
+    return { left: DEFAULT_LEFT_PANE_WIDTH, right: DEFAULT_RIGHT_PANE_WIDTH };
+  }
+};
 
 export function useAppState() {
   const [options, setOptions] = useState<PreviewRenderOptions>(() => createDefaultPreviewOptions());
@@ -50,6 +72,8 @@ export function useAppState() {
   const [playheadColorAdvancedOpen, setPlayheadColorAdvancedOpen] = useState(false);
   const [particleColorPickerOpen, setParticleColorPickerOpen] = useState(false);
   const [particleColorAdvancedOpen, setParticleColorAdvancedOpen] = useState(false);
+  const [trackColorSource, setTrackColorSource] = useState<TrackColorSource>('preset');
+  const [customTrackColors, setCustomTrackColors] = useState<number[]>(DEFAULT_TRACK_COLOR_SET);
   const [markerEmojiPickerOpen, setMarkerEmojiPickerOpen] = useState(false);
   const [markerEmojiPickerPos, setMarkerEmojiPickerPos] = useState<{ x: number; y: number } | null>(null);
   const [aspectPreset, setAspectPreset] = useState<AspectPreset>('16:9');
@@ -58,8 +82,9 @@ export function useAppState() {
   const [exportFps, setExportFps] = useState<ExportFps>(60);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
-  const [leftPaneWidth, setLeftPaneWidth] = useState(228);
-  const [rightPaneWidth, setRightPaneWidth] = useState(330);
+  const [initialPaneWidths] = useState(readPaneWidths);
+  const [leftPaneWidth, setLeftPaneWidth] = useState(initialPaneWidths.left);
+  const [rightPaneWidth, setRightPaneWidth] = useState(initialPaneWidths.right);
   const [viewStartTime, setViewStartTime] = useState(0);
   const [viewDuration, setViewDuration] = useState(1);
   const [previewCanvasSize, setPreviewCanvasSize] = useState({ width: 1, height: 1 });
@@ -77,6 +102,14 @@ export function useAppState() {
   }, []);
 
   const uploadToastState = useUploadToast();
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PANE_WIDTHS_STORAGE_KEY, JSON.stringify({ left: leftPaneWidth, right: rightPaneWidth }));
+    } catch {
+      // Storage can be unavailable in private browsing or restricted environments.
+    }
+  }, [leftPaneWidth, rightPaneWidth]);
 
   return {
     options,
@@ -155,6 +188,10 @@ export function useAppState() {
     setParticleColorPickerOpen,
     particleColorAdvancedOpen,
     setParticleColorAdvancedOpen,
+    trackColorSource,
+    setTrackColorSource,
+    customTrackColors,
+    setCustomTrackColors,
     markerEmojiPickerOpen,
     setMarkerEmojiPickerOpen,
     markerEmojiPickerPos,

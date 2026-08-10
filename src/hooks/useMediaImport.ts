@@ -24,8 +24,6 @@ type UseMediaImportArgs = {
   reportError: (context: string, error: unknown) => void;
   showUploadToast: (message: string) => void;
   text: ImportTexts;
-  volume: number;
-  isMuted: boolean;
   duration: number;
   defaultHorizRatio: number;
   setDuration: (value: number) => void;
@@ -39,6 +37,9 @@ type UseMediaImportArgs = {
   audioRef: MutableRefObject<HTMLAudioElement | null>;
   analyzerRef: MutableRefObject<AnalyserNode | null>;
   audioCtxRef: MutableRefObject<AudioContext | null>;
+  audioGainRef: MutableRefObject<GainNode | null>;
+  volumeRef: MutableRefObject<number>;
+  isMutedRef: MutableRefObject<boolean>;
   audioUrlRef: MutableRefObject<string | null>;
   sourceMidiDataRef: MutableRefObject<MidiData | null>;
   isMountedRef: MutableRefObject<boolean>;
@@ -145,8 +146,6 @@ export const useMediaImport = ({
   reportError,
   showUploadToast,
   text,
-  volume,
-  isMuted,
   duration,
   defaultHorizRatio,
   setDuration,
@@ -160,6 +159,9 @@ export const useMediaImport = ({
   audioRef,
   analyzerRef,
   audioCtxRef,
+  audioGainRef,
+  volumeRef,
+  isMutedRef,
   audioUrlRef,
   sourceMidiDataRef,
   isMountedRef,
@@ -203,13 +205,17 @@ export const useMediaImport = ({
     const audio = new Audio(url);
     let ctx: AudioContext | null = null;
     let analyzer: AnalyserNode | null = null;
+    let gain: GainNode | null = null;
     try {
       ctx = new AudioContext();
       const source = ctx.createMediaElementSource(audio);
       analyzer = ctx.createAnalyser();
+      gain = ctx.createGain();
       analyzer.fftSize = 512;
       source.connect(analyzer);
-      analyzer.connect(ctx.destination);
+      analyzer.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.value = isMutedRef.current ? 0 : volumeRef.current;
 
       audio.loop = false;
       audio.preload = 'auto';
@@ -245,7 +251,7 @@ export const useMediaImport = ({
           timelineBootstrappedRef.current = true;
         }
       };
-      audio.volume = isMuted ? 0 : volume;
+      audio.volume = 1;
       if (!isMountedRef.current) {
         cleanupAudioElement(audio);
         await safeCloseAudioContext(ctx);
@@ -260,6 +266,7 @@ export const useMediaImport = ({
       audioRef.current = audio;
       audioCtxRef.current = ctx;
       analyzerRef.current = analyzer;
+      audioGainRef.current = gain;
       setAudioFile(file);
       audio.load();
     } catch (err) {
@@ -269,6 +276,7 @@ export const useMediaImport = ({
       if (audioRef.current === audio) audioRef.current = null;
       if (analyzerRef.current === analyzer) analyzerRef.current = null;
       if (audioCtxRef.current === ctx) audioCtxRef.current = null;
+      if (audioGainRef.current === gain) audioGainRef.current = null;
       if (audioUrlRef.current === url) audioUrlRef.current = null;
       if (!isMountedRef.current) return;
       setStatusMessage(text.statusInvalidAudio);
@@ -282,6 +290,7 @@ export const useMediaImport = ({
     analyzerRef,
     applyHorizontalViewport,
     audioCtxRef,
+    audioGainRef,
     audioDurationRef,
     audioFile,
     audioRef,
@@ -290,7 +299,7 @@ export const useMediaImport = ({
     introDelayRef,
     introStartWallRef,
     isIntroPhaseRef,
-    isMuted,
+    isMutedRef,
     isMountedRef,
     repeatModeRef,
     setAudioFile,
@@ -303,7 +312,7 @@ export const useMediaImport = ({
     text,
     timelineBootstrappedRef,
     videoTimeRef,
-    volume,
+    volumeRef,
     sourceMidiDataRef,
   ]);
 
