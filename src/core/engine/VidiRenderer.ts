@@ -468,7 +468,7 @@ export class VidiRenderer {
     if (!this.rippleGraphics || !this.overlayGraphics || !this.notesLayer) return;
     const width = this.options.width;
     const height = this.options.height;
-    const centerX = width / 2;
+    const reactionX = width * Math.max(0, Math.min(1, this.options.noteReactionPosition ?? 0.5));
     const scrollStep = SCROLL_PIXELS_PER_SECOND * this.options.scrollSpeed;
     const horizontalMarkerScale = computeMarkerHorizontalScale(this.options.scrollSpeed);
     const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
@@ -504,7 +504,7 @@ export class VidiRenderer {
 
     if (this.options.showPlayheadLine) {
       this.overlayGraphics.beginPath();
-      this.overlayGraphics.rect(centerX - 1, 0, 2, height);
+      this.overlayGraphics.rect(reactionX - 1, 0, 2, height);
       this.overlayGraphics.fill({ color: this.options.playheadColor ?? 0xffffff, alpha: 0.32 });
     }
 
@@ -553,7 +553,7 @@ export class VidiRenderer {
       const triggerColor = mixColor(lightenColor(baseTrackColor, 152), 0xffffff, 0.52);
 
       const trackScroll = scrollStep * scrollScaleFor(orderIdx);
-      const baseNoteX = centerX + (note.time - time) * trackScroll;
+      const baseNoteX = reactionX + (note.time - time) * trackScroll;
       const baseNoteW = Math.max(4, note.duration * trackScroll);
 
       if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) continue;
@@ -638,7 +638,7 @@ export class VidiRenderer {
               }));
               this.rippleEffects.push({
                 kind: 'spark',
-                x: centerX,
+                x: reactionX,
                 y: compressedMid,
                 color: triggerColor,
                 scale: Math.max(0.55, Math.min(1, sizeScale)),
@@ -649,7 +649,7 @@ export class VidiRenderer {
             } else if (rippleStyle === 'flare') {
               this.rippleEffects.push({
                 kind: 'flare',
-                x: centerX,
+                x: reactionX,
                 y: compressedMid,
                 color: triggerColor,
                 scale: Math.max(0.55, Math.min(1, sizeScale)),
@@ -660,7 +660,7 @@ export class VidiRenderer {
             } else {
               this.rippleEffects.push({
                 kind: 'ring',
-                x: centerX,
+                x: reactionX,
                 y: compressedMid,
                 color: triggerColor,
                 scale: Math.max(0.55, Math.min(1, sizeScale)),
@@ -838,7 +838,7 @@ export class VidiRenderer {
               emojiSprite.style.fontSize = emojiSize;
             }
             emojiSprite.alpha = alpha;
-            emojiSprite.position.set(centerX, cy);
+            emojiSprite.position.set(reactionX, cy);
             emojiSprite.scale.set(1);
             emojiSprite.visible = true;
             continue;
@@ -846,15 +846,15 @@ export class VidiRenderer {
           g.beginPath();
           if (shape === 'diamond') {
             const diamondSize = sz * 1.2;
-            g.moveTo(centerX, cy - diamondSize / 2);
-            g.lineTo(centerX + diamondSize / 2, cy);
-            g.lineTo(centerX, cy + diamondSize / 2);
-            g.lineTo(centerX - diamondSize / 2, cy);
+            g.moveTo(reactionX, cy - diamondSize / 2);
+            g.lineTo(reactionX + diamondSize / 2, cy);
+            g.lineTo(reactionX, cy + diamondSize / 2);
+            g.lineTo(reactionX - diamondSize / 2, cy);
             g.closePath();
           } else if (shape === 'heart') {
-            drawHeartPath(g, centerX, cy, sz * 1.4);
+            drawHeartPath(g, reactionX, cy, sz * 1.4);
           } else {
-            g.rect(centerX - sz / 2, cy - sz / 2, sz, sz);
+            g.rect(reactionX - sz / 2, cy - sz / 2, sz, sz);
           }
           g.fill({ color: markerColor, alpha });
         }

@@ -470,7 +470,7 @@ export class VidiRenderer2D {
 
             // 3. Piano Roll
             if (midiData && midiData.notes) {
-                const centerX = width / 2;
+                const reactionX = width * Math.max(0, Math.min(1, this.options.noteReactionPosition ?? 0.5));
                 const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
                 const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
                 const pitchRange = Math.max(1, pMax - pMin + 1);
@@ -502,8 +502,8 @@ export class VidiRenderer2D {
                     ctx.globalAlpha = 0.32;
                     ctx.lineWidth = 2;
                     ctx.beginPath();
-                    ctx.moveTo(centerX | 0, 0);
-                    ctx.lineTo(centerX | 0, height);
+                    ctx.moveTo(reactionX | 0, 0);
+                    ctx.lineTo(reactionX | 0, height);
                     ctx.stroke();
                     ctx.restore();
                 }
@@ -567,7 +567,7 @@ export class VidiRenderer2D {
                     }
 
                     const trackScroll = scrollStep * stats.scrollScale;
-                    const baseNoteX = centerX + (note.time - adjustedTime) * trackScroll;
+                    const baseNoteX = reactionX + (note.time - adjustedTime) * trackScroll;
                     const baseNoteW = Math.max(4, note.duration * trackScroll);
 
                     if (baseNoteX + baseNoteW <= 0 || baseNoteX >= width) continue;
@@ -655,7 +655,7 @@ export class VidiRenderer2D {
                                     }));
                                     this.rippleEffects.push({
                                         kind: 'spark',
-                                        x: centerX,
+                                        x: reactionX,
                                         y: compressedMid,
                                         color: triggerColorHex,
                                         scale: Math.max(0.55, Math.min(1, stats.sizeScale)),
@@ -666,7 +666,7 @@ export class VidiRenderer2D {
                                 } else if (rippleStyle === 'flare') {
                                     this.rippleEffects.push({
                                         kind: 'flare',
-                                        x: centerX,
+                                        x: reactionX,
                                         y: compressedMid,
                                         color: triggerColorHex,
                                         scale: Math.max(0.55, Math.min(1, stats.sizeScale)),
@@ -677,7 +677,7 @@ export class VidiRenderer2D {
                                 } else {
                                     this.rippleEffects.push({
                                         kind: 'ring',
-                                        x: centerX,
+                                        x: reactionX,
                                         y: compressedMid,
                                         color: triggerColorHex,
                                         scale: Math.max(0.55, Math.min(1, stats.sizeScale)),
@@ -763,21 +763,21 @@ export class VidiRenderer2D {
                                     ctx.font = `${Math.max(10, Math.round(sz * 0.95))}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
                                     ctx.textAlign = 'center';
                                     ctx.textBaseline = 'middle';
-                                    ctx.fillText(markerEmoji, centerX | 0, cy | 0);
+                                    ctx.fillText(markerEmoji, reactionX | 0, cy | 0);
                                 } else {
                                     ctx.fillStyle = this.toHex(markerColor);
                                     ctx.beginPath();
                                     if (shape === 'diamond') {
                                         const diamondSize = sz * 1.2;
-                                        ctx.moveTo(centerX, cy - diamondSize / 2);
-                                        ctx.lineTo(centerX + diamondSize / 2, cy);
-                                        ctx.lineTo(centerX, cy + diamondSize / 2);
-                                        ctx.lineTo(centerX - diamondSize / 2, cy);
+                                        ctx.moveTo(reactionX, cy - diamondSize / 2);
+                                        ctx.lineTo(reactionX + diamondSize / 2, cy);
+                                        ctx.lineTo(reactionX, cy + diamondSize / 2);
+                                        ctx.lineTo(reactionX - diamondSize / 2, cy);
                                         ctx.closePath();
                                     } else if (shape === 'heart') {
-                                        drawHeartPath(ctx, centerX, cy, sz * 1.4);
+                                        drawHeartPath(ctx, reactionX, cy, sz * 1.4);
                                     } else {
-                                        ctx.fillRect((centerX - sz / 2) | 0, (cy - sz / 2) | 0, sz | 0, sz | 0);
+                                        ctx.fillRect((reactionX - sz / 2) | 0, (cy - sz / 2) | 0, sz | 0, sz | 0);
                                         ctx.restore();
                                         continue;
                                     }

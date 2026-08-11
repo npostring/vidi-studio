@@ -3,6 +3,7 @@ import type { SettingsTab } from '../core/settings/settingsSchema';
 
 export type InspectorSectionId =
   | 'style_appearance'
+  | 'style_advanced'
   | 'style_background'
   | 'fx_camera'
   | 'project_sync'
@@ -29,6 +30,7 @@ export const useInspectorState = () => {
   const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('style');
   const [sectionOpen, setSectionOpen] = useState<Record<InspectorSectionId, boolean>>({
     style_appearance: true,
+    style_advanced: false,
     style_background: true,
     fx_camera: true,
     project_sync: true,
@@ -51,4 +53,3 @@ export const useInspectorState = () => {
     toggleSection,
   };
 };
-

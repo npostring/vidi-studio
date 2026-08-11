@@ -93,12 +93,13 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'introDelay'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
   backgroundColor: 0x0c111d,
   scrollSpeed: 1,
+  noteReactionPosition: 0.5,
   introDelay: 0,
 };
 
@@ -147,6 +148,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   options.fps = clamp(Math.trunc(num('fps') ?? options.fps), 1, 240);
   options.backgroundColor = normalizeColor(src.backgroundColor, options.backgroundColor) ?? options.backgroundColor;
   options.scrollSpeed = clamp(num('scrollSpeed') ?? options.scrollSpeed, SCROLL_SPEED_MIN, SCROLL_SPEED_MAX);
+  options.noteReactionPosition = clamp(num('noteReactionPosition') ?? options.noteReactionPosition ?? 0.5, 0, 1);
   options.introDelay = clamp(num('introDelay') ?? options.introDelay, -2, 2);
 
   const backgroundImageOpacity = num('backgroundImageOpacity');

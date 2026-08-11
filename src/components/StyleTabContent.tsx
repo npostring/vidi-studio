@@ -253,6 +253,29 @@ export function StyleTabContent({
       </section>
 
       <section className="inspector-section">
+        <button className="inspector-section-head" title={tip('Advanced note settings', '上級者向けのノート設定')} onClick={() => toggleSection('style_advanced')}>
+          <span>Advanced</span><span>{sectionOpen.style_advanced ? '−' : '+'}</span>
+        </button>
+        {sectionOpen.style_advanced && (
+          <div className="inspector-section-body">
+            <NumberScrubber
+              label="Center Position"
+              tooltip={tip('Moves the note reaction point from left to right.', 'ノートが反応する位置を左から右へ調整します。')}
+              value={options.noteReactionPosition ?? 0.5}
+              min={0}
+              max={1}
+              step={0.01}
+              digits={2}
+              defaultValue={0.5}
+              compact
+              onPreview={next => setOptions(prev => ({ ...prev, noteReactionPosition: next }))}
+              onCommit={next => setOptions(prev => ({ ...prev, noteReactionPosition: next }))}
+            />
+          </div>
+        )}
+      </section>
+
+      <section className="inspector-section">
         <button className="inspector-section-head" title={tip('Background settings', '背景を設定します')} onClick={() => toggleSection('style_background')}>
           <span>Background</span><span>{sectionOpen.style_background ? '−' : '+'}</span>
         </button>

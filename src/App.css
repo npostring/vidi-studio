@@ -322,6 +322,141 @@ body {
   background: var(--scrollbar-thumb-hover);
 }
 
+.elements-panel {
+  flex: 0 0 124px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.elements-header,
+.element-properties-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0.65rem 0.75rem 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.elements-list {
+  display: grid;
+  gap: 2px;
+  padding: 0 0.45rem 0.5rem;
+}
+
+.element-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 24px;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.element-row:hover,
+.element-row.active {
+  border-color: rgba(34, 211, 238, 0.32);
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--text);
+}
+
+.element-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.element-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.element-properties {
+  flex: 0 0 128px;
+  border-top: 1px solid var(--border);
+  background: rgba(8, 12, 20, 0.32);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.element-properties::-webkit-scrollbar {
+  width: 4px;
+}
+
+.element-properties::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+.element-properties::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+.element-properties-header {
+  padding-bottom: 0.3rem;
+}
+
+.element-properties-name {
+  max-width: 112px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.58rem;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+}
+
+.element-property-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.65rem;
+  color: var(--text-muted);
+  font-size: 0.62rem;
+}
+
+.element-property-row > span {
+  flex: 0 0 42px;
+}
+
+.element-property-row input,
+.element-property-row select {
+  min-width: 0;
+  flex: 1;
+  height: 24px;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  outline: none;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.element-property-row input:focus,
+.element-property-row select:focus {
+  border-color: var(--accent);
+}
+
 .tracks-header {
   font-size: 0.58rem;
   font-weight: 700;

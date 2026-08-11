@@ -68,6 +68,7 @@ export const PRESET_ORDER: PresetKey[] = [
 ];
 
 export const PRESET_RESET_OPTIONS: Partial<PreviewRenderOptions> = {
+  noteReactionPosition: 0.5,
   noteLineStyle: 'solid',
   noteRippleStyle: 'ring',
   noteAnimationStyle: 'sink',

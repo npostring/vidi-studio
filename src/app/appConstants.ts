@@ -15,6 +15,7 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   backgroundImageOpacity: 1,
   backgroundFrameAspect: PREVIEW_BASE_ASPECT,
   scrollSpeed: 1.0,
+  noteReactionPosition: 0.5,
   introDelay: 0,
   trackColors: {},
   trackLineStyles: {},

@@ -11,6 +11,7 @@ export interface BaseRenderOptions {
   backgroundImageOpacity?: number;
   backgroundFrameAspect?: number;
   scrollSpeed: number;
+  noteReactionPosition?: number;
   introDelay: number;
   trackColors?: Record<number, number>;
   noteHeight?: number;
