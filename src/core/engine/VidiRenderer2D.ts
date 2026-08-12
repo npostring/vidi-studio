@@ -630,6 +630,9 @@ export class VidiRenderer2D {
                 const allowTriggerByTime = prevTime === null || (adjustedTime - prevTime) <= 0.18;
                 const rippleStyle = this.options.noteRippleStyle ?? 'ring';
                 const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
+                const animationAmount = Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1));
+                const vibratoDepth = Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1));
+                const pitchBendDepth = Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1));
 
                 if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
                     this.noteWindowSource = midiData;
@@ -678,24 +681,24 @@ export class VidiRenderer2D {
                     const cc1Events = getTrackAutomation(midiData.cc1, track);
                     const rawVibratoNow = getInterpolated(cc1Events, automationTime);
                     const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
-                    const waveBaseNow = wavePhase * vibratoNow * (1.5 + SEMITONE * 0.12);
+                    const waveBaseNow = wavePhase * vibratoNow * vibratoDepth * (1.5 + SEMITONE * 0.12);
                     const pitchBendNow = getInterpolated(pitchBendEvents, automationTime);
-                    const pbBaseNow = -pitchBendNow * 2 * SEMITONE;
+                    const pbBaseNow = -pitchBendNow * 2 * SEMITONE * pitchBendDepth;
 
                     let sinkOffset = 0;
                     let stretchHeightScale = 1;
                     if (isActive || isJustReleased) {
                         if (isActive) {
                             if (noteAnimationStyle === 'stretch') {
-                                stretchHeightScale = computeStretchScale(dt);
+                                stretchHeightScale = computeStretchScale(dt, animationAmount);
                             } else {
-                                sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration);
+                                sinkOffset = SINK_AMOUNT * animationAmount * computeSinkAmount(dt, note.duration);
                             }
                         } else {
                             if (noteAnimationStyle === 'stretch') {
-                                stretchHeightScale = computeStretchScale(dt);
+                                stretchHeightScale = computeStretchScale(dt, animationAmount);
                             } else if (noteAnimationStyle === 'sink') {
-                                sinkOffset = SINK_AMOUNT * computeSinkAmount(dt, note.duration);
+                                sinkOffset = SINK_AMOUNT * animationAmount * computeSinkAmount(dt, note.duration);
                             }
                         }
                     }

@@ -45,6 +45,9 @@ export interface BaseRenderOptions {
   noteRoundness?: number;
   noteRippleStyle?: NoteRippleStyle;
   noteAnimationStyle?: NoteAnimationStyle;
+  noteAnimationAmount?: number;
+  vibratoDepth?: number;
+  pitchBendDepth?: number;
   ambientEnabled?: boolean;
   ambientParticleAmount?: number;
   ambientParticleSize?: number;

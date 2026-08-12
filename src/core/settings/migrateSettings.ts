@@ -94,7 +94,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
@@ -113,6 +113,9 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   chordColor: 0x67e8f9,
   chordSize: 50,
   chordFontFamily: 'mono',
+  noteAnimationAmount: 1,
+  vibratoDepth: 1,
+  pitchBendDepth: 1,
 };
 
 const asFiniteNumber = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -236,6 +239,12 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (noteLineStyle) options.noteLineStyle = noteLineStyle;
   const noteAnimationStyle = asAnimationStyle(src.noteAnimationStyle);
   if (noteAnimationStyle) options.noteAnimationStyle = noteAnimationStyle;
+  const noteAnimationAmount = num('noteAnimationAmount');
+  if (noteAnimationAmount !== undefined) options.noteAnimationAmount = clamp(noteAnimationAmount, 0, 2);
+  const vibratoDepth = num('vibratoDepth');
+  if (vibratoDepth !== undefined) options.vibratoDepth = clamp(vibratoDepth, 0, 2);
+  const pitchBendDepth = num('pitchBendDepth');
+  if (pitchBendDepth !== undefined) options.pitchBendDepth = clamp(pitchBendDepth, 0, 2);
 
   const ambientEnabled = bool('ambientEnabled');
   if (ambientEnabled !== undefined) options.ambientEnabled = ambientEnabled;

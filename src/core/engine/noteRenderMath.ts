@@ -22,21 +22,23 @@ export const computeSinkAmount = (dt: number, duration: number) => {
   return 1 - easeInOutSine(relProgress);
 };
 
-export const computeStretchScale = (dt: number) => {
+export const computeStretchScale = (dt: number, amount = 1) => {
   const peakTime = 0.06;
   const reboundTime = 0.04;
   const settleTime = 0.1;
   const peakScale = 1.75;
   const reboundScale = 0.8;
+  const strength = Math.max(0, Math.min(2, amount));
+  const scale = (base: number) => 1 + (base - 1) * strength;
   if (dt < 0) return 1;
-  if (dt < peakTime) return 1 + (peakScale - 1) * easeInOutExpo(Math.min(1, dt / peakTime));
+  if (dt < peakTime) return scale(1 + (peakScale - 1) * easeInOutExpo(Math.min(1, dt / peakTime)));
   if (dt < peakTime + reboundTime) {
     const reboundT = (dt - peakTime) / reboundTime;
-    return peakScale + (reboundScale - peakScale) * easeInOutSine(reboundT);
+    return scale(peakScale + (reboundScale - peakScale) * easeInOutSine(reboundT));
   }
   if (dt < peakTime + reboundTime + settleTime) {
     const settleT = (dt - peakTime - reboundTime) / settleTime;
-    return reboundScale + (1 - reboundScale) * easeOutCubic(settleT);
+    return scale(reboundScale + (1 - reboundScale) * easeOutCubic(settleT));
   }
   return 1;
 };
