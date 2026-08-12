@@ -144,7 +144,10 @@ export const usePreviewRendererLifecycle = ({
               setCurrentTime(videoTime);
             }
           }
-          rendererRef.current.renderFrame(videoTime - delay + (optionsRef.current.offsetTime ?? 0), midiDataRef.current);
+          const audioDuration = audioRef.current && Number.isFinite(audioRef.current.duration) && audioRef.current.duration > 0
+            ? audioRef.current.duration
+            : undefined;
+          rendererRef.current.renderFrame(videoTime - delay + (optionsRef.current.offsetTime ?? 0), midiDataRef.current, audioDuration);
           renderErrorStreakRef.current = 0;
         }
       } catch (err) {

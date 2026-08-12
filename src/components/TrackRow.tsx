@@ -46,13 +46,22 @@ export function TrackRow({
   return (
     <div
       className={`track-item${isSelected ? ' selected' : ''}${isDragging ? ' dragging' : ''}${isDropTarget ? ' drop-target' : ''}`}
-      draggable
-      onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDrop={onDrop}
-      onDragEnd={onDragEnd}
       onClick={onTrackClick}
     >
+      <div
+        className="track-drag-handle"
+        draggable
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        title="Drag to reorder"
+        aria-label="Drag to reorder"
+      >
+        <svg width="12" height="16" viewBox="0 0 12 16" fill="none" aria-hidden="true">
+          {[3, 8].flatMap(x => [3, 8, 13].map(y => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.25" fill="currentColor" />))}
+        </svg>
+      </div>
       <div
         className="track-color-bar track-color-trigger"
         style={{ background: colorHex, color: foregroundColor }}

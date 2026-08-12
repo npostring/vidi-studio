@@ -6,7 +6,7 @@ type AnchoredColorPopupProps = {
   anchorRef: RefObject<HTMLDivElement | null>;
   className: string;
   children: ReactNode;
-  placement?: 'left' | 'below';
+  placement?: 'left' | 'right' | 'below';
 };
 
 export function AnchoredColorPopup({ anchorRef, className, children, placement = 'left' }: AnchoredColorPopupProps) {
@@ -24,10 +24,12 @@ export function AnchoredColorPopup({ anchorRef, className, children, placement =
       const maxLeft = Math.max(viewportPadding, window.innerWidth - viewportPadding - popupWidth);
       const left = placement === 'below'
         ? Math.max(viewportPadding, Math.min(rect.left, maxLeft))
-        : rect.left;
+        : placement === 'right'
+          ? rect.right + 6
+          : rect.left;
       setStyle({
         left,
-        top: rect.bottom + 6,
+        top: placement === 'right' ? rect.top : rect.bottom + 6,
         position: 'fixed',
         ...(placement === 'left' ? { transform: 'translateX(calc(-100% - 6px))' } : {}),
       });

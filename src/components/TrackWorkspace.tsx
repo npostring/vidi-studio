@@ -1,6 +1,7 @@
 import { TrackPanel } from './TrackPanel';
 import { TrackListView } from './TrackListView';
 import type { MarkerShape, NoteLineStyle } from '../core/engine/renderOptions';
+import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 
 type TrackItem = { index: number; name: string; color: number; markerShape: MarkerShape; lineStyle?: NoteLineStyle };
 
@@ -13,11 +14,23 @@ type TrackWorkspaceProps = {
   selectedTrack: number | null;
   mutedTracks: Record<number, boolean>;
   soloTracks: Record<number, boolean>;
+  options: PreviewRenderOptions;
+  setOptions: React.Dispatch<React.SetStateAction<PreviewRenderOptions>>;
   tip: (en: string, ja: string) => string;
   text: {
     tracksEmpty: string;
   };
   toHexColor: (n: number) => string;
+  colorPickerPalette: number[];
+  customColorSlots: Array<number | null>;
+  saveCustomColor: (slot: number, color: number | null) => void;
+  renderAdvancedColorEditor: (
+    currentColor: number,
+    onChange: (next: number) => void,
+    colorLabel: string,
+    valueLabel: string,
+    onClose?: () => void,
+  ) => React.ReactNode;
   onPanelDropFinalize: (targetTrackId: number) => void;
   onTrackClick: (trackId: number) => void;
   onDragStart: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
@@ -39,9 +52,15 @@ export function TrackWorkspace({
   selectedTrack,
   mutedTracks,
   soloTracks,
+  options,
+  setOptions,
   tip,
   text,
   toHexColor,
+  colorPickerPalette,
+  customColorSlots,
+  saveCustomColor,
+  renderAdvancedColorEditor,
   onPanelDropFinalize,
   onTrackClick,
   onDragStart,
@@ -72,6 +91,14 @@ export function TrackWorkspace({
         tracksLabel="Tracks"
         emptyLabel={text.tracksEmpty}
         hasTracks={trackList.length > 0}
+        trackList={trackList}
+        toHexColor={toHexColor}
+        colorPickerPalette={colorPickerPalette}
+        customColorSlots={customColorSlots}
+        saveCustomColor={saveCustomColor}
+        renderAdvancedColorEditor={renderAdvancedColorEditor}
+        options={options}
+        setOptions={setOptions}
       >
         <TrackListView
           trackList={trackList}

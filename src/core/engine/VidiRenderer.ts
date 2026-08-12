@@ -8,6 +8,10 @@ import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
+import { detectChordAtTime } from './chordDetection';
+import { getTitlePlacement } from './elementLayout';
+import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName } from './elementFonts';
+import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
 import type { AmbientDirection, PreviewRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath, getInterpolated } from './shared-logic';
 import { SCROLL_PIXELS_PER_SECOND } from './renderMath';
@@ -26,16 +30,22 @@ type MarkerInfo = {
   duration: number;
 };
 
+type ElementTextKey = 'title' | 'chord';
+const CHORD_HOLD_SECONDS = 0.75;
 
 
 export class VidiRenderer {
   public renderer: PIXI.Renderer | null = null;
   public stage: PIXI.Container | null = null;
   private options: PreviewRenderOptions;
+  private displayedTitleFontFamily: string;
+  private displayedChordFontFamily: string;
+  private fontLoadPromises = new Map<string, Promise<boolean>>();
   private container: PIXI.Container | null = null;
   private ambientGraphics: PIXI.Graphics | null = null;
   private notesLayer: PIXI.Container | null = null;
   private markerEmojiLayer: PIXI.Container | null = null;
+  private elementTextLayer: PIXI.Container | null = null;
   private overlayGraphics: PIXI.Graphics | null = null;
   private rippleGraphics: PIXI.Graphics | null = null;
   private bloomSprite: PIXI.Sprite | null = null;
@@ -55,6 +65,7 @@ export class VidiRenderer {
   private trackPresence = new Set<number>();
   private sortedTracksScratch: number[] = [];
   private markerEmojiPool: PIXI.Text[] = [];
+  private elementTextPool = new Map<ElementTextKey, PIXI.Text>();
   private rippleEffects: Array<{
     kind: 'ring' | 'spark' | 'flare';
     x: number;
@@ -70,6 +81,13 @@ export class VidiRenderer {
   private releasedModulationByNote = new Map<string, { value: number; expiresAt: number }>();
   private lastActiveModulationByNote = new Map<string, number>();
   private lastRippleTime: number | null = null;
+  private lastChordName: string | null = null;
+  private lastChordTime: number | null = null;
+  private lastChordMidiData: MidiData | null = null;
+  private lastChordTrackKey = '';
+  private lastChordDetectedTime: number | null = null;
+  private titleAnimationState: ElementAnimationState = { key: '', changedAt: 0, visible: false };
+  private titleDisplayText = '';
   private ambientParticles: Array<{
     resetCount: number;
     x: number;
@@ -95,8 +113,32 @@ export class VidiRenderer {
 
   constructor(options: PreviewRenderOptions) {
     this.options = options;
+    this.displayedTitleFontFamily = options.titleFontFamily ?? 'clean';
+    this.displayedChordFontFamily = options.chordFontFamily ?? 'mono';
     this.viewportWidth = options.width;
     this.viewportHeight = options.height;
+  }
+
+  private loadElementFont(family?: string) {
+    const name = getElementFontName(family);
+    const existing = this.fontLoadPromises.get(name);
+    if (existing) return existing;
+    const load = (async () => {
+      if (typeof document === 'undefined' || !document.fonts) return true;
+      try {
+        await ensureGoogleFontStylesheet([name]);
+        const loadedFaces = await Promise.race([
+          document.fonts.load(`600 32px "${name}"`, 'VIDI あAa'),
+          new Promise<FontFace[]>((resolve) => window.setTimeout(() => resolve([]), 5000)),
+        ]);
+        return loadedFaces.length > 0 || document.fonts.check(`600 32px "${name}"`, 'VIDI あAa');
+      } catch {
+        return false;
+      }
+    })();
+    const tracked = load.finally(() => this.fontLoadPromises.delete(name));
+    this.fontLoadPromises.set(name, tracked);
+    return tracked;
   }
 
   private getAmbientParticleSeed(index: number, resetCount: number, direction: AmbientDirection) {
@@ -296,7 +338,15 @@ export class VidiRenderer {
   }
 
 
-  async init(canvas?: HTMLCanvasElement | OffscreenCanvas) {
+    async init(canvas?: HTMLCanvasElement | OffscreenCanvas) {
+    if (typeof document !== 'undefined') {
+      const [titleLoaded, chordLoaded] = await Promise.all([
+        this.loadElementFont(this.options.titleFontFamily),
+        this.loadElementFont(this.options.chordFontFamily),
+      ]);
+      if (titleLoaded) this.displayedTitleFontFamily = this.options.titleFontFamily ?? 'clean';
+      if (chordLoaded) this.displayedChordFontFamily = this.options.chordFontFamily ?? 'mono';
+    }
     this.renderer = await PIXI.autoDetectRenderer({
       view: canvas as PIXI.ICanvas,
       width: this.viewportWidth,
@@ -313,6 +363,7 @@ export class VidiRenderer {
     this.ambientGraphics = new PIXI.Graphics();
     this.notesLayer = new PIXI.Container();
     this.markerEmojiLayer = new PIXI.Container();
+    this.elementTextLayer = new PIXI.Container();
     this.overlayGraphics = new PIXI.Graphics();
     this.rippleGraphics = new PIXI.Graphics();
     this.rippleGraphics.blendMode = 'add';
@@ -334,6 +385,7 @@ export class VidiRenderer {
     this.container.addChild(this.rippleGraphics);
     this.stage.addChild(this.bloomSprite);
     this.stage.addChild(this.bloomSpriteSecondary);
+    this.stage.addChild(this.elementTextLayer);
     this.applyViewportTransform();
   }
 
@@ -348,6 +400,22 @@ export class VidiRenderer {
 
   public updateOptions(newOptions: Partial<PreviewRenderOptions>) {
     this.options = { ...this.options, ...newOptions };
+    const nextTitleFont = this.options.titleFontFamily ?? 'clean';
+    const nextChordFont = this.options.chordFontFamily ?? 'mono';
+    if (getElementFontName(nextTitleFont) !== getElementFontName(this.displayedTitleFontFamily)) {
+      void this.loadElementFont(nextTitleFont).then(loaded => {
+        if (loaded && getElementFontName(this.options.titleFontFamily) === getElementFontName(nextTitleFont)) {
+          this.displayedTitleFontFamily = nextTitleFont;
+        }
+      });
+    }
+    if (getElementFontName(nextChordFont) !== getElementFontName(this.displayedChordFontFamily)) {
+      void this.loadElementFont(nextChordFont).then(loaded => {
+        if (loaded && getElementFontName(this.options.chordFontFamily) === getElementFontName(nextChordFont)) {
+          this.displayedChordFontFamily = nextChordFont;
+        }
+      });
+    }
     if (this.renderer && (newOptions.backgroundColor !== undefined || newOptions.backgroundImageBitmap !== undefined)) {
       this.renderer.background.color = this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor;
     }
@@ -356,7 +424,7 @@ export class VidiRenderer {
     }
   }
 
-  public renderFrame(time: number, midiData?: MidiData | null) {
+  public renderFrame(time: number, midiData?: MidiData | null, audioDuration?: number) {
     if (!this.renderer || !this.stage || !this.overlayGraphics || !this.rippleGraphics) return;
     this.renderer.background.clearBeforeRender = true;
 
@@ -399,6 +467,7 @@ export class VidiRenderer {
     if (midiData && midiData.notes.length > 0) {
       this.renderPianoRoll(time, midiData);
     }
+    this.renderElements(time, midiData, audioDuration);
 
     const bloomEnabled = !!this.options.bloomEnabled;
     const bloomIntensity = Math.max(0, Math.min(2, (this.options.bloomIntensity ?? 0) * 2));
@@ -456,6 +525,109 @@ export class VidiRenderer {
     this.markerEmojiPool[index] = sprite;
     this.markerEmojiLayer?.addChild(sprite);
     return sprite;
+  }
+
+  private getElementTextSprite(key: ElementTextKey) {
+    const existing = this.elementTextPool.get(key);
+    if (existing) return existing;
+    const style = key === 'chord'
+      ? { fontSize: 50, fill: 0x67e8f9 }
+      : { fontSize: 50, fill: 0xffffff };
+    const sprite = new PIXI.Text({
+      text: '',
+      style: {
+        ...style,
+        fontFamily: getElementFontFamily(key === 'chord' ? this.displayedChordFontFamily : this.displayedTitleFontFamily),
+        fontWeight: '600',
+        letterSpacing: 0.4,
+        align: 'center',
+        dropShadow: {
+          color: 0x000000,
+          alpha: 0.52,
+          blur: 4,
+          distance: 2,
+          angle: Math.PI / 2,
+        },
+      },
+    });
+    sprite.anchor.set(0.5, 0);
+    sprite.visible = false;
+    this.elementTextPool.set(key, sprite);
+    this.elementTextLayer?.addChild(sprite);
+    return sprite;
+  }
+
+  private renderElements(time: number, midiData?: MidiData | null, audioDuration?: number) {
+    const width = this.options.width;
+    const height = this.options.height;
+    const title = this.getElementTextSprite('title');
+    const titleText = (this.options.titleText ?? '').split(/\r?\n/).slice(0, 2).join('\n');
+    const titlePlacement = getTitlePlacement(this.options.titlePosition ?? 'top-center', width, height);
+    const titleEndTime = audioDuration ?? midiData?.duration;
+    const titleVisible = titleText.trim().length > 0
+      && (typeof titleEndTime !== 'number' || time < titleEndTime - ELEMENT_EXIT_START_SECONDS);
+    const titleAnimation = getElementAnimation(this.titleAnimationState, titleText, titleVisible, time, this.options.titleEntrance);
+    if (titleVisible) this.titleDisplayText = titleText;
+    if (titleAnimation.opacity <= 0.001) this.titleDisplayText = titleVisible ? titleText : '';
+    title.text = this.titleDisplayText;
+    title.style.fontSize = this.options.titleSize ?? 50;
+    title.style.fill = this.options.titleColor ?? 0xffffff;
+    title.style.fontFamily = getElementFontFamily(this.displayedTitleFontFamily);
+    title.anchor.set(titlePlacement.anchorX, titlePlacement.anchorY);
+    title.position.set(titlePlacement.x, titlePlacement.y + titleAnimation.offsetY);
+    title.scale.set(titleAnimation.scale);
+    title.alpha = titleAnimation.opacity;
+    title.visible = this.titleDisplayText.length > 0 && titleAnimation.opacity > 0.001;
+
+    const chordTrackIds = new Set(this.options.chordTrackIds ?? []);
+    const chordTrackKey = [...chordTrackIds].sort((a, b) => a - b).join(',');
+    if (
+      this.lastChordMidiData !== midiData
+      || this.lastChordTrackKey !== chordTrackKey
+      || (this.lastChordTime !== null && time < this.lastChordTime)
+    ) {
+      this.lastChordName = null;
+      this.lastChordDetectedTime = null;
+    }
+    this.lastChordTrackKey = chordTrackKey;
+    this.lastChordMidiData = midiData ?? null;
+    this.lastChordTime = time;
+    const detectedChord = chordTrackIds.size > 0 && midiData
+      ? detectChordAtTime(
+        midiData.notes,
+        time,
+        track => chordTrackIds.has(track),
+      )
+      : null;
+    if (detectedChord !== null) {
+      this.lastChordName = detectedChord;
+      this.lastChordDetectedTime = time;
+    }
+    if (chordTrackIds.size === 0) {
+      this.lastChordName = null;
+      this.lastChordDetectedTime = null;
+    }
+    const chordSprite = this.getElementTextSprite('chord');
+    const heldChord = this.lastChordName !== null
+      && this.lastChordDetectedTime !== null
+      && time - this.lastChordDetectedTime <= CHORD_HOLD_SECONDS
+      ? this.lastChordName
+      : null;
+    const chord = detectedChord ?? heldChord ?? (chordTrackIds.size > 0 ? 'N.C.' : null);
+    const titlePosition = this.options.titlePosition ?? 'top-center';
+    const chordPosition = this.options.chordPosition ?? 'bottom-center';
+    const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
+      ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 50) - 12 : (this.options.titleSize ?? 50) + 12
+      : 0;
+    const chordPlacement = getTitlePlacement(chordPosition, width, height, 32, chordOffsetY);
+    chordSprite.text = chord ?? '';
+    chordSprite.style.fontSize = this.options.chordSize ?? 50;
+    chordSprite.style.fill = this.options.chordColor ?? 0x67e8f9;
+    chordSprite.style.fontFamily = getElementFontFamily(this.displayedChordFontFamily);
+    chordSprite.anchor.set(chordPlacement.anchorX, chordPlacement.anchorY);
+    chordSprite.position.set(chordPlacement.x, chordPlacement.y);
+    chordSprite.alpha = 1;
+    chordSprite.visible = chord !== null;
   }
 
   private hideUnusedMarkerEmojis(visibleCount: number) {
@@ -964,11 +1136,14 @@ export class VidiRenderer {
     this.container = null;
     this.notesLayer = null;
     this.markerEmojiLayer = null;
+    this.elementTextLayer = null;
     this.overlayGraphics = null;
     this.rippleGraphics = null;
     this.trackGraphics.clear();
     this.markerEmojiPool.forEach((sprite) => sprite.destroy());
     this.markerEmojiPool = [];
+    this.elementTextPool.forEach((sprite) => sprite.destroy());
+    this.elementTextPool.clear();
     if (this.bloomTexture) {
       this.bloomTexture.destroy(true);
       this.bloomTexture = null;
@@ -981,6 +1156,13 @@ export class VidiRenderer {
     this.rippleEffects = [];
     this.triggeredRippleIds.clear();
     this.lastRippleTime = null;
+    this.lastChordName = null;
+    this.lastChordTime = null;
+    this.lastChordMidiData = null;
+    this.lastChordTrackKey = '';
+    this.lastChordDetectedTime = null;
+    this.titleAnimationState = { key: '', changedAt: 0, visible: false };
+    this.titleDisplayText = '';
     this.lastAmbientTime = null;
     this.ambientParticles = [];
     this.ambientGraphics = null;

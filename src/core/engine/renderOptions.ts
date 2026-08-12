@@ -3,6 +3,9 @@ export type NoteLineStyle = 'solid' | 'outline' | 'gradient' | 'dashed';
 export type NoteRippleStyle = 'none' | 'ring' | 'spark' | 'flare';
 export type NoteAnimationStyle = 'sink' | 'stretch';
 export type AmbientDirection = 'top_down' | 'right_left';
+export type TitlePosition = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
+export type ElementFontFamily = string;
+export type ElementEntrance = 'none' | 'fade' | 'slide' | 'scale';
 
 export interface BaseRenderOptions {
   width: number;
@@ -13,6 +16,17 @@ export interface BaseRenderOptions {
   scrollSpeed: number;
   noteReactionPosition?: number;
   introDelay: number;
+  chordTrackIds?: number[];
+  titlePosition?: TitlePosition;
+  titleColor?: number;
+  titleSize?: number;
+  titleText?: string;
+  titleFontFamily?: ElementFontFamily;
+  titleEntrance?: ElementEntrance;
+  chordPosition?: TitlePosition;
+  chordColor?: number;
+  chordSize?: number;
+  chordFontFamily?: ElementFontFamily;
   trackColors?: Record<number, number>;
   noteHeight?: number;
   pitchMin?: number;

@@ -1,4 +1,4 @@
-import type { MarkerShape, NoteRippleStyle, PreviewRenderOptions } from '../engine/renderOptions';
+import type { ElementEntrance, ElementFontFamily, MarkerShape, NoteRippleStyle, PreviewRenderOptions, TitlePosition } from '../engine/renderOptions';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 import type {
   AnyPersistedSettings,
@@ -14,6 +14,7 @@ import type {
 import { DEFAULT_TRACK_COLOR_SET, TRACK_COLOR_SET_SIZE } from '../../app/presets';
 import { clamp } from '../../utils/number';
 import { SCROLL_SPEED_MAX, SCROLL_SPEED_MIN } from '../../app/previewMath';
+import { isElementFontFamily } from '../engine/elementFonts';
 
 type BuildArgs = {
   options: PreviewRenderOptions;
@@ -93,7 +94,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
@@ -101,6 +102,17 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   scrollSpeed: 1,
   noteReactionPosition: 0.5,
   introDelay: 0,
+  chordTrackIds: [],
+  titlePosition: 'top-center',
+  titleColor: 0xffffff,
+  titleSize: 50,
+  titleText: '',
+  titleFontFamily: 'clean',
+  titleEntrance: 'fade',
+  chordPosition: 'bottom-center',
+  chordColor: 0x67e8f9,
+  chordSize: 50,
+  chordFontFamily: 'mono',
 };
 
 const asFiniteNumber = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -133,6 +145,18 @@ const asLineStyle = (v: unknown) => (
 );
 const asAnimationStyle = (v: unknown) => (v === 'sink' || v === 'stretch' ? v : undefined);
 const asAmbientDirection = (v: unknown) => (v === 'top_down' || v === 'right_left' ? v : undefined);
+const asTitlePosition = (v: unknown): TitlePosition | undefined => (
+  v === 'top-left' || v === 'top-center' || v === 'top-right'
+  || v === 'bottom-left' || v === 'bottom-center' || v === 'bottom-right'
+    ? v
+    : undefined
+);
+const asElementFontFamily = (v: unknown): ElementFontFamily | undefined => (
+  isElementFontFamily(v) ? v : undefined
+);
+const asElementEntrance = (v: unknown): ElementEntrance | undefined => (
+  v === 'none' || v === 'fade' || v === 'slide' || v === 'scale' ? v : undefined
+);
 
 const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundImageBitmap'> => {
   const src = isObject(raw) ? raw : {};
@@ -150,6 +174,32 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   options.scrollSpeed = clamp(num('scrollSpeed') ?? options.scrollSpeed, SCROLL_SPEED_MIN, SCROLL_SPEED_MAX);
   options.noteReactionPosition = clamp(num('noteReactionPosition') ?? options.noteReactionPosition ?? 0.5, 0, 1);
   options.introDelay = clamp(num('introDelay') ?? options.introDelay, -2, 2);
+  const chordTrackIds = src.chordTrackIds;
+  if (Array.isArray(chordTrackIds)) {
+    options.chordTrackIds = chordTrackIds
+      .filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id >= 0)
+      .slice(0, 32);
+  }
+  const titlePosition = asTitlePosition(src.titlePosition);
+  if (titlePosition) options.titlePosition = titlePosition;
+  const titleColor = num('titleColor');
+  if (titleColor !== undefined) options.titleColor = normalizeColor(titleColor);
+  const titleSize = num('titleSize');
+  if (titleSize !== undefined) options.titleSize = clamp(titleSize, 20, 80);
+  const titleText = str('titleText');
+  if (titleText !== undefined) options.titleText = titleText.split(/\r?\n/).slice(0, 2).join('\n').slice(0, 200);
+  const titleFontFamily = asElementFontFamily(src.titleFontFamily);
+  if (titleFontFamily) options.titleFontFamily = titleFontFamily;
+  const titleEntrance = asElementEntrance(src.titleEntrance);
+  if (titleEntrance) options.titleEntrance = titleEntrance;
+  const chordPosition = asTitlePosition(src.chordPosition);
+  if (chordPosition) options.chordPosition = chordPosition;
+  const chordColor = num('chordColor');
+  if (chordColor !== undefined) options.chordColor = normalizeColor(chordColor);
+  const chordSize = num('chordSize');
+  if (chordSize !== undefined) options.chordSize = clamp(chordSize, 20, 80);
+  const chordFontFamily = asElementFontFamily(src.chordFontFamily);
+  if (chordFontFamily) options.chordFontFamily = chordFontFamily;
 
   const backgroundImageOpacity = num('backgroundImageOpacity');
   if (backgroundImageOpacity !== undefined) options.backgroundImageOpacity = clamp(backgroundImageOpacity, 0, 1);

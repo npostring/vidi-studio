@@ -71,7 +71,7 @@ export const useExportJob = ({
     const generation = exportGenerationRef.current;
     const isCurrent = () => isMountedRef.current && exportGenerationRef.current === generation;
     setIsExporting(true);
-    setProgress(0);
+    setProgress(0.01);
     setStatusMessage(text.statusDecodingAudio);
 
     let bgBitmap: ImageBitmap | null = null;
@@ -86,12 +86,13 @@ export const useExportJob = ({
         await safeCloseAudioContext(audioCtx);
       }
       if (!isCurrent()) return;
+      setProgress(0.02);
 
       const channels: Float32Array[] = [];
       for (let i = 0; i < audioBuffer.numberOfChannels; i += 1) {
         channels.push(audioBuffer.getChannelData(i));
       }
-      const audioSamples = { sampleRate: audioBuffer.sampleRate, channels };
+      const audioSamples = { sampleRate: audioBuffer.sampleRate, channels, duration: audioBuffer.duration };
 
       bgBitmap = backgroundImageFileRef.current
         ? await createImageBitmap(backgroundImageFileRef.current)
@@ -102,6 +103,7 @@ export const useExportJob = ({
         bgBitmap?.close();
         return;
       }
+      setProgress(0.025);
 
       const sourceMidi = midiDataRef.current;
       if (!sourceMidi) {

@@ -6,6 +6,10 @@ import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
+import { detectChordAtTime } from './chordDetection';
+import { getTitlePlacement } from './elementLayout';
+import { getElementFontFamily } from './elementFonts';
+import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
 import { getInterpolated, getTrackAutomation, type AutomationEvent } from './shared-logic';
 import type { AmbientDirection, ExportRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath } from './shared-logic';
@@ -25,9 +29,11 @@ type NoteRect = {
     alpha: number;
 };
 type MarkerInfo = { cy: number; dt: number; duration: number };
+const CHORD_HOLD_SECONDS = 0.75;
 
 export interface MidiRenderData {
     notes: NoteRenderData[];
+    duration?: number;
     cc1?: Map<number, AutomationEvent[]> | Record<number, AutomationEvent[]>;
     pitchBend?: Map<number, AutomationEvent[]> | Record<number, AutomationEvent[]>;
     bpm?: number;
@@ -76,6 +82,13 @@ export class VidiRenderer2D {
     private trackPresence = new Set<number>();
     private sortedTracksScratch: number[] = [];
     private lastRippleTime: number | null = null;
+    private lastChordName: string | null = null;
+    private lastChordTime: number | null = null;
+    private lastChordMidiData: MidiRenderData | null = null;
+    private lastChordTrackKey = '';
+    private lastChordDetectedTime: number | null = null;
+    private titleAnimationState: ElementAnimationState = { key: '', changedAt: 0, visible: false };
+    private titleDisplayText = '';
     private ambientParticles: Array<{
         resetCount: number;
         x: number;
@@ -106,6 +119,85 @@ export class VidiRenderer2D {
         sizeScale: number;
         scrollScale: number;
     }> = new Map();
+
+    private drawElements(
+        ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+        time: number,
+        midiData: MidiRenderData,
+        width: number,
+        height: number,
+        audioDuration?: number,
+    ) {
+        const draw = (text: string, position: Parameters<typeof getTitlePlacement>[0], font: string, color: string, animation: { opacity: number; offsetY: number; scale: number }) => {
+            if (animation.opacity <= 0.001 || text.trim().length === 0) return;
+            const placement = getTitlePlacement(position, width, height);
+            ctx.save();
+            ctx.textAlign = placement.anchorX === 0 ? 'left' : placement.anchorX === 1 ? 'right' : 'center';
+            ctx.textBaseline = placement.anchorY === 1 ? 'bottom' : 'top';
+            ctx.globalAlpha = animation.opacity;
+            ctx.translate(placement.x, placement.y + animation.offsetY);
+            ctx.scale(animation.scale, animation.scale);
+            ctx.font = font;
+            ctx.shadowColor = 'rgba(0,0,0,0.52)';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 2;
+            ctx.fillStyle = color;
+            const lines = text.split(/\r?\n/).slice(0, 2);
+            const fontSize = Number.parseFloat(font.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? '50');
+            const lineHeight = fontSize * 1.15;
+            const firstLineY = placement.anchorY === 1 ? -(lines.length - 1) * lineHeight : 0;
+            lines.forEach((line, index) => ctx.fillText(line, 0, firstLineY + index * lineHeight));
+            ctx.restore();
+        };
+        const titleText = (this.options.titleText ?? '').split(/\r?\n/).slice(0, 2).join('\n');
+        const titleEndTime = audioDuration ?? midiData.duration;
+        const titleVisible = titleText.trim().length > 0
+            && (typeof titleEndTime !== 'number' || time < titleEndTime - ELEMENT_EXIT_START_SECONDS);
+        const titleAnimation = getElementAnimation(this.titleAnimationState, titleText, titleVisible, time, this.options.titleEntrance);
+        if (titleVisible) this.titleDisplayText = titleText;
+        if (titleAnimation.opacity <= 0.001) this.titleDisplayText = titleVisible ? titleText : '';
+        draw(this.titleDisplayText, this.options.titlePosition ?? 'top-center', `600 ${this.options.titleSize ?? 50}px ${getElementFontFamily(this.options.titleFontFamily)}`, this.toHex(this.options.titleColor ?? 0xffffff), titleAnimation);
+        const chordTrackIds = new Set(this.options.chordTrackIds ?? []);
+        const chordTrackKey = [...chordTrackIds].sort((a, b) => a - b).join(',');
+        if (
+            this.lastChordMidiData !== midiData
+            || this.lastChordTrackKey !== chordTrackKey
+            || (this.lastChordTime !== null && time < this.lastChordTime)
+        ) {
+            this.lastChordName = null;
+            this.lastChordDetectedTime = null;
+        }
+        this.lastChordTrackKey = chordTrackKey;
+        this.lastChordMidiData = midiData;
+        this.lastChordTime = time;
+        const detectedChord = chordTrackIds.size > 0
+            ? detectChordAtTime(
+                midiData.notes,
+                time,
+                track => chordTrackIds.has(track),
+            )
+            : null;
+        if (detectedChord !== null) {
+            this.lastChordName = detectedChord;
+            this.lastChordDetectedTime = time;
+        }
+        if (chordTrackIds.size === 0) {
+            this.lastChordName = null;
+            this.lastChordDetectedTime = null;
+        }
+        const heldChord = this.lastChordName !== null
+            && this.lastChordDetectedTime !== null
+            && time - this.lastChordDetectedTime <= CHORD_HOLD_SECONDS
+            ? this.lastChordName
+            : null;
+        const chord = detectedChord ?? heldChord ?? (chordTrackIds.size > 0 ? 'N.C.' : null);
+        const titlePosition = this.options.titlePosition ?? 'top-center';
+        const chordPosition = this.options.chordPosition ?? 'bottom-center';
+        const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
+            ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 50) - 12 : (this.options.titleSize ?? 50) + 12
+            : 0;
+        draw(chord ?? '', chordPosition, `600 ${this.options.chordSize ?? 50}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chord === null ? 0 : 1, offsetY: chordOffsetY, scale: 1 });
+    }
 
     constructor(options: ExportRenderOptions) {
         this.options = options;
@@ -392,7 +484,8 @@ export class VidiRenderer2D {
     public renderFrame(
         ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
         time: number,
-        midiData: MidiRenderData
+        midiData: MidiRenderData,
+        audioDuration?: number,
     ) {
         const physWidth = this.options.width ?? 1280;
         const physHeight = this.options.height ?? 720;
@@ -902,6 +995,7 @@ export class VidiRenderer2D {
                     }
                     ctx.restore();
                 }
+                this.drawElements(ctx, adjustedTime, midiData, width, height, audioDuration);
                 this.lastRippleTime = adjustedTime;
             }
             ctx.restore();

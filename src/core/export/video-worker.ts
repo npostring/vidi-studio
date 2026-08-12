@@ -2,13 +2,39 @@ import { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, EncodedVideoPa
 import { VidiRenderer2D } from '../engine/VidiRenderer2D';
 import type { MidiRenderData } from '../engine/VidiRenderer2D';
 import type { ExportRenderOptions } from '../engine/renderOptions';
+import { getElementFontName, getGoogleFontCssUrl, isGoogleFontFamily } from '../engine/elementFonts';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
+
+const loadExportFonts = async (families: Array<string | undefined>) => {
+    const requested = [...new Set(families
+        .filter((family): family is string => typeof family === 'string' && isGoogleFontFamily(family))
+        .map(getElementFontName))];
+    if (requested.length === 0) return;
+    const fontSet = (self as typeof self & { fonts?: FontFaceSet }).fonts;
+    if (!fontSet || typeof FontFace === 'undefined') {
+        throw new Error('Font loading is unavailable in the export worker');
+    }
+    const response = await fetch(getGoogleFontCssUrl(requested));
+    if (!response.ok) throw new Error(`Google Fonts request failed (${response.status})`);
+    const css = await response.text();
+    const faces = [...css.matchAll(/@font-face\s*\{([\s\S]*?)\}/g)];
+    await Promise.all(faces.map(async ([, block]) => {
+        const family = block.match(/font-family:\s*['"]([^'"]+)['"]/)?.[1];
+        const source = block.match(/src:\s*url\(([^)]+)\)/)?.[1]?.replace(/['"]/g, '');
+        if (!family || !source || !requested.includes(family)) return;
+        const weight = block.match(/font-weight:\s*([^;]+)/)?.[1].trim() ?? '400';
+        const unicodeRange = block.match(/unicode-range:\s*([^;]+)/)?.[1].trim();
+        const font = new FontFace(family, `url(${source})`, { weight, unicodeRange });
+        await font.load();
+        fontSet.add(font);
+    }));
+};
 
 self.onmessage = async (e: MessageEvent) => {
     const { options, midiData, audioData, type } = e.data as {
         options: ExportRenderOptions;
         midiData: MidiRenderData & { duration: number };
-        audioData: { sampleRate: number; channels: Float32Array[] } | null;
+        audioData: { sampleRate: number; channels: Float32Array[]; duration: number } | null;
         type: 'mp4' | 'webm';
     };
 
@@ -16,6 +42,8 @@ self.onmessage = async (e: MessageEvent) => {
     let audioEncoder: AudioEncoder | null = null;
 
     try {
+        const reportProgress = (progress: number) => self.postMessage({ progress });
+        reportProgress(0.01);
         const worldWidth = options.width || WORLD_WIDTH;
         const worldHeight = options.height || WORLD_HEIGHT;
         const outputWidth = options.exportWidth || worldWidth;
@@ -30,6 +58,11 @@ self.onmessage = async (e: MessageEvent) => {
         const outputCtx = (outputCanvas === worldCanvas) ? worldCtx : outputCanvas.getContext('2d');
         if (!outputCtx) throw new Error("Failed to get output 2D context");
 
+        await loadExportFonts([
+            options.titleText?.trim() ? options.titleFontFamily : undefined,
+            options.chordTrackIds?.length ? options.chordFontFamily : undefined,
+        ]);
+        reportProgress(0.03);
         const renderer = new VidiRenderer2D({
             ...options,
             width: worldWidth,
@@ -68,6 +101,7 @@ self.onmessage = async (e: MessageEvent) => {
         }
 
         await output.start();
+        reportProgress(0.05);
 
         videoEncoder = new VideoEncoder({
             output: (chunk, meta) => {
@@ -173,7 +207,7 @@ self.onmessage = async (e: MessageEvent) => {
             }
 
             const videoTime = i / fps;
-            renderer.renderFrame(worldCtx, videoTime - introDelay + (options.offsetTime || 0), midiData);
+            renderer.renderFrame(worldCtx, videoTime - introDelay + (options.offsetTime || 0), midiData, audioData?.duration);
 
             const timestamp = Math.round(i * 1_000_000 / fps);
             const duration = Math.round(1_000_000 / fps);
@@ -186,8 +220,8 @@ self.onmessage = async (e: MessageEvent) => {
             videoEncoder.encode(frame);
             frame.close();
 
-            if (i % 30 === 0) {
-                self.postMessage({ progress: (i / totalFrames) });
+            if (i % 30 === 0 || i === totalFrames - 1) {
+                reportProgress(0.05 + (i + 1) / totalFrames * 0.9);
             }
         }
 
