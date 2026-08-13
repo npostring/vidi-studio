@@ -94,7 +94,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAdvancedEnabled' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'rgbSplitEnabled' | 'rgbSplitX' | 'rgbSplitY' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAdvancedEnabled' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'rgbSplitEnabled' | 'rgbSplitX' | 'rgbSplitY' | 'screenEntrance' | 'screenFadeEnabled' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
@@ -124,6 +124,8 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   rgbSplitEnabled: false,
   rgbSplitX: 0.35,
   rgbSplitY: 0,
+  screenEntrance: 'none',
+  screenFadeEnabled: false,
   ambientMode: 'dust',
   ambientSparklesEnabled: false,
   ambientSparkleAmount: 36,
@@ -181,6 +183,11 @@ const asElementFontFamily = (v: unknown): ElementFontFamily | undefined => (
 );
 const asElementEntrance = (v: unknown): ElementEntrance | undefined => (
   v === 'none' || v === 'fade' || v === 'slide' || v === 'scale' ? v : undefined
+);
+const asScreenEntrance = (v: unknown): PreviewRenderOptions['screenEntrance'] => (
+  v === 'none' || v === 'fade' || v === 'zoom' || v === 'wipe'
+    ? v
+    : v === 'flash' ? 'wipe' : undefined
 );
 
 const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundImageBitmap'> => {
@@ -353,6 +360,11 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (rgbSplitX !== undefined || legacyRgbSplitAmount !== undefined) options.rgbSplitX = clamp(rgbSplitX ?? legacyRgbSplitAmount ?? 0.35, 0, 1);
   const rgbSplitY = num('rgbSplitY');
   if (rgbSplitY !== undefined) options.rgbSplitY = clamp(rgbSplitY, -1, 1);
+  const screenEntrance = asScreenEntrance(src.screenEntrance);
+  if (screenEntrance) options.screenEntrance = screenEntrance;
+  const screenFadeEnabled = bool('screenFadeEnabled');
+  if (!screenEntrance && screenFadeEnabled) options.screenEntrance = 'fade';
+  if (screenFadeEnabled !== undefined) options.screenFadeEnabled = screenFadeEnabled;
 
   if (isObject(src.trackColors)) {
     const next: Record<number, number> = {};

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
-import { safeCloseAudioContext } from '../core/audio/audioContextUtils';
+import { isPlaybackAbortError, safeCloseAudioContext } from '../core/audio/audioContextUtils';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
@@ -129,6 +129,7 @@ export const usePreviewRendererLifecycle = ({
                 if (audioRef.current) {
                   audioRef.current.currentTime = 0;
                   audioRef.current.play().catch(err => {
+                    if (isPlaybackAbortError(err)) return;
                     reportError('Preview intro-end playback', err);
                   });
                 }
@@ -147,7 +148,12 @@ export const usePreviewRendererLifecycle = ({
           const audioDuration = audioRef.current && Number.isFinite(audioRef.current.duration) && audioRef.current.duration > 0
             ? audioRef.current.duration
             : undefined;
-          rendererRef.current.renderFrame(videoTime - delay + (optionsRef.current.offsetTime ?? 0), midiDataRef.current, audioDuration);
+          rendererRef.current.renderFrame(
+            videoTime - delay + (optionsRef.current.offsetTime ?? 0),
+            midiDataRef.current,
+            audioDuration,
+            isPlayingRef.current,
+          );
           renderErrorStreakRef.current = 0;
         }
       } catch (err) {

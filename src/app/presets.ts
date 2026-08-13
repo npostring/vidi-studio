@@ -110,6 +110,8 @@ export const PRESET_RESET_OPTIONS: Partial<PreviewRenderOptions> = {
   rgbSplitEnabled: false,
   rgbSplitX: 0.35,
   rgbSplitY: 0,
+  screenEntrance: 'none',
+  screenFadeEnabled: false,
 };
 
 export const PRESET_DEFS: Record<PresetKey, PresetDef> = {

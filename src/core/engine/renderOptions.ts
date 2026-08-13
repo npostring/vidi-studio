@@ -5,6 +5,7 @@ export type NoteAnimationStyle = 'sink' | 'stretch';
 export type AmbientDirection = 'top_down' | 'right_left';
 export type AmbientMode = 'dust' | 'sparkles' | 'comets';
 export type CameraFisheyeMode = 'fisheye' | 'barrel';
+export type ScreenEntrance = 'none' | 'fade' | 'zoom' | 'wipe';
 export type TitlePosition = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 export type ElementFontFamily = string;
 export type ElementEntrance = 'none' | 'fade' | 'slide' | 'scale';
@@ -68,6 +69,8 @@ export interface BaseRenderOptions {
   bloomEnabled?: boolean;
   bloomIntensity?: number;
   bloomRadius?: number;
+  screenEntrance?: ScreenEntrance;
+  screenFadeEnabled?: boolean;
   offsetTime?: number;
   cameraReactionEnabled?: boolean;
   cameraReactionPunch?: number;

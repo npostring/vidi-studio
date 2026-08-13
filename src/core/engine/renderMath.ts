@@ -1,6 +1,51 @@
-import type { BaseRenderOptions, MarkerShape, NoteLineStyle } from './renderOptions';
+import type { BaseRenderOptions, MarkerShape, NoteLineStyle, ScreenEntrance } from './renderOptions';
 
 export const SCROLL_PIXELS_PER_SECOND = 120;
+export const SCREEN_ENTRANCE_SECONDS = 1;
+
+const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+const easeInOut = (value: number) => value * value * (3 - 2 * value);
+
+export const resolveScreenEntrance = (
+  options: Pick<BaseRenderOptions, 'screenEntrance' | 'screenFadeEnabled'>,
+): ScreenEntrance => (
+  options.screenEntrance === 'none'
+  || options.screenEntrance === 'fade'
+  || options.screenEntrance === 'zoom'
+  || options.screenEntrance === 'wipe'
+    ? options.screenEntrance
+    : options.screenFadeEnabled ? 'fade' : 'none'
+);
+
+export const getWipePolygon = (width: number, height: number, progress: number) => {
+  const cut = clamp01(progress) * (width + height);
+  if (cut <= width) return [cut, 0, width, 0, width, height, 0, height, 0, cut];
+  return [width, cut - width, width, height, Math.max(0, cut - height), height, 0, cut];
+};
+
+export const computeScreenEntrance = (
+  time: number,
+  audioDuration: number | undefined,
+  introDelay = 0,
+  offsetTime = 0,
+  entrance: ScreenEntrance = 'none',
+) => {
+  if (entrance === 'none') return { alpha: 0, color: 0x000000, scale: 1, wipeProgress: null };
+  const videoTime = time + introDelay - offsetTime;
+  const enterProgress = easeInOut(clamp01(videoTime / SCREEN_ENTRANCE_SECONDS));
+  const exitProgress = typeof audioDuration === 'number' && Number.isFinite(audioDuration)
+    ? easeInOut(clamp01((videoTime - (audioDuration + introDelay - SCREEN_ENTRANCE_SECONDS)) / SCREEN_ENTRANCE_SECONDS))
+    : 0;
+  const alpha = Math.max(1 - enterProgress, exitProgress);
+  return {
+    alpha: entrance === 'wipe' ? 0 : alpha,
+    color: 0x000000,
+    scale: entrance === 'zoom' ? 1 + Math.max(1 - enterProgress, exitProgress) * 0.08 : 1,
+    wipeProgress: entrance === 'wipe'
+      ? (exitProgress > 0 ? 1 - exitProgress : enterProgress)
+      : null,
+  };
+};
 
 type CameraState = {
   x: number;

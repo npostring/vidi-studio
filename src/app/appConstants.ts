@@ -48,6 +48,8 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   bloomEnabled: false,
   bloomIntensity: 0.5,
   bloomRadius: 25,
+  screenEntrance: 'none',
+  screenFadeEnabled: false,
   offsetTime: 0,
   cameraReactionEnabled: false,
   cameraReactionPunch: 0.5,

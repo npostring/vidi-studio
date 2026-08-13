@@ -1,5 +1,5 @@
 import type { MutableRefObject, ReactNode } from 'react';
-import { isAmbientEnabled, resolveAmbientMode, type AmbientMode, type CameraFisheyeMode, type PreviewRenderOptions } from '../core/engine/renderOptions';
+import { isAmbientEnabled, resolveAmbientMode, type AmbientMode, type CameraFisheyeMode, type PreviewRenderOptions, type ScreenEntrance } from '../core/engine/renderOptions';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
 import { ColorPalette } from './ColorPalette';
 import { AnchoredColorPopup } from './AnchoredColorPopup';
@@ -94,6 +94,23 @@ export function FxTabContent({
       </button>
       {sectionOpen.fx_post && (
         <div className="inspector-section-body">
+          <div className="inspector-field inspector-field--row">
+            <span className="inspector-label" title={tip('Animates the beginning and end of the whole video.', '動画全体の始まりと終わりを演出します。')}>Entrance</span>
+            <select
+              className="inspector-select"
+              value={options.screenEntrance ?? (options.screenFadeEnabled ? 'fade' : 'none')}
+              onChange={e => setOptions(prev => ({
+                ...prev,
+                screenEntrance: e.target.value as ScreenEntrance,
+                screenFadeEnabled: e.target.value === 'fade',
+              }))}
+            >
+              <option value="none">None</option>
+              <option value="fade">Fade</option>
+              <option value="zoom">Zoom</option>
+              <option value="wipe">Wipe</option>
+            </select>
+          </div>
           <div className="inspector-field inspector-field--row">
             <span className="inspector-label" title={tip('Adjusts the overall brightness and color intensity.', '画面全体の明るさ・色の強さを調整します。')}>Color Grade</span>
             <button

@@ -10,6 +10,12 @@ type ChordPattern = {
   intervals: number[];
 };
 
+export type DetectedChord = {
+  name: string;
+  components: string;
+  isChord: boolean;
+};
+
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const CHORD_PATTERNS: ChordPattern[] = [
   { suffix: 'maj9', intervals: [0, 2, 4, 7, 11] },
@@ -51,7 +57,7 @@ export const detectChordAtTime = (
   notes: ChordNote[],
   time: number,
   includeTrack?: (track: number) => boolean,
-) => {
+): DetectedChord | null => {
   const active = notes
     .filter(note => (
       note.time <= time
@@ -62,22 +68,25 @@ export const detectChordAtTime = (
   if (active.length === 0) return null;
 
   const pitchClasses = [...new Set(active.map(note => pitchClass(note.pitch)))];
-  if (pitchClasses.length === 1) return pitchName(active[0].pitch);
+  const components = formatUnknownNotes(active);
+  if (pitchClasses.length === 1) return { name: 'N.C.', components, isChord: false };
 
   const roots = [...new Set(active.map(note => pitchClass(note.pitch)))];
   if (pitchClasses.length === 2) {
     for (const root of roots) {
-      if (matches(sortedIntervals(pitchClasses, root), [0, 7])) return `${NOTE_NAMES[root]}5`;
+      if (matches(sortedIntervals(pitchClasses, root), [0, 7])) {
+        return { name: `${NOTE_NAMES[root]}5`, components, isChord: true };
+      }
     }
   }
 
   for (const pattern of CHORD_PATTERNS) {
     for (const root of roots) {
       if (matches(sortedIntervals(pitchClasses, root), pattern.intervals)) {
-        return `${NOTE_NAMES[root]}${pattern.suffix}`;
+        return { name: `${NOTE_NAMES[root]}${pattern.suffix}`, components, isChord: true };
       }
     }
   }
 
-  return formatUnknownNotes(active);
+  return { name: 'N.C.', components, isChord: false };
 };

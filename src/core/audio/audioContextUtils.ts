@@ -8,3 +8,9 @@ export const safeCloseAudioContext = async (ctx: AudioContext | null) => {
     console.warn('AudioContext close failed:', err);
   }
 };
+
+export const isPlaybackAbortError = (error: unknown) => (
+  typeof error === 'object'
+  && error !== null
+  && (error as { name?: unknown }).name === 'AbortError'
+);

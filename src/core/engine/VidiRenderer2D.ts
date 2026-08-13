@@ -1,7 +1,7 @@
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
+import { computeCameraReactionStep, computeScreenEntrance, getWipePolygon, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
@@ -114,10 +114,9 @@ export class VidiRenderer2D {
     private sortedTracksScratch: number[] = [];
     private lastRippleTime: number | null = null;
     private lastChordName: string | null = null;
-    private lastChordTime: number | null = null;
-    private lastChordMidiData: MidiRenderData | null = null;
-    private lastChordTrackKey = '';
     private lastChordDetectedTime: number | null = null;
+    private lastChordSource: MidiRenderData | null = null;
+    private lastChordTrackKey = '';
     private titleAnimationState: ElementAnimationState = { key: '', changedAt: 0, visible: false };
     private titleDisplayText = '';
     private ambientParticles: Array<{
@@ -190,17 +189,12 @@ export class VidiRenderer2D {
         draw(this.titleDisplayText, this.options.titlePosition ?? 'top-center', `600 ${this.options.titleSize ?? 50}px ${getElementFontFamily(this.options.titleFontFamily)}`, this.toHex(this.options.titleColor ?? 0xffffff), titleAnimation);
         const chordTrackIds = new Set(this.options.chordTrackIds ?? []);
         const chordTrackKey = [...chordTrackIds].sort((a, b) => a - b).join(',');
-        if (
-            this.lastChordMidiData !== midiData
-            || this.lastChordTrackKey !== chordTrackKey
-            || (this.lastChordTime !== null && time < this.lastChordTime)
-        ) {
+        if (this.lastChordSource !== midiData || this.lastChordTrackKey !== chordTrackKey) {
             this.lastChordName = null;
             this.lastChordDetectedTime = null;
         }
+        this.lastChordSource = midiData;
         this.lastChordTrackKey = chordTrackKey;
-        this.lastChordMidiData = midiData;
-        this.lastChordTime = time;
         const detectedChord = chordTrackIds.size > 0
             ? detectChordAtTime(
                 midiData.notes,
@@ -208,11 +202,14 @@ export class VidiRenderer2D {
                 track => chordTrackIds.has(track),
             )
             : null;
-        if (detectedChord !== null) {
-            this.lastChordName = detectedChord;
-            this.lastChordDetectedTime = time;
+        if (this.lastChordDetectedTime !== null && time < this.lastChordDetectedTime) {
+            this.lastChordName = null;
+            this.lastChordDetectedTime = null;
         }
-        if (chordTrackIds.size === 0) {
+        if (detectedChord) {
+            this.lastChordName = detectedChord.name;
+            this.lastChordDetectedTime = time;
+        } else if (chordTrackIds.size === 0) {
             this.lastChordName = null;
             this.lastChordDetectedTime = null;
         }
@@ -221,13 +218,18 @@ export class VidiRenderer2D {
             && time - this.lastChordDetectedTime <= CHORD_HOLD_SECONDS
             ? this.lastChordName
             : null;
-        const chord = detectedChord ?? heldChord ?? (chordTrackIds.size > 0 ? 'N.C.' : null);
+        const chord = detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? 'N.C.' : null);
+        const chordComponents = detectedChord?.components ?? '';
         const titlePosition = this.options.titlePosition ?? 'top-center';
         const chordPosition = this.options.chordPosition ?? 'bottom-center';
         const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
             ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 50) - 12 : (this.options.titleSize ?? 50) + 12
             : 0;
-        draw(chord ?? '', chordPosition, `600 ${this.options.chordSize ?? 50}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chord === null ? 0 : 1, offsetY: chordOffsetY, scale: 1 });
+        const componentSize = Math.max(14, (this.options.chordSize ?? 50) * 0.34);
+        const componentOffsetY = chordPosition.startsWith('bottom') ? 0 : (this.options.chordSize ?? 50) + 8;
+        const chordCodeOffsetY = chordPosition.startsWith('bottom') ? chordOffsetY - componentSize - 8 : chordOffsetY;
+        draw(chord ?? '', chordPosition, `600 ${this.options.chordSize ?? 50}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chord === null ? 0 : 1, offsetY: chordCodeOffsetY, scale: 1 });
+        draw(chordComponents, chordPosition, `500 ${componentSize}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chordComponents ? 0.78 : 0, offsetY: chordPosition.startsWith('bottom') ? chordOffsetY : chordOffsetY + componentOffsetY, scale: 1 });
     }
 
     constructor(options: ExportRenderOptions) {
@@ -385,23 +387,25 @@ export class VidiRenderer2D {
         ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
         time: number,
         width: number,
-        height: number
+        height: number,
+        isPlaying = true,
     ) {
+        if (this.lastAmbientTime === null) this.lastAmbientTime = time;
         if (!isAmbientEnabled(this.options)) {
-            this.lastAmbientTime = time;
+            if (isPlaying) this.lastAmbientTime = time;
             return;
         }
         const mode = resolveAmbientMode(this.options);
         if (mode === 'sparkles' || mode === 'comets') {
             if (mode === 'sparkles') this.renderAmbientSparkles(ctx, time, width, height);
             else this.renderAmbientComets(ctx, time, width, height);
-            this.lastAmbientTime = time;
+            if (isPlaying) this.lastAmbientTime = time;
             return;
         }
         const direction = this.options.ambientDirection === 'right_left' ? 'right_left' : 'top_down';
         const amount = Math.max(0, Math.min(500, Math.round(this.options.ambientParticleAmount ?? 120)));
         if (amount <= 0) {
-            this.lastAmbientTime = time;
+            if (isPlaying) this.lastAmbientTime = time;
             return;
         }
 
@@ -425,9 +429,9 @@ export class VidiRenderer2D {
             this.ambientParticles.length = amount;
         }
 
-        const dtRaw = this.lastAmbientTime === null ? (1 / 60) : (time - this.lastAmbientTime);
-        const dt = Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtRaw) ? dtRaw : (1 / 60)));
-        this.lastAmbientTime = time;
+        const dtRaw = time - this.lastAmbientTime;
+        const dt = isPlaying ? Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtRaw) ? dtRaw : (1 / 60))) : 0;
+        if (isPlaying) this.lastAmbientTime = time;
 
         const baseSize = Math.max(0.5, Math.min(3, this.options.ambientParticleSize ?? 1.5));
         const driftSpeed = Math.max(0, Math.min(2, this.options.ambientDriftSpeed ?? 0.6));
@@ -770,6 +774,7 @@ export class VidiRenderer2D {
         time: number,
         midiData: MidiRenderData,
         audioDuration?: number,
+        isPlaying = true,
     ) {
         const physWidth = this.options.width ?? 1280;
         const physHeight = this.options.height ?? 720;
@@ -783,6 +788,13 @@ export class VidiRenderer2D {
         const { backgroundColor, scrollSpeed } = this.options;
         const adjustedTime = time;
         const camera = this.updateCameraReaction(adjustedTime);
+        const screenEntrance = computeScreenEntrance(
+            time,
+            audioDuration,
+            this.options.introDelay,
+            this.options.offsetTime,
+            resolveScreenEntrance(this.options),
+        );
 
         // Reset state before clearing to ensure absolute overwrite
         ctx.save();
@@ -794,6 +806,13 @@ export class VidiRenderer2D {
         ctx.fillStyle = this.options.backgroundImageBitmap ? '#000000' : this.toHex(backgroundColor);
         ctx.fillRect(0, 0, physWidth, physHeight);
         ctx.restore();
+
+        ctx.save();
+        if (screenEntrance.scale !== 1) {
+            ctx.translate(physWidth / 2, physHeight / 2);
+            ctx.scale(screenEntrance.scale, screenEntrance.scale);
+            ctx.translate(-physWidth / 2, -physHeight / 2);
+        }
 
         // 2. Background image
         if (this.options.backgroundImageBitmap) {
@@ -827,7 +846,10 @@ export class VidiRenderer2D {
             this.sceneCtx = this.sceneCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
         }
         const sceneCtx = this.sceneCtx;
-        if (!sceneCtx || !this.sceneCanvas) return;
+        if (!sceneCtx || !this.sceneCanvas) {
+            ctx.restore();
+            return;
+        }
         sceneCtx.save();
         sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
         sceneCtx.clearRect(0, 0, physWidth, physHeight);
@@ -842,7 +864,7 @@ export class VidiRenderer2D {
             ctx.scale(camera.scale, camera.scale);
             ctx.translate((-width / 2) | 0, (-height / 2) | 0);
 
-            this.renderAmbientParticles(ctx, adjustedTime, width, height);
+            this.renderAmbientParticles(ctx, adjustedTime, width, height, isPlaying);
 
             // 3. Piano Roll
             if (midiData && midiData.notes) {
@@ -1347,6 +1369,28 @@ export class VidiRenderer2D {
         ctx.translate((-width / 2) | 0, (-height / 2) | 0);
         this.drawElements(ctx, adjustedTime, midiData, width, height, audioDuration);
         ctx.restore();
+
+        ctx.restore();
+
+        if (screenEntrance.wipeProgress !== null || screenEntrance.alpha > 0.001) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = screenEntrance.wipeProgress !== null ? 1 : screenEntrance.alpha;
+            ctx.fillStyle = this.toHex(screenEntrance.color);
+            if (screenEntrance.wipeProgress !== null) {
+                const points = getWipePolygon(physWidth, physHeight, screenEntrance.wipeProgress);
+                ctx.beginPath();
+                ctx.moveTo(points[0], points[1]);
+                for (let index = 2; index < points.length; index += 2) {
+                    ctx.lineTo(points[index], points[index + 1]);
+                }
+                ctx.closePath();
+                ctx.fill();
+            } else {
+                ctx.fillRect(0, 0, physWidth, physHeight);
+            }
+            ctx.restore();
+        }
 
         // 8. Cleanup stale modulation data (Prune maps to prevent leaks and artifacts)
         if (this.releasedModulationByNote.size > 200) {

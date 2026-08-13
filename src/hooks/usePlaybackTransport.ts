@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { isPlaybackAbortError } from '../core/audio/audioContextUtils';
 
 type PlayHint = { playing: boolean; key: number } | null;
 type SeekHint = { dir: 'fwd' | 'bwd'; amount: number; key: number } | null;
@@ -97,6 +98,7 @@ export const usePlaybackTransport = ({
       isIntroPhaseRef.current = false;
       audio.currentTime = Math.min(audio.duration || 0, vt - delay);
       audio.play().catch(err => {
+        if (isPlaybackAbortError(err)) return;
         console.error('Playback error:', err);
         setStatusMessage(playbackBlockedText);
         reportError('Playback start', err);
@@ -188,6 +190,7 @@ export const usePlaybackTransport = ({
     audio.currentTime = audioTarget;
     if (isPlayingRef.current) {
       audio.play().catch(err => {
+        if (isPlaybackAbortError(err)) return;
         reportError('Playback seek-resume', err);
       });
     }
