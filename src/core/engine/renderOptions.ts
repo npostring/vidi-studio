@@ -1,5 +1,5 @@
 export type MarkerShape = 'rect' | 'diamond' | 'heart' | 'none' | 'emoji';
-export type NoteLineStyle = 'solid' | 'outline' | 'gradient' | 'dashed';
+export type NoteLineStyle = 'solid' | 'outline' | 'gradient' | 'brush';
 export type NoteRippleStyle = 'none' | 'ring' | 'spark' | 'flare';
 export type NoteAnimationStyle = 'sink' | 'stretch';
 export type AmbientDirection = 'top_down' | 'right_left';
@@ -31,6 +31,8 @@ export interface BaseRenderOptions {
   chordFontFamily?: ElementFontFamily;
   trackColors?: Record<number, number>;
   noteHeight?: number;
+  noteThickness?: number;
+  noteAdvancedEnabled?: boolean;
   pitchMin?: number;
   pitchMax?: number;
   mutedTracks?: Record<number, boolean>;

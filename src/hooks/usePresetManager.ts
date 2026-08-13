@@ -11,6 +11,7 @@ import {
 } from '../app/presets';
 import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { PersistedSettingsV4, TrackColorSource, TrackSetting } from '../core/settings/settingsSchema';
+import { migratePersistedSettings } from '../core/settings/migrateSettings';
 
 type UsePresetManagerArgs = {
   defaultMarkerShape: MarkerShape;
@@ -232,13 +233,26 @@ const readSavedCustomPresets = (): SavedPresetEntry[] => {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY) ?? 'null');
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is SavedPresetEntry => (
-      typeof item === 'object'
-      && item !== null
-      && typeof (item as { key?: unknown }).key === 'string'
-      && (item as { key: string }).key.startsWith('saved:')
-      && typeof (item as { def?: { label?: unknown } }).def?.label === 'string'
-    ));
+    return parsed.flatMap((item) => {
+      if (typeof item !== 'object' || item === null) return [];
+      const raw = item as { key?: unknown; def?: unknown };
+      if (typeof raw.key !== 'string' || !raw.key.startsWith('saved:')) return [];
+      if (typeof raw.def !== 'object' || raw.def === null) return [];
+      const rawDef = raw.def as { label?: unknown; settings?: unknown };
+      if (typeof rawDef.label !== 'string') return [];
+      const def = raw.def as PresetDef;
+      if (rawDef.settings === undefined) {
+        return [{ key: raw.key as SavedPresetKey, def }];
+      }
+      try {
+        return [{
+          key: raw.key as SavedPresetKey,
+          def: { ...def, settings: migratePersistedSettings(rawDef.settings) },
+        }];
+      } catch {
+        return [];
+      }
+    });
   } catch {
     return [];
   }

@@ -489,6 +489,7 @@ function App() {
     customTrackColors,
     setOptions,
     setDefaultMarkerShape,
+    setDefaultTrackColors,
     setTrackSettings,
     setScrollSlider,
     setPitchSlider,

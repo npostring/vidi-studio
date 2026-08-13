@@ -7,7 +7,7 @@ import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
-import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
+import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
 import { detectChordAtTime } from './chordDetection';
@@ -24,6 +24,12 @@ type NoteRect = {
   noteW: number;
   noteH: number;
   alpha: number;
+  brushSeed: number;
+};
+
+type BrushGeometry = {
+  points: ReturnType<typeof getBrushStrokePath>;
+  segments: ReturnType<typeof getBrushStrokeSegments>;
 };
 
 type MarkerInfo = {
@@ -60,7 +66,7 @@ export class VidiRenderer {
   private bloomSprite: PIXI.Sprite | null = null;
   private bloomSpriteSecondary: PIXI.Sprite | null = null;
   private bloomFilter: PIXI.BlurFilter | null = null;
-  private bloomTexture: PIXI.Texture | null = null;
+  private bloomTexture: PIXI.RenderTexture | null = null;
   private bgSprite: PIXI.Sprite | null = null;
   private bgBitmap: ImageBitmap | null = null;
   private viewportWidth: number;
@@ -74,6 +80,7 @@ export class VidiRenderer {
   private trackPresence = new Set<number>();
   private sortedTracksScratch: number[] = [];
   private markerEmojiPool: PIXI.Text[] = [];
+  private brushGeometryCache = new Map<string, BrushGeometry>();
   private elementTextPool = new Map<ElementTextKey, PIXI.Text>();
   private rippleEffects: Array<{
     kind: 'ring' | 'spark' | 'flare';
@@ -598,16 +605,17 @@ export class VidiRenderer {
     const bloomIntensity = Math.max(0, Math.min(2, (this.options.bloomIntensity ?? 0) * 2));
     const bloomRadius = Math.max(0, Math.min(50, this.options.bloomRadius ?? 0));
     if (this.bloomSprite && this.bloomSpriteSecondary && this.bloomFilter && bloomEnabled && bloomIntensity > 0.001 && bloomRadius > 0.1 && this.container) {
-      if (this.bloomTexture) {
-        this.bloomTexture.destroy(true);
-        this.bloomTexture = null;
+      if (!this.bloomTexture) {
+        this.bloomTexture = PIXI.RenderTexture.create({
+          width: this.options.width,
+          height: this.options.height,
+          resolution: 0.5,
+          antialias: false,
+        });
+      } else if (this.bloomTexture.width !== this.options.width || this.bloomTexture.height !== this.options.height) {
+        this.bloomTexture.resize(this.options.width, this.options.height, 0.5);
       }
-      this.bloomTexture = this.renderer.generateTexture({
-        target: this.container,
-        frame: new PIXI.Rectangle(0, 0, this.options.width, this.options.height),
-        resolution: 0.5,
-        antialias: false,
-      });
+      this.renderer.render({ container: this.container, target: this.bloomTexture, clear: true });
       this.bloomSprite.texture = this.bloomTexture;
       this.bloomSpriteSecondary.texture = this.bloomTexture;
       this.bloomSprite.visible = true;
@@ -625,11 +633,12 @@ export class VidiRenderer {
       this.bloomSprite.visible = false;
       this.bloomSpriteSecondary.visible = false;
       if (this.bloomTexture) {
-        this.bloomTexture.destroy(true);
-        this.bloomTexture = null;
+        this.bloomSprite.texture = this.bloomTexture;
+        this.bloomSpriteSecondary.texture = this.bloomTexture;
+      } else {
+        this.bloomSprite.texture = PIXI.Texture.EMPTY;
+        this.bloomSpriteSecondary.texture = PIXI.Texture.EMPTY;
       }
-      this.bloomSprite.texture = PIXI.Texture.EMPTY;
-      this.bloomSpriteSecondary.texture = PIXI.Texture.EMPTY;
     }
 
     this.renderer.render(this.stage);
@@ -761,11 +770,27 @@ export class VidiRenderer {
     }
   }
 
+  private getBrushGeometry(note: NoteRect, variant: number): BrushGeometry {
+    const width = Math.max(0, Math.round(note.noteW * 4) / 4);
+    const height = Math.max(0, Math.round(note.noteH * 4) / 4);
+    const key = `${note.brushSeed}:${variant}:${width}:${height}`;
+    const cached = this.brushGeometryCache.get(key);
+    if (cached) return cached;
+    if (this.brushGeometryCache.size >= 4096) this.brushGeometryCache.clear();
+    const geometry = {
+      points: getBrushStrokePath(0, 0, width, height, variant, note.brushSeed),
+      segments: getBrushStrokeSegments(0, 0, width, height, variant, note.brushSeed),
+    };
+    this.brushGeometryCache.set(key, geometry);
+    return geometry;
+  }
+
   private renderPianoRoll(time: number, midiData: MidiData) {
     if (!this.rippleGraphics || !this.overlayGraphics || !this.notesLayer) return;
     const width = this.options.width;
     const height = this.options.height;
-    const reactionX = width * Math.max(0, Math.min(1, this.options.noteReactionPosition ?? 0.5));
+    const advancedEnabled = this.options.noteAdvancedEnabled === true;
+    const reactionX = width * Math.max(0, Math.min(1, advancedEnabled ? (this.options.noteReactionPosition ?? 0.5) : 0.5));
     const scrollStep = SCROLL_PIXELS_PER_SECOND * this.options.scrollSpeed;
     const horizontalMarkerScale = computeMarkerHorizontalScale(this.options.scrollSpeed);
     const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
@@ -775,8 +800,9 @@ export class VidiRenderer {
     const SEMITONE = height / pitchRange;
     // Note height scales inversely with pitch range (wider range → thinner notes)
     const noteScale = 24 / pitchRange;
-    const NOTE_H = (this.options.noteHeight ?? 10) * noteScale;
-    const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83);
+    const noteThickness = advancedEnabled ? Math.max(0.25, Math.min(3, this.options.noteThickness ?? 1)) : 1;
+    const NOTE_H = (this.options.noteHeight ?? 10) * noteScale * noteThickness;
+    const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83) * noteThickness;
     const MARKER_PAD = 8;
     const MARKER_SIZE_MULTIPLIER = 1.3;
     const SINK_AMOUNT = 12;
@@ -784,6 +810,7 @@ export class VidiRenderer {
     const DEPTH_FALLOFF = 0.25;
 
     const wavePhase = Math.sin(time * 12 * Math.PI);
+    const brushVariant = getBrushStrokeVariant(time);
 
     this.resetBuckets();
     let markerEmojiIndex = 0;
@@ -834,9 +861,9 @@ export class VidiRenderer {
     const allowTriggerByTime = prevTime === null || (time - prevTime) <= 0.18;
     const rippleStyle = this.options.noteRippleStyle ?? 'ring';
     const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
-    const animationAmount = Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1));
-    const vibratoDepth = Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1));
-    const pitchBendDepth = Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1));
+    const animationAmount = advancedEnabled ? Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1)) : 1;
+    const vibratoDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1)) : 1;
+    const pitchBendDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1)) : 1;
     if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
       this.noteWindowSource = midiData;
       this.noteWindowIndex = buildNoteIndex(midiData.notes);
@@ -865,6 +892,7 @@ export class VidiRenderer {
       const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
       const noteEndTime = note.time + note.duration;
       const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
+      const brushSeed = hashSeed(track, noteIdx, note.time, note.pitch);
       const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, time));
       const rawVibratoNow = getInterpolated(midiData.cc1.get(track), automationTime);
       const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
@@ -924,7 +952,7 @@ export class VidiRenderer {
           const triggerId = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
           if (!this.triggeredRippleIds.has(triggerId)) {
             this.triggeredRippleIds.set(triggerId, note.time);
-            const noteSeed = hashSeed(track, noteIdx, note.time, note.pitch);
+            const noteSeed = brushSeed;
             this.triggerCameraReaction(track, noteSeed);
             if (rippleStyle === 'none') continue;
             if (rippleStyle === 'spark') {
@@ -976,19 +1004,19 @@ export class VidiRenderer {
       const glowAlpha = computeGlowAlpha(dt, note.duration);
 
       if (isActive) {
-        this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+        this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha, brushSeed });
         this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt, duration: note.duration });
         this.trackPresence.add(track);
       } else if (isJustReleased) {
         // Also add markers for just-released notes (for fade-out animation)
         this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt, duration: note.duration });
-        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha, brushSeed });
         this.trackPresence.add(track);
         if (glowAlpha > 0.01) {
-          this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+          this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha, brushSeed });
         }
       } else {
-        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha });
+        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha, brushSeed });
         this.trackPresence.add(track);
       }
     }
@@ -1006,7 +1034,7 @@ export class VidiRenderer {
       const baseColor = this.options.trackColors?.[track] ?? DEFAULT_TRACK_COLORS[track % DEFAULT_TRACK_COLORS.length];
       const brightColor = lightenColor(baseColor);
       const lineStyle = resolveTrackLineStyle(this.options, track);
-      const roundnessFactor = Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));
+      const roundnessFactor = lineStyle === 'brush' ? 0 : Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));
       const outlineWidth = 2;
       const gradientStart = mixColor(baseColor, 0xffffff, 0.3);
       const gradientEnd = mixColor(baseColor, 0x000000, 0.24);
@@ -1030,14 +1058,21 @@ export class VidiRenderer {
             g.fill({ color: segmentColor, alpha: finalAlpha });
           }
         };
-        if (lineStyle === 'dashed' && note.noteW > 8) {
-          const { dash, gap } = getDashedPattern(note.noteH);
-          let x = note.noteX;
-          const end = note.noteX + note.noteW;
-          while (x < end) {
-            const segW = Math.min(dash, end - x);
-            drawSegment(x, segW, color);
-            x += dash + gap;
+        if (lineStyle === 'brush') {
+          const geometry = this.getBrushGeometry(note, brushVariant);
+          g.beginPath();
+          g.moveTo(note.noteX + geometry.points[0].x, note.noteY + geometry.points[0].y);
+          for (let i = 1; i < geometry.points.length; i++) {
+            g.lineTo(note.noteX + geometry.points[i].x, note.noteY + geometry.points[i].y);
+          }
+          g.closePath();
+          g.fill({ color, alpha: finalAlpha });
+          g.stroke({ color, alpha: finalAlpha * 0.18, width: Math.max(0.7, Math.min(2.2, note.noteH * 0.24)) });
+          for (const segment of geometry.segments) {
+            g.beginPath();
+            g.moveTo(note.noteX + segment.x1, note.noteY + segment.y1);
+            g.lineTo(note.noteX + segment.x2, note.noteY + segment.y2);
+            g.stroke({ color, alpha: finalAlpha * segment.alpha, width: segment.width });
           }
         } else if (lineStyle === 'gradient' && note.noteW > 4) {
           // Pixi.Graphics has no native linear-gradient fill; we approximate with dense strips.
@@ -1274,6 +1309,7 @@ export class VidiRenderer {
     this.fisheyeFilter = null;
     this.rippleGraphics = null;
     this.trackGraphics.clear();
+    this.brushGeometryCache.clear();
     this.markerEmojiPool.forEach((sprite) => sprite.destroy());
     this.markerEmojiPool = [];
     this.elementTextPool.forEach((sprite) => sprite.destroy());

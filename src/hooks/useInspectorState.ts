@@ -3,7 +3,6 @@ import type { SettingsTab } from '../core/settings/settingsSchema';
 
 export type InspectorSectionId =
   | 'style_appearance'
-  | 'style_advanced'
   | 'style_background'
   | 'fx_post'
   | 'fx_camera'
@@ -32,7 +31,6 @@ export const useInspectorState = () => {
   const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('style');
   const [sectionOpen, setSectionOpen] = useState<Record<InspectorSectionId, boolean>>({
     style_appearance: true,
-    style_advanced: false,
     style_background: true,
     fx_post: true,
     fx_camera: true,

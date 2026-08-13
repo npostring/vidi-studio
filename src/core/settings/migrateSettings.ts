@@ -1,4 +1,4 @@
-import type { AmbientMode, CameraFisheyeMode, ElementEntrance, ElementFontFamily, MarkerShape, NoteRippleStyle, PreviewRenderOptions, TitlePosition } from '../engine/renderOptions';
+import type { AmbientMode, CameraFisheyeMode, ElementEntrance, ElementFontFamily, MarkerShape, NoteLineStyle, NoteRippleStyle, PreviewRenderOptions, TitlePosition } from '../engine/renderOptions';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 import type {
   AnyPersistedSettings,
@@ -94,7 +94,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'rgbSplitEnabled' | 'rgbSplitX' | 'rgbSplitY' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAdvancedEnabled' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'rgbSplitEnabled' | 'rgbSplitX' | 'rgbSplitY' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
@@ -113,6 +113,8 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   chordColor: 0x67e8f9,
   chordSize: 50,
   chordFontFamily: 'mono',
+  noteThickness: 1,
+  noteAdvancedEnabled: false,
   noteAnimationAmount: 1,
   vibratoDepth: 1,
   pitchBendDepth: 1,
@@ -156,9 +158,10 @@ const asMarkerShape = (v: unknown): MarkerShape | undefined => {
   if (v === 'rect' || v === 'diamond' || v === 'heart' || v === 'none' || v === 'emoji') return normalizeMarkerShape(v);
   return undefined;
 };
-const asLineStyle = (v: unknown) => (
-  v === 'solid' || v === 'outline' || v === 'gradient' || v === 'dashed' ? v : undefined
-);
+const asLineStyle = (v: unknown): NoteLineStyle | undefined => {
+  if (v === 'dashed') return 'brush';
+  return v === 'solid' || v === 'outline' || v === 'gradient' || v === 'brush' ? v : undefined;
+};
 const asAnimationStyle = (v: unknown) => (v === 'sink' || v === 'stretch' ? v : undefined);
 const asAmbientDirection = (v: unknown) => (v === 'top_down' || v === 'right_left' ? v : undefined);
 const asAmbientMode = (v: unknown): AmbientMode | undefined => (
@@ -229,6 +232,10 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (backgroundFrameAspect !== undefined) options.backgroundFrameAspect = clamp(backgroundFrameAspect, 0.1, 10);
   const noteHeight = num('noteHeight');
   if (noteHeight !== undefined) options.noteHeight = clamp(noteHeight, 0.1, 100);
+  const noteThickness = num('noteThickness');
+  if (noteThickness !== undefined) options.noteThickness = clamp(noteThickness, 0.25, 3);
+  const noteAdvancedEnabled = bool('noteAdvancedEnabled');
+  if (noteAdvancedEnabled !== undefined) options.noteAdvancedEnabled = noteAdvancedEnabled;
   const pitchMin = num('pitchMin');
   if (pitchMin !== undefined) options.pitchMin = clamp(Math.trunc(pitchMin), 0, 127);
   const pitchMax = num('pitchMax');
@@ -368,7 +375,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
     options.trackMarkerShapes = next;
   }
   if (isObject(src.trackLineStyles)) {
-    const next: Record<number, 'solid' | 'outline' | 'gradient' | 'dashed'> = {};
+    const next: Record<number, NoteLineStyle> = {};
     for (const [k, v] of Object.entries(src.trackLineStyles)) {
       const key = normalizeTrackKey(k);
       if (key === null) continue;
@@ -441,7 +448,8 @@ const buildTrackSettings = (
     }
   });
   apply(lines, (slot, value) => {
-    if (value === 'solid' || value === 'outline' || value === 'gradient' || value === 'dashed') slot.lineStyle = value;
+    const lineStyle = asLineStyle(value);
+    if (lineStyle) slot.lineStyle = lineStyle;
   });
   return next;
 };

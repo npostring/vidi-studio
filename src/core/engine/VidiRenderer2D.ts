@@ -3,7 +3,7 @@ import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { computeCameraReactionStep, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
-import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getDashedPattern } from './noteRenderMath';
+import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
 import { detectChordAtTime } from './chordDetection';
@@ -27,6 +27,11 @@ type NoteRect = {
     noteW: number;
     noteH: number;
     alpha: number;
+    brushSeed: number;
+};
+type BrushGeometry = {
+    points: ReturnType<typeof getBrushStrokePath>;
+    segments: ReturnType<typeof getBrushStrokeSegments>;
 };
 type MarkerInfo = { cy: number; dt: number; duration: number };
 const CHORD_HOLD_SECONDS = 0.75;
@@ -44,6 +49,7 @@ export interface MidiRenderData {
 export class VidiRenderer2D {
     private options: ExportRenderOptions;
     private colorCache = new Map<number, string>();
+    private brushGeometryCache = new Map<string, BrushGeometry>();
     private toHex(color: number): string {
         let hex = this.colorCache.get(color);
         if (!hex) {
@@ -51,6 +57,21 @@ export class VidiRenderer2D {
             this.colorCache.set(color, hex);
         }
         return hex;
+    }
+
+    private getBrushGeometry(note: NoteRect, variant: number): BrushGeometry {
+        const width = Math.max(0, Math.round(note.noteW * 4) / 4);
+        const height = Math.max(0, Math.round(note.noteH * 4) / 4);
+        const key = `${note.brushSeed}:${variant}:${width}:${height}`;
+        const cached = this.brushGeometryCache.get(key);
+        if (cached) return cached;
+        if (this.brushGeometryCache.size >= 4096) this.brushGeometryCache.clear();
+        const geometry = {
+            points: getBrushStrokePath(0, 0, width, height, variant, note.brushSeed),
+            segments: getBrushStrokeSegments(0, 0, width, height, variant, note.brushSeed),
+        };
+        this.brushGeometryCache.set(key, geometry);
+        return geometry;
     }
     private sceneCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
     private sceneCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
@@ -64,10 +85,12 @@ export class VidiRenderer2D {
     private postCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
     private postW = 0;
     private postH = 0;
+    private postOutput: ImageData | null = null;
     private fisheyeCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
     private fisheyeCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
     private fisheyeW = 0;
     private fisheyeH = 0;
+    private fisheyeOutput: ImageData | null = null;
     private rippleEffects: Array<{
         kind: 'ring' | 'spark' | 'flare';
         x: number;
@@ -488,7 +511,8 @@ export class VidiRenderer2D {
             brightGradientStart: number;
             brightGradientEnd: number;
         },
-        alphaMul = 1
+        alphaMul = 1,
+        brushVariant = 0
     ) {
         const finalAlpha = Math.max(0, Math.min(1, note.alpha * alphaMul));
         if (finalAlpha <= 0) return;
@@ -502,7 +526,31 @@ export class VidiRenderer2D {
         const w = note.noteW;
         const h = note.noteH;
 
-        if (lineStyle === 'outline') {
+        if (lineStyle === 'brush') {
+            const geometry = this.getBrushGeometry(note, brushVariant);
+            ctx.beginPath();
+            ctx.moveTo(x + geometry.points[0].x, y + geometry.points[0].y);
+            for (let i = 1; i < geometry.points.length; i++) {
+                ctx.lineTo(x + geometry.points[i].x, y + geometry.points[i].y);
+            }
+            ctx.closePath();
+            ctx.fillStyle = colorHex;
+            ctx.globalAlpha = finalAlpha;
+            ctx.fill();
+            ctx.strokeStyle = colorHex;
+            ctx.lineCap = 'butt';
+            ctx.globalAlpha = finalAlpha * 0.18;
+            ctx.lineWidth = Math.max(0.7, Math.min(2.2, h * 0.24));
+            ctx.stroke();
+            for (const segment of geometry.segments) {
+                ctx.globalAlpha = finalAlpha * segment.alpha;
+                ctx.lineWidth = segment.width;
+                ctx.beginPath();
+                ctx.moveTo(x + segment.x1, y + segment.y1);
+                ctx.lineTo(x + segment.x2, y + segment.y2);
+                ctx.stroke();
+            }
+        } else if (lineStyle === 'outline') {
             ctx.strokeStyle = colorHex;
             ctx.lineWidth = outlineWidth;
             if (radius > 0) {
@@ -548,7 +596,8 @@ export class VidiRenderer2D {
             brightGradientStart: number;
             brightGradientEnd: number;
         },
-        alpha = 1
+        alpha = 1,
+        brushVariant = 0
     ) {
         const len = notes.length;
         if (!len) return;
@@ -560,18 +609,7 @@ export class VidiRenderer2D {
 
         for (let i = 0; i < len; i++) {
             const note = notes[i];
-            if (lineStyle === 'dashed' && note.noteW > 8) {
-                const { dash, gap } = getDashedPattern(note.noteH);
-                let x = note.noteX;
-                const end = note.noteX + note.noteW;
-                while (x < end) {
-                    const segW = Math.min(dash, end - x);
-                    this.drawNote(ctx, { ...note, noteX: x, noteW: segW }, colorHex, lineStyle, roundnessFactor, outlineWidth, isBright, grads, alpha);
-                    x += dash + gap;
-                }
-            } else {
-                this.drawNote(ctx, note, colorHex, lineStyle, roundnessFactor, outlineWidth, isBright, grads, alpha);
-            }
+            this.drawNote(ctx, note, colorHex, lineStyle, roundnessFactor, outlineWidth, isBright, grads, alpha, brushVariant);
         }
     }
 
@@ -581,6 +619,7 @@ export class VidiRenderer2D {
         if (!this.postCanvas || !this.postCtx || this.postW !== width || this.postH !== height) {
             this.postW = width;
             this.postH = height;
+            this.postOutput = null;
             if (typeof OffscreenCanvas !== 'undefined') {
                 this.postCanvas = new OffscreenCanvas(width, height);
             } else {
@@ -613,7 +652,8 @@ export class VidiRenderer2D {
             const xOffset = Math.round(maxOffset * xAmount);
             const yOffset = Math.round(maxOffset * yAmount);
             const input = pctx.getImageData(0, 0, width, height);
-            const output = pctx.createImageData(width, height);
+            const output = this.postOutput ?? pctx.createImageData(width, height);
+            this.postOutput = output;
             for (let y = 0; y < height; y++) {
                 for (let x = 0; x < width; x++) {
                     const index = (y * width + x) * 4;
@@ -651,6 +691,7 @@ export class VidiRenderer2D {
         if (!this.fisheyeCanvas || !this.fisheyeCtx || this.fisheyeW !== fisheyeW || this.fisheyeH !== fisheyeH) {
             this.fisheyeW = fisheyeW;
             this.fisheyeH = fisheyeH;
+            this.fisheyeOutput = null;
             if (typeof OffscreenCanvas !== 'undefined') {
                 this.fisheyeCanvas = new OffscreenCanvas(fisheyeW, fisheyeH);
             } else {
@@ -670,7 +711,8 @@ export class VidiRenderer2D {
         fctx.clearRect(0, 0, fisheyeW, fisheyeH);
         fctx.drawImage(ctx.canvas as CanvasImageSource, 0, 0, fisheyeW, fisheyeH);
         const input = fctx.getImageData(0, 0, fisheyeW, fisheyeH);
-        const output = fctx.createImageData(fisheyeW, fisheyeH);
+        const output = this.fisheyeOutput ?? fctx.createImageData(fisheyeW, fisheyeH);
+        this.fisheyeOutput = output;
         const aspect = fisheyeW / Math.max(1, fisheyeH);
         const radiusScale = aspect * aspect + 1;
         const direction = this.options.cameraFisheyeMode === 'barrel' ? 1 : -1;
@@ -804,15 +846,17 @@ export class VidiRenderer2D {
 
             // 3. Piano Roll
             if (midiData && midiData.notes) {
-                const reactionX = width * Math.max(0, Math.min(1, this.options.noteReactionPosition ?? 0.5));
+                const advancedEnabled = this.options.noteAdvancedEnabled === true;
+                const reactionX = width * Math.max(0, Math.min(1, advancedEnabled ? (this.options.noteReactionPosition ?? 0.5) : 0.5));
                 const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
                 const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
                 const pitchRange = Math.max(1, pMax - pMin + 1);
                 const verticalMarkerScale = computeMarkerVerticalScale(pitchRange);
                 const SEMITONE = height / pitchRange;
                 const noteScale = 24 / pitchRange;
-                const baseNoteH = (this.options.noteHeight ?? 10) * noteScale;
-                const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83);
+                const noteThickness = advancedEnabled ? Math.max(0.25, Math.min(3, this.options.noteThickness ?? 1)) : 1;
+                const baseNoteH = (this.options.noteHeight ?? 10) * noteScale * noteThickness;
+                const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83) * noteThickness;
                 const MARKER_PAD = 8;
                 const MARKER_SIZE_MULTIPLIER = 1.3;
                 const SINK_AMOUNT = 12;
@@ -823,6 +867,7 @@ export class VidiRenderer2D {
                 const horizontalMarkerScale = computeMarkerHorizontalScale(scrollSpeed);
                 const perspective = (this.options.perspectiveAmount ?? 0.5) * 2;
                 const wavePhase = Math.sin(adjustedTime * 12 * Math.PI);
+                const brushVariant = getBrushStrokeVariant(adjustedTime);
                 const centerY = height / 2;
 
                 this.resetBuckets();
@@ -871,9 +916,9 @@ export class VidiRenderer2D {
                 const allowTriggerByTime = prevTime === null || (adjustedTime - prevTime) <= 0.18;
                 const rippleStyle = this.options.noteRippleStyle ?? 'ring';
                 const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
-                const animationAmount = Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1));
-                const vibratoDepth = Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1));
-                const pitchBendDepth = Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1));
+                const animationAmount = advancedEnabled ? Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1)) : 1;
+                const vibratoDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1)) : 1;
+                const pitchBendDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1)) : 1;
                 if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
                     this.noteWindowSource = midiData;
                     this.noteWindowIndex = buildNoteIndex(midiData.notes);
@@ -915,6 +960,7 @@ export class VidiRenderer2D {
                     const isJustReleased = !isActive && dt >= note.duration && (dt - note.duration) < RELEASE_TIME;
                     const noteEndTime = note.time + note.duration;
                     const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
+                    const brushSeed = hashSeed(track, noteIdx, note.time, note.pitch);
                     const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, adjustedTime));
 
                     const pitchBendEvents = getTrackAutomation(midiData.pitchBend, track);
@@ -976,7 +1022,7 @@ export class VidiRenderer2D {
                             const triggerId = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
                             if (!this.triggeredRippleIds.has(triggerId)) {
                                 this.triggeredRippleIds.set(triggerId, note.time);
-                                const noteSeed = hashSeed(track, noteIdx, note.time, note.pitch);
+                                const noteSeed = brushSeed;
                                 this.triggerCameraReaction(track, noteSeed);
                                 if (rippleStyle === 'none') continue;
 
@@ -1029,18 +1075,18 @@ export class VidiRenderer2D {
                     const glowAlpha = computeGlowAlpha(dt, note.duration);
 
                     if (isActive) {
-                        this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+                        this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha, brushSeed });
                         this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
                         this.trackPresence.add(track);
                     } else if (isJustReleased) {
                         this.bucket(this.markersByTrack, track).push({ cy: compressedMid, dt: dt, duration: note.duration });
-                        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: 1 });
+                        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: 1, brushSeed });
                         this.trackPresence.add(track);
                         if (glowAlpha > 0.01) {
-                            this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha });
+                            this.bucket(this.activeByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: glowAlpha, brushSeed });
                         }
                     } else {
-                        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: 1 });
+                        this.bucket(this.inactiveByTrack, track).push({ noteX, noteY, noteW: baseNoteW, noteH: stretchedNoteH, alpha: 1, brushSeed });
                         this.trackPresence.add(track);
                     }
                 }
@@ -1058,7 +1104,7 @@ export class VidiRenderer2D {
                     const baseColor = stats.baseColor;
                     const brightColor = lightenColor(baseColor);
                     const lineStyle = resolveTrackLineStyle(this.options, track);
-                    const roundnessFactor = Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));
+                    const roundnessFactor = lineStyle === 'brush' ? 0 : Math.max(0, Math.min(1, this.options.noteRoundness ?? 0));
                     const outlineWidth = 2;
                     const grads = {
                         gradientStart: mixColor(baseColor, 0xffffff, 0.3),
@@ -1072,12 +1118,12 @@ export class VidiRenderer2D {
 
                     const inactive = this.inactiveByTrack.get(track);
                     if (inactive?.length) {
-                        this.drawBatch(ctx, inactive, baseColorHex, lineStyle, roundnessFactor, outlineWidth, false, grads);
+                        this.drawBatch(ctx, inactive, baseColorHex, lineStyle, roundnessFactor, outlineWidth, false, grads, 1, brushVariant);
                     }
 
                     const active = this.activeByTrack.get(track);
                     if (active?.length) {
-                        this.drawBatch(ctx, active, brightColorHex, lineStyle, roundnessFactor, outlineWidth, true, grads);
+                        this.drawBatch(ctx, active, brightColorHex, lineStyle, roundnessFactor, outlineWidth, true, grads, 1, brushVariant);
                     }
 
                     const markers = this.markersByTrack.get(track);

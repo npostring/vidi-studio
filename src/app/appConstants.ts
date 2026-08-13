@@ -31,6 +31,8 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   trackColors: {},
   trackLineStyles: {},
   noteHeight: 20,
+  noteThickness: 1,
+  noteAdvancedEnabled: false,
   perspectiveAmount: 0.5,
   pitchMin: 23,
   pitchMax: 105,

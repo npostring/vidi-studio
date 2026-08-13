@@ -96,6 +96,11 @@ export function StyleTabContent({
   playheadColorAdvancedOpen,
   setPlayheadColorAdvancedOpen,
 }: StyleTabContentProps) {
+  const brushLine = options.noteLineStyle === 'brush';
+  const hasBrushTrack = Object.values(options.trackLineStyles ?? {}).some(style => style === 'brush');
+  const roundedDisabled = brushLine || hasBrushTrack;
+  const advancedEnabled = options.noteAdvancedEnabled === true;
+
   return (
     <>
       <section className="inspector-section">
@@ -145,12 +150,16 @@ export function StyleTabContent({
                   ['solid', 'Solid', '実線'],
                   ['gradient', 'Gradient', 'グラデーション'],
                   ['outline', 'Outline', 'アウトライン'],
-                  ['dashed', 'Dashed', '点線'],
+                  ['brush', 'Brush Stroke', 'ブラシストローク'],
                 ] as const).map(([mode, enLabel, jaLabel]) => (
                   <button
                     key={mode}
                     className={`line-style-btn line-style-btn--icon-only${(options.noteLineStyle ?? 'solid') === mode ? ' active' : ''}`}
-                    onClick={() => setOptions(prev => ({ ...prev, noteLineStyle: mode }))}
+                    onClick={() => setOptions(prev => ({
+                      ...prev,
+                      noteLineStyle: mode,
+                      ...(mode === 'brush' ? { noteRoundness: 0 } : {}),
+                    }))}
                     title={tip(enLabel, jaLabel)}
                     aria-label={tip(enLabel, jaLabel)}
                     aria-pressed={(options.noteLineStyle ?? 'solid') === mode}
@@ -205,14 +214,16 @@ export function StyleTabContent({
             <div className="inspector-field inspector-field--row">
               <span className="inspector-label" title={tip('Switches between square and rounded note corners.', 'ノートの角の丸みを切り替えます。')}>Rounded</span>
               <button
-                className={`ui-switch${liveRoundness >= 0.5 ? ' on' : ''}`}
+                className={`ui-switch${!roundedDisabled && liveRoundness >= 0.5 ? ' on' : ''}`}
+                disabled={roundedDisabled}
                 onClick={() => {
+                  if (roundedDisabled) return;
                   const next = liveRoundness >= 0.5 ? 0 : 1;
                   previewScrubOption({ noteRoundness: next });
                   commitScrubOption({ noteRoundness: next });
                 }}
                 aria-label="Toggle roundness"
-                aria-pressed={liveRoundness >= 0.5}
+                aria-pressed={!roundedDisabled && liveRoundness >= 0.5}
               >
                 <span className="ui-switch-track" />
                 <span className="ui-switch-thumb" />
@@ -251,16 +262,16 @@ export function StyleTabContent({
             <div className="inspector-field inspector-field--row">
               <span className="inspector-label" title={tip('Advanced note settings', '上級者向けのノート設定')}>Advanced</span>
               <button
-                className={`ui-switch${sectionOpen.style_advanced ? ' on' : ''}`}
-                onClick={() => toggleSection('style_advanced')}
+                className={`ui-switch${advancedEnabled ? ' on' : ''}`}
+                onClick={() => setOptions(prev => ({ ...prev, noteAdvancedEnabled: !advancedEnabled }))}
                 aria-label="Toggle advanced note settings"
-                aria-pressed={sectionOpen.style_advanced}
+                aria-pressed={advancedEnabled}
               >
                 <span className="ui-switch-track" />
                 <span className="ui-switch-thumb" />
               </button>
             </div>
-            {sectionOpen.style_advanced && (
+            {advancedEnabled && (
               <div className="inspector-subgroup">
                 <NumberScrubber
                   label="Center Position"
@@ -274,6 +285,20 @@ export function StyleTabContent({
                   compact
                   onPreview={next => setOptions(prev => ({ ...prev, noteReactionPosition: next }))}
                   onCommit={next => setOptions(prev => ({ ...prev, noteReactionPosition: next }))}
+                />
+                <NumberScrubber
+                  label="Note Thickness"
+                  tooltip={tip('Controls the visual thickness of note lines.', 'ノートの線の太さを調整します。')}
+                  value={options.noteThickness ?? 1}
+                  min={0.25}
+                  max={3}
+                  step={0.01}
+                  digits={2}
+                  unit="x"
+                  defaultValue={1}
+                  compact
+                  onPreview={next => setOptions(prev => ({ ...prev, noteThickness: next }))}
+                  onCommit={next => setOptions(prev => ({ ...prev, noteThickness: next }))}
                 />
                 <NumberScrubber
                   label="Animation"

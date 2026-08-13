@@ -38,6 +38,7 @@ type UseSettingsPersistenceArgs = {
   customTrackColors: number[];
   setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
   setDefaultMarkerShape: Dispatch<SetStateAction<MarkerShape>>;
+  setDefaultTrackColors: Dispatch<SetStateAction<number[]>>;
   setTrackSettings: Dispatch<SetStateAction<Record<number, TrackSetting>>>;
   setScrollSlider: Dispatch<SetStateAction<number>>;
   setPitchSlider: Dispatch<SetStateAction<number>>;
@@ -74,6 +75,7 @@ export const useSettingsPersistence = ({
   customTrackColors,
   setOptions,
   setDefaultMarkerShape,
+  setDefaultTrackColors,
   setTrackSettings,
   setScrollSlider,
   setPitchSlider,
@@ -122,12 +124,15 @@ export const useSettingsPersistence = ({
     setExportFps(persisted.exportFps === 30 ? 30 : 60);
     setExportFormat(persisted.exportFormat === 'webm' ? 'webm' : 'mp4');
     setTrackColorSource(persisted.trackColorSource ?? 'preset');
-    setCustomTrackColors(persisted.trackColorSet?.length ? persisted.trackColorSet : DEFAULT_TRACK_COLOR_SET);
+    const restoredTrackColors = persisted.trackColorSet?.length ? persisted.trackColorSet : DEFAULT_TRACK_COLOR_SET;
+    setCustomTrackColors(restoredTrackColors);
+    setDefaultTrackColors(restoredTrackColors);
   }, [
     clamp,
     setActiveSettingsTab,
     setAspectPreset,
     setDefaultMarkerShape,
+    setDefaultTrackColors,
     setExportBitrateMbps,
     setExportFps,
     setExportFormat,

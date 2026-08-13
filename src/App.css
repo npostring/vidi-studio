@@ -1699,12 +1699,9 @@ body {
   background: linear-gradient(90deg, #90edff 0%, #09b4d1 52%, #056d8c 100%);
 }
 
-.line-style-icon--dashed {
-  background: repeating-linear-gradient(90deg,
-      #23d7ef 0px,
-      #23d7ef 5px,
-      transparent 5px,
-      transparent 8px);
+.line-style-icon--brush {
+  background: #23d7ef;
+  clip-path: polygon(0 46%, 7% 18%, 15% 43%, 25% 24%, 34% 48%, 44% 16%, 54% 42%, 65% 22%, 75% 47%, 86% 20%, 100% 42%, 100% 76%, 88% 63%, 77% 82%, 66% 62%, 55% 86%, 44% 65%, 32% 81%, 21% 64%, 10% 84%, 0 67%);
 }
 
 .ripple-style-group {
@@ -2103,6 +2100,16 @@ body {
 .ui-switch:hover {
   border-color: rgba(255, 255, 255, 0.24);
   background: rgba(255, 255, 255, 0.1);
+}
+
+.ui-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-switch:disabled:hover {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .ui-switch.on {

@@ -1,4 +1,4 @@
-import { easeOutExpo } from './mathUtils';
+import { easeOutExpo, hash01 } from './mathUtils';
 
 const easeInOutExpo = (t: number) => {
   if (t <= 0) return 0;
@@ -94,8 +94,110 @@ export const computeMarkerVerticalScale = (pitchRange: number) => {
   return Math.max(0.68, Math.min(1, 1 - (1 - ratio) * 0.9));
 };
 
-export const getDashedPattern = (noteH: number) => {
-  const dash = Math.max(6, Math.min(10, Math.round(noteH)));
-  const gap = Math.max(4, Math.round(dash * 0.75));
-  return { dash, gap };
+export type BrushPoint = { x: number; y: number };
+
+export type BrushStrokeSegment = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+  alpha: number;
+};
+
+export const getBrushStrokeVariant = (time: number) => Math.floor(Math.max(0, time) * 6) % 4;
+
+export const getBrushStrokePath = (x: number, y: number, w: number, h: number, variant = 0, brushSeed = 0): BrushPoint[] => {
+  const safeW = Math.max(0, w);
+  const safeH = Math.max(0, h);
+  const seed = Math.round(brushSeed + safeW * 17 + safeH * 7 + variant * 97);
+  const random = (...parts: number[]) => hash01(seed, ...parts);
+  const steps = Math.max(3, Math.ceil(safeW / Math.max(5, safeH * 0.9)));
+  const roughness = Math.max(0.5, Math.min(2.2, safeH * 0.24));
+  const jitter = (index: number, edge: number) => (random(index, edge) - 0.5) * roughness;
+  const waveAmplitude = Math.max(0.7, Math.min(2.8, safeH * 0.38));
+  const waveCycles = 0.8 + random(31) * 1.1;
+  const wave = (t: number, edge: number) => {
+    const phase = random(edge, 32) * Math.PI * 2;
+    const secondaryPhase = random(edge, 33) * Math.PI * 2;
+    return (Math.sin(t * Math.PI * 2 * waveCycles + phase) * 0.72
+      + Math.sin(t * Math.PI * waveCycles + secondaryPhase) * 0.28) * waveAmplitude;
+  };
+  const capJitter = (edge: number) => (random(edge, 11) - 0.5) * Math.min(Math.max(1, safeH), Math.max(1, safeW * 0.12));
+  const points: BrushPoint[] = [];
+  const leftTopX = x + capJitter(21);
+  const rightTopX = x + safeW + capJitter(22);
+  const rightBottomX = x + safeW + capJitter(23);
+  const leftBottomX = x + capJitter(24);
+
+  points.push({ x: leftTopX, y: y + wave(0, 1) + jitter(0, 1) });
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    points.push({ x: x + safeW * t, y: y + wave(t, 1) + jitter(i, 1) });
+  }
+  points.push({ x: rightTopX, y: y + wave(1, 1) + jitter(steps, 1) });
+  points.push({ x: rightBottomX, y: y + safeH * 0.5 + jitter(0, 2) });
+  for (let i = steps; i >= 0; i--) {
+    const edgeX = i === steps ? rightBottomX : i === 0 ? leftBottomX : x + safeW * (i / steps);
+    const t = i / steps;
+    points.push({ x: edgeX, y: y + safeH + wave(t, 3) + jitter(i, 3) });
+  }
+  points.push({ x: leftBottomX, y: y + safeH * 0.5 + jitter(0, 4) });
+  return points;
+};
+
+export const getBrushStrokeSegments = (x: number, y: number, w: number, h: number, variant = 0, brushSeed = 0): BrushStrokeSegment[] => {
+  const safeW = Math.max(0, w);
+  const safeH = Math.max(0, h);
+  const seed = Math.round(brushSeed + safeW * 17 + safeH * 7 + variant * 97);
+  const random = (...parts: number[]) => hash01(seed, ...parts);
+  const rows = Math.max(2, Math.min(7, Math.round(safeH / 1.5)));
+  const segments: BrushStrokeSegment[] = [];
+  const maxSegmentsPerRow = 40;
+
+  // Keep the texture stable while a note scrolls; x is intentionally excluded from the seed.
+  for (let row = 0; row < rows; row++) {
+    const edgeBand = Math.max(1, safeH * 0.5);
+    const edge = row % 2 === 0 ? 0 : 1;
+    const rowY = edge === 0
+      ? y + (random(row, 0) - 0.5) * edgeBand
+      : y + safeH + (random(row, 0) - 0.5) * edgeBand;
+    const rowJitter = Math.min(1.6, Math.max(0.4, safeH * 0.24));
+    let cursor = x - random(row, 1) * 1.5;
+    let index = 0;
+    while (cursor < x + safeW && index < maxSegmentsPerRow) {
+      cursor += 0.35 + random(row, index, 2) * Math.max(0.8, safeH * 0.52);
+      if (cursor >= x + safeW) break;
+      const length = Math.max(1, safeH * (0.55 + random(row, index, 3) * 1.7));
+      const end = Math.min(x + safeW, cursor + length);
+      if (end - cursor > 0.45) {
+        const y1 = rowY + (random(row, index, 4) - 0.5) * rowJitter;
+        const y2 = rowY + (random(row, index, 5) - 0.5) * rowJitter;
+        segments.push({
+          x1: cursor,
+          y1,
+          x2: end,
+          y2,
+          width: Math.max(0.45, Math.min(2.2, safeH * (0.16 + random(row, index, 6) * 0.24))),
+          alpha: 0.42 + random(row, index, 7) * 0.58,
+        });
+        if (random(row, index, 8) > 0.48) {
+          const bristleStart = cursor + random(row, index, 9) * Math.max(0, end - cursor - 0.5);
+          const bristleEnd = Math.min(x + safeW, bristleStart + Math.max(0.7, safeH * (0.22 + random(row, index, 10) * 0.65)));
+          const bristleY = rowY + (random(row, index, 11) - 0.5) * safeH * 0.8;
+          segments.push({
+            x1: bristleStart,
+            y1: bristleY,
+            x2: bristleEnd,
+            y2: bristleY + (random(row, index, 12) - 0.5) * 0.8,
+            width: Math.max(0.3, Math.min(1, safeH * 0.14)),
+            alpha: 0.18 + random(row, index, 13) * 0.34,
+          });
+        }
+      }
+      cursor = end;
+      index++;
+    }
+  }
+  return segments;
 };

@@ -119,8 +119,8 @@ type Args = {
   togglePreviewMaximize: () => void;
   activeSettingsTab: 'style' | 'fx' | 'project';
   setActiveSettingsTab: React.Dispatch<React.SetStateAction<'style' | 'fx' | 'project'>>;
-  sectionOpen: Record<'style_appearance' | 'style_advanced' | 'style_background' | 'fx_post' | 'fx_camera' | 'fx_ambient' | 'project_sync' | 'project_screen' | 'project_storage', boolean>;
-  toggleSection: (id: 'style_appearance' | 'style_advanced' | 'style_background' | 'fx_post' | 'fx_camera' | 'fx_ambient' | 'project_sync' | 'project_screen' | 'project_storage') => void;
+  sectionOpen: Record<'style_appearance' | 'style_background' | 'fx_post' | 'fx_camera' | 'fx_ambient' | 'project_sync' | 'project_screen' | 'project_storage', boolean>;
+  toggleSection: (id: 'style_appearance' | 'style_background' | 'fx_post' | 'fx_camera' | 'fx_ambient' | 'project_sync' | 'project_screen' | 'project_storage') => void;
   options: PreviewRenderOptions;
   setOptions: React.Dispatch<React.SetStateAction<PreviewRenderOptions>>;
   markerControlRef: React.MutableRefObject<HTMLDivElement | null>;
