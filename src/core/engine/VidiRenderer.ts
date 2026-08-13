@@ -1,4 +1,6 @@
 import * as PIXI from 'pixi.js';
+import { RgbSplitFilter } from './RgbSplitFilter';
+import { FisheyeFilter } from './FisheyeFilter';
 import type { MidiData } from '../audio/MidiParser';
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
@@ -12,7 +14,7 @@ import { detectChordAtTime } from './chordDetection';
 import { getTitlePlacement } from './elementLayout';
 import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName } from './elementFonts';
 import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
-import type { AmbientDirection, PreviewRenderOptions } from './renderOptions';
+import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type PreviewRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath, getInterpolated } from './shared-logic';
 import { SCROLL_PIXELS_PER_SECOND } from './renderMath';
 
@@ -41,12 +43,19 @@ export class VidiRenderer {
   private displayedTitleFontFamily: string;
   private displayedChordFontFamily: string;
   private fontLoadPromises = new Map<string, Promise<boolean>>();
+  private contentLayer: PIXI.Container | null = null;
+  private postLayer: PIXI.Container | null = null;
   private container: PIXI.Container | null = null;
+  private backgroundGraphics: PIXI.Graphics | null = null;
   private ambientGraphics: PIXI.Graphics | null = null;
   private notesLayer: PIXI.Container | null = null;
   private markerEmojiLayer: PIXI.Container | null = null;
   private elementTextLayer: PIXI.Container | null = null;
+  private overlayLayer: PIXI.Container | null = null;
   private overlayGraphics: PIXI.Graphics | null = null;
+  private colorGradeFilter: PIXI.ColorMatrixFilter | null = null;
+  private rgbSplitFilter: RgbSplitFilter | null = null;
+  private fisheyeFilter: FisheyeFilter | null = null;
   private rippleGraphics: PIXI.Graphics | null = null;
   private bloomSprite: PIXI.Sprite | null = null;
   private bloomSpriteSecondary: PIXI.Sprite | null = null;
@@ -213,10 +222,77 @@ export class VidiRenderer {
     p.age = initial ? sampleRange(rng, 0, p.life) : 0;
   }
 
+  private renderAmbientSparkles(time: number) {
+    if (!this.ambientGraphics || !isAmbientEnabled(this.options) || resolveAmbientMode(this.options) !== 'sparkles') return;
+    const width = this.options.width;
+    const height = this.options.height;
+    const sizeScale = Math.max(0.5, Math.min(3, this.options.ambientParticleSize ?? 1.5));
+    const opacity = Math.max(0, Math.min(1, this.options.ambientOpacity ?? this.options.ambientSparkleOpacity ?? 0.5));
+    const twinkleAmount = Math.max(0, Math.min(1, this.options.ambientSparkleTwinkle ?? 1));
+    const amount = Math.max(0, Math.min(500, Math.round(this.options.ambientParticleAmount ?? this.options.ambientSparkleAmount ?? 36)));
+    const driftSpeed = Math.max(0, Math.min(2, this.options.ambientDriftSpeed ?? 0.6));
+    const color = this.options.ambientParticleColor ?? 0xffffff;
+    for (let index = 0; index < amount; index++) {
+      const phase = hash01(index, width, height, 127) * Math.PI * 2;
+      const speed = (0.08 + hash01(index, 131) * 0.14) * (0.4 + driftSpeed);
+      const x = (hash01(width, height, index, 137) * width + Math.sin(time * speed + phase) * 42 + width) % width;
+      const y = (hash01(width, height, index, 139) * height + Math.cos(time * speed * 0.8 + phase) * 30 + height) % height;
+      const flicker = Math.pow((Math.sin(time * (1.1 + hash01(index, 149) * 1.6) + phase) + 1) * 0.5, 3);
+      const alpha = opacity * (0.12 + flicker * 0.88 * twinkleAmount);
+      const size = (0.8 + hash01(index, 151) * 1.4) * sizeScale;
+      this.ambientGraphics.beginPath();
+      this.ambientGraphics.arc(x, y, size * 4.5, 0, Math.PI * 2);
+      this.ambientGraphics.fill({ color: 0xffd166, alpha: alpha * 0.04 });
+      this.ambientGraphics.beginPath();
+      this.ambientGraphics.arc(x, y, size * 1.5, 0, Math.PI * 2);
+      this.ambientGraphics.fill({ color: 0xffd166, alpha: alpha * 0.18 });
+      this.ambientGraphics.beginPath();
+      this.ambientGraphics.arc(x, y, size * 0.6, 0, Math.PI * 2);
+      this.ambientGraphics.fill({ color, alpha: alpha * 0.95 });
+    }
+  }
+
+  private renderAmbientComets(time: number) {
+    if (!this.ambientGraphics || !isAmbientEnabled(this.options) || resolveAmbientMode(this.options) !== 'comets') return;
+    const width = this.options.width;
+    const height = this.options.height;
+    const sizeScale = Math.max(0.5, Math.min(3, this.options.ambientParticleSize ?? 1.5));
+    const speed = Math.max(0, Math.min(2, this.options.ambientDriftSpeed ?? 0.6));
+    const opacity = Math.max(0, Math.min(1, this.options.ambientOpacity ?? 0.5));
+    const amount = Math.max(0, Math.min(100, Math.round(this.options.ambientParticleAmount ?? 120)));
+    const color = this.options.ambientParticleColor ?? 0xffffff;
+    const rightLeft = this.options.ambientDirection === 'right_left';
+    for (let index = 0; index < amount; index++) {
+      const seed = hash01(index, width, height, 163);
+      const progress = (time * (0.07 + hash01(index, 167) * 0.08) * (0.4 + speed) + seed) % 1;
+      const x = rightLeft ? width + 36 - progress * (width + 90) : hash01(index, 169) * width + Math.sin(time * 0.3 + seed) * 18;
+      const y = rightLeft ? hash01(index, 173) * height + Math.sin(time * 0.3 + seed) * 18 : -36 + progress * (height + 90);
+      const tailLength = (12 + hash01(index, 179) * 30) * sizeScale;
+      const tailX = rightLeft ? x + tailLength : x;
+      const tailY = rightLeft ? y : y - tailLength;
+      const alpha = opacity * (0.35 + hash01(index, 181) * 0.45);
+      this.ambientGraphics.beginPath();
+      this.ambientGraphics.moveTo(x, y);
+      this.ambientGraphics.lineTo(tailX, tailY);
+      this.ambientGraphics.stroke({ color, alpha: alpha * 0.38, width: Math.max(0.7, sizeScale) });
+      this.ambientGraphics.beginPath();
+      this.ambientGraphics.arc(x, y, (0.9 + hash01(index, 191) * 1.3) * sizeScale, 0, Math.PI * 2);
+      this.ambientGraphics.fill({ color: 0xffffff, alpha: alpha * 0.9 });
+    }
+  }
+
   private renderAmbientParticles(time: number) {
     if (!this.ambientGraphics) return;
-    if (!this.options.ambientEnabled) {
+    if (!isAmbientEnabled(this.options)) {
       this.ambientGraphics.clear();
+      this.lastAmbientTime = time;
+      return;
+    }
+    const mode = resolveAmbientMode(this.options);
+    if (mode === 'sparkles' || mode === 'comets') {
+      this.ambientGraphics.clear();
+      if (mode === 'sparkles') this.renderAmbientSparkles(time);
+      else this.renderAmbientComets(time);
       this.lastAmbientTime = time;
       return;
     }
@@ -315,8 +391,8 @@ export class VidiRenderer {
       display.position.set(centerX + offsetX, centerY + offsetY);
       display.scale.set(scale, scale);
     };
-    // Background is outside the camera-transformed containers, so leave its transform intact.
-    applyToDisplay(this.container);
+    // Background stays fixed; notes, particles, and the ripple overlay follow the camera.
+    applyToDisplay(this.postLayer);
     applyToDisplay(this.bloomSprite);
     applyToDisplay(this.bloomSpriteSecondary);
   }
@@ -335,6 +411,39 @@ export class VidiRenderer {
     this.cameraState.vx += Math.cos(angle) * shakeKick;
     this.cameraState.vy += Math.sin(angle) * shakeKick;
     this.cameraState.punchV += sampleRange(rng, 0.02, 0.05) * punchStrength;
+  }
+
+  private updatePostFilters() {
+    if (!this.postLayer || !this.colorGradeFilter || !this.rgbSplitFilter || !this.fisheyeFilter) return;
+    const filters: PIXI.Filter[] = [];
+    if (this.options.colorGradeEnabled) {
+      this.colorGradeFilter.reset();
+      this.colorGradeFilter.brightness(Math.max(0, Math.min(2, this.options.colorGradeBrightness ?? 1)), false);
+      this.colorGradeFilter.saturate(Math.max(-1, Math.min(1, (this.options.colorGradeSaturation ?? 1) - 1)), true);
+      filters.push(this.colorGradeFilter);
+    }
+    if (this.options.rgbSplitEnabled) {
+      const x = Math.max(0, Math.min(1, this.options.rgbSplitX ?? 0.35));
+      const y = Math.max(-1, Math.min(1, this.options.rgbSplitY ?? 0));
+      const pixels = Math.min(this.options.width, this.options.height) * 0.012;
+      this.rgbSplitFilter.setPixelOffset(
+        pixels * x / Math.max(1, this.options.width),
+        pixels * y / Math.max(1, this.options.height),
+      );
+      filters.push(this.rgbSplitFilter);
+    }
+    this.postLayer.filterArea = new PIXI.Rectangle(0, 0, this.options.width, this.options.height);
+    this.postLayer.filters = filters.length > 0 ? filters : null;
+
+    if (this.contentLayer && this.fisheyeFilter) {
+      this.fisheyeFilter.setStrength(
+        Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35)),
+        this.options.width / Math.max(1, this.options.height),
+        this.options.cameraFisheyeMode ?? 'fisheye',
+      );
+      this.contentLayer.filterArea = new PIXI.Rectangle(0, 0, this.options.width, this.options.height);
+      this.contentLayer.filters = this.options.cameraFisheyeEnabled ? [this.fisheyeFilter] : null;
+    }
   }
 
 
@@ -359,12 +468,19 @@ export class VidiRenderer {
     this.renderer.background.color = this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor;
 
     this.stage = new PIXI.Container();
+    this.contentLayer = new PIXI.Container();
+    this.postLayer = new PIXI.Container();
     this.container = new PIXI.Container();
+    this.backgroundGraphics = new PIXI.Graphics();
     this.ambientGraphics = new PIXI.Graphics();
     this.notesLayer = new PIXI.Container();
     this.markerEmojiLayer = new PIXI.Container();
     this.elementTextLayer = new PIXI.Container();
+    this.overlayLayer = new PIXI.Container();
     this.overlayGraphics = new PIXI.Graphics();
+    this.colorGradeFilter = new PIXI.ColorMatrixFilter();
+    this.rgbSplitFilter = new RgbSplitFilter();
+    this.fisheyeFilter = new FisheyeFilter();
     this.rippleGraphics = new PIXI.Graphics();
     this.rippleGraphics.blendMode = 'add';
     this.bloomSprite = new PIXI.Sprite(PIXI.Texture.EMPTY);
@@ -377,15 +493,19 @@ export class VidiRenderer {
     this.bloomSprite.filters = [this.bloomFilter];
     this.bloomSpriteSecondary.filters = [this.bloomFilter];
 
-    this.stage.addChild(this.container);
+    this.stage.addChild(this.contentLayer);
+    this.stage.addChild(this.elementTextLayer);
+    this.contentLayer.addChild(this.backgroundGraphics);
+    this.contentLayer.addChild(this.postLayer);
+    this.postLayer.addChild(this.container);
     this.container.addChild(this.ambientGraphics);
     this.container.addChild(this.notesLayer);
     this.container.addChild(this.markerEmojiLayer);
-    this.container.addChild(this.overlayGraphics);
-    this.container.addChild(this.rippleGraphics);
-    this.stage.addChild(this.bloomSprite);
-    this.stage.addChild(this.bloomSpriteSecondary);
-    this.stage.addChild(this.elementTextLayer);
+    this.overlayLayer.addChild(this.overlayGraphics);
+    this.overlayLayer.addChild(this.rippleGraphics);
+    this.postLayer.addChild(this.overlayLayer);
+    this.contentLayer.addChild(this.bloomSprite);
+    this.contentLayer.addChild(this.bloomSpriteSecondary);
     this.applyViewportTransform();
   }
 
@@ -431,7 +551,7 @@ export class VidiRenderer {
     // Swap background sprite when the ImageBitmap identity changes
     if (this.options.backgroundImageBitmap !== this.bgBitmap) {
       if (this.bgSprite) {
-        this.stage.removeChild(this.bgSprite);
+        this.contentLayer?.removeChild(this.bgSprite);
         this.bgSprite.destroy(true);
         this.bgSprite = null;
       }
@@ -441,7 +561,7 @@ export class VidiRenderer {
         this.bgSprite = new PIXI.Sprite(texture);
         this.bgSprite.anchor.set(0, 0);
         this.bgSprite.alpha = Math.max(0, Math.min(1, this.options.backgroundImageOpacity ?? 1));
-        this.stage.addChildAt(this.bgSprite, 0);
+        this.contentLayer?.addChildAt(this.bgSprite, 1);
         this.fitBackgroundImage();
         this.renderer.background.color = 0x000000;
       } else {
@@ -452,6 +572,10 @@ export class VidiRenderer {
       this.fitBackgroundImage();
       this.bgSprite.alpha = Math.max(0, Math.min(1, this.options.backgroundImageOpacity ?? 1));
     }
+    this.backgroundGraphics
+      ?.clear()
+      .rect(0, 0, this.options.width, this.options.height)
+      .fill({ color: this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor });
     const camera = this.updateCameraReaction(time);
     this.applyCameraReactionTransform(camera.offsetX, camera.offsetY, camera.scale);
     this.renderAmbientParticles(time);
@@ -468,6 +592,7 @@ export class VidiRenderer {
       this.renderPianoRoll(time, midiData);
     }
     this.renderElements(time, midiData, audioDuration);
+    this.updatePostFilters();
 
     const bloomEnabled = !!this.options.bloomEnabled;
     const bloomIntensity = Math.max(0, Math.min(2, (this.options.bloomIntensity ?? 0) * 2));
@@ -480,7 +605,7 @@ export class VidiRenderer {
       this.bloomTexture = this.renderer.generateTexture({
         target: this.container,
         frame: new PIXI.Rectangle(0, 0, this.options.width, this.options.height),
-        resolution: 0.25,
+        resolution: 0.5,
         antialias: false,
       });
       this.bloomSprite.texture = this.bloomTexture;
@@ -712,7 +837,6 @@ export class VidiRenderer {
     const animationAmount = Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1));
     const vibratoDepth = Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1));
     const pitchBendDepth = Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1));
-
     if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
       this.noteWindowSource = midiData;
       this.noteWindowIndex = buildNoteIndex(midiData.notes);
@@ -1136,11 +1260,18 @@ export class VidiRenderer {
       this.renderer = null;
     }
     this.stage = null;
+    this.contentLayer = null;
+    this.postLayer = null;
     this.container = null;
+    this.backgroundGraphics = null;
     this.notesLayer = null;
     this.markerEmojiLayer = null;
     this.elementTextLayer = null;
+    this.overlayLayer = null;
     this.overlayGraphics = null;
+    this.colorGradeFilter = null;
+    this.rgbSplitFilter = null;
+    this.fisheyeFilter = null;
     this.rippleGraphics = null;
     this.trackGraphics.clear();
     this.markerEmojiPool.forEach((sprite) => sprite.destroy());

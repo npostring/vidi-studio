@@ -5,7 +5,9 @@ export type InspectorSectionId =
   | 'style_appearance'
   | 'style_advanced'
   | 'style_background'
+  | 'fx_post'
   | 'fx_camera'
+  | 'fx_ambient'
   | 'project_sync'
   | 'project_screen'
   | 'project_storage';
@@ -32,7 +34,9 @@ export const useInspectorState = () => {
     style_appearance: true,
     style_advanced: false,
     style_background: true,
+    fx_post: true,
     fx_camera: true,
+    fx_ambient: true,
     project_sync: true,
     project_screen: true,
     project_storage: false,

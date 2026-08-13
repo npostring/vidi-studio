@@ -3,6 +3,8 @@ export type NoteLineStyle = 'solid' | 'outline' | 'gradient' | 'dashed';
 export type NoteRippleStyle = 'none' | 'ring' | 'spark' | 'flare';
 export type NoteAnimationStyle = 'sink' | 'stretch';
 export type AmbientDirection = 'top_down' | 'right_left';
+export type AmbientMode = 'dust' | 'sparkles' | 'comets';
+export type CameraFisheyeMode = 'fisheye' | 'barrel';
 export type TitlePosition = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 export type ElementFontFamily = string;
 export type ElementEntrance = 'none' | 'fade' | 'slide' | 'scale';
@@ -49,12 +51,18 @@ export interface BaseRenderOptions {
   vibratoDepth?: number;
   pitchBendDepth?: number;
   ambientEnabled?: boolean;
+  ambientMode?: AmbientMode;
   ambientParticleAmount?: number;
   ambientParticleSize?: number;
   ambientDriftSpeed?: number;
   ambientOpacity?: number;
   ambientParticleColor?: number;
   ambientDirection?: AmbientDirection;
+  ambientSparklesEnabled?: boolean;
+  ambientSparkleAmount?: number;
+  ambientSparkleOpacity?: number;
+  ambientSparkleTwinkle?: number;
+  ambientCometsEnabled?: boolean;
   bloomEnabled?: boolean;
   bloomIntensity?: number;
   bloomRadius?: number;
@@ -63,7 +71,29 @@ export interface BaseRenderOptions {
   cameraReactionPunch?: number;
   cameraReactionShake?: number;
   cameraReactionSourceTrack?: number | null;
+  cameraFisheyeEnabled?: boolean;
+  cameraFisheyeMode?: CameraFisheyeMode;
+  cameraFisheyeStrength?: number;
+  colorGradeEnabled?: boolean;
+  colorGradeBrightness?: number;
+  colorGradeSaturation?: number;
+  rgbSplitEnabled?: boolean;
+  rgbSplitX?: number;
+  rgbSplitY?: number;
 }
+
+export const resolveAmbientMode = (
+  options: Pick<BaseRenderOptions, 'ambientMode' | 'ambientSparklesEnabled' | 'ambientCometsEnabled'>,
+): AmbientMode => {
+  if (options.ambientMode === 'sparkles' || options.ambientMode === 'comets') return options.ambientMode;
+  if (options.ambientSparklesEnabled) return 'sparkles';
+  if (options.ambientCometsEnabled) return 'comets';
+  return 'dust';
+};
+
+export const isAmbientEnabled = (
+  options: Pick<BaseRenderOptions, 'ambientEnabled' | 'ambientSparklesEnabled' | 'ambientCometsEnabled'>,
+) => Boolean(options.ambientEnabled || options.ambientSparklesEnabled || options.ambientCometsEnabled);
 
 export interface PreviewRenderOptions extends BaseRenderOptions {
   fps: number;

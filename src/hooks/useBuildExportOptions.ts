@@ -20,12 +20,10 @@ export function useBuildExportOptions({
 }: Args) {
   const buildExportOptions = useCallback((backgroundImageBitmap: ImageBitmap | null) => {
     const exportSize = getExportSize(aspectPreset, shortEdgeResolution);
-    const internalShortEdge: ShortEdgeResolution = exportBitrateMbps <= 8 ? 720 : 1080;
-    const internalSize = getExportSize(aspectPreset, internalShortEdge);
     return {
       ...optionsRef.current,
-      width: internalSize.width,
-      height: internalSize.height,
+      width: exportSize.width,
+      height: exportSize.height,
       fps: exportFps,
       exportBitrateMbps,
       backgroundImageBitmap,

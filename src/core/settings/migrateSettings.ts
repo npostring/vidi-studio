@@ -1,4 +1,4 @@
-import type { ElementEntrance, ElementFontFamily, MarkerShape, NoteRippleStyle, PreviewRenderOptions, TitlePosition } from '../engine/renderOptions';
+import type { AmbientMode, CameraFisheyeMode, ElementEntrance, ElementFontFamily, MarkerShape, NoteRippleStyle, PreviewRenderOptions, TitlePosition } from '../engine/renderOptions';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 import type {
   AnyPersistedSettings,
@@ -94,7 +94,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'rgbSplitEnabled' | 'rgbSplitX' | 'rgbSplitY' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
@@ -116,6 +116,19 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   noteAnimationAmount: 1,
   vibratoDepth: 1,
   pitchBendDepth: 1,
+  colorGradeEnabled: false,
+  colorGradeBrightness: 1,
+  colorGradeSaturation: 1,
+  rgbSplitEnabled: false,
+  rgbSplitX: 0.35,
+  rgbSplitY: 0,
+  ambientMode: 'dust',
+  ambientSparklesEnabled: false,
+  ambientSparkleAmount: 36,
+  ambientSparkleOpacity: 0.5,
+  ambientSparkleTwinkle: 1,
+  ambientCometsEnabled: false,
+  cameraFisheyeMode: 'fisheye',
 };
 
 const asFiniteNumber = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -148,6 +161,12 @@ const asLineStyle = (v: unknown) => (
 );
 const asAnimationStyle = (v: unknown) => (v === 'sink' || v === 'stretch' ? v : undefined);
 const asAmbientDirection = (v: unknown) => (v === 'top_down' || v === 'right_left' ? v : undefined);
+const asAmbientMode = (v: unknown): AmbientMode | undefined => (
+  v === 'dust' || v === 'sparkles' || v === 'comets' ? v : undefined
+);
+const asCameraFisheyeMode = (v: unknown): CameraFisheyeMode | undefined => (
+  v === 'fisheye' || v === 'barrel' ? v : undefined
+);
 const asTitlePosition = (v: unknown): TitlePosition | undefined => (
   v === 'top-left' || v === 'top-center' || v === 'top-right'
   || v === 'bottom-left' || v === 'bottom-center' || v === 'bottom-right'
@@ -248,6 +267,8 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
 
   const ambientEnabled = bool('ambientEnabled');
   if (ambientEnabled !== undefined) options.ambientEnabled = ambientEnabled;
+  const ambientMode = asAmbientMode(src.ambientMode);
+  if (ambientMode) options.ambientMode = ambientMode;
   const ambientDirection = asAmbientDirection(src.ambientDirection);
   if (ambientDirection) options.ambientDirection = ambientDirection;
   const ambientParticleAmount = num('ambientParticleAmount');
@@ -260,6 +281,31 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (ambientOpacity !== undefined) options.ambientOpacity = clamp(ambientOpacity, 0, 1);
   const ambientParticleColor = num('ambientParticleColor');
   if (ambientParticleColor !== undefined) options.ambientParticleColor = normalizeColor(ambientParticleColor);
+  const ambientSparklesEnabled = bool('ambientSparklesEnabled');
+  const legacyAmbientFirefliesEnabled = bool('ambientFirefliesEnabled');
+  if (ambientSparklesEnabled !== undefined || legacyAmbientFirefliesEnabled !== undefined) {
+    options.ambientSparklesEnabled = ambientSparklesEnabled ?? legacyAmbientFirefliesEnabled;
+  }
+  const ambientCometsEnabled = bool('ambientCometsEnabled');
+  if (ambientCometsEnabled !== undefined) options.ambientCometsEnabled = ambientCometsEnabled;
+  const legacySparklesEnabled = options.ambientSparklesEnabled === true;
+  const legacyCometsEnabled = ambientCometsEnabled === true;
+  if (!ambientMode && (legacySparklesEnabled || legacyCometsEnabled || ambientEnabled === true)) {
+    options.ambientMode = legacySparklesEnabled ? 'sparkles' : legacyCometsEnabled ? 'comets' : 'dust';
+    options.ambientEnabled = true;
+  }
+  const ambientSparkleAmount = num('ambientSparkleAmount') ?? num('ambientStarAmount');
+  if (ambientSparkleAmount !== undefined) {
+    options.ambientSparkleAmount = clamp(Math.trunc(ambientSparkleAmount), 0, 200);
+    if (ambientParticleAmount === undefined) options.ambientParticleAmount = clamp(Math.trunc(ambientSparkleAmount), 0, 500);
+  }
+  const ambientSparkleOpacity = num('ambientSparkleOpacity') ?? num('ambientStarOpacity');
+  if (ambientSparkleOpacity !== undefined) {
+    options.ambientSparkleOpacity = clamp(ambientSparkleOpacity, 0, 1);
+    if (ambientOpacity === undefined) options.ambientOpacity = clamp(ambientSparkleOpacity, 0, 1);
+  }
+  const ambientSparkleTwinkle = num('ambientSparkleTwinkle') ?? num('ambientStarTwinkle');
+  if (ambientSparkleTwinkle !== undefined) options.ambientSparkleTwinkle = clamp(ambientSparkleTwinkle, 0, 1);
 
   const bloomEnabled = bool('bloomEnabled');
   if (bloomEnabled !== undefined) options.bloomEnabled = bloomEnabled;
@@ -276,10 +322,30 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (cameraReactionPunch !== undefined) options.cameraReactionPunch = clamp(cameraReactionPunch, 0, 1);
   const cameraReactionShake = num('cameraReactionShake');
   if (cameraReactionShake !== undefined) options.cameraReactionShake = clamp(cameraReactionShake, 0, 1);
+  const cameraFisheyeEnabled = bool('cameraFisheyeEnabled');
+  if (cameraFisheyeEnabled !== undefined) options.cameraFisheyeEnabled = cameraFisheyeEnabled;
+  const cameraFisheyeMode = asCameraFisheyeMode(src.cameraFisheyeMode);
+  if (cameraFisheyeMode) options.cameraFisheyeMode = cameraFisheyeMode;
+  const cameraFisheyeStrength = num('cameraFisheyeStrength');
+  if (cameraFisheyeStrength !== undefined) options.cameraFisheyeStrength = clamp(cameraFisheyeStrength, 0, 1);
   const cameraReactionSourceTrack = src.cameraReactionSourceTrack;
   if (cameraReactionSourceTrack === null || (typeof cameraReactionSourceTrack === 'number' && Number.isInteger(cameraReactionSourceTrack) && cameraReactionSourceTrack >= 0)) {
     options.cameraReactionSourceTrack = cameraReactionSourceTrack;
   }
+
+  const colorGradeEnabled = bool('colorGradeEnabled');
+  if (colorGradeEnabled !== undefined) options.colorGradeEnabled = colorGradeEnabled;
+  const colorGradeBrightness = num('colorGradeBrightness');
+  if (colorGradeBrightness !== undefined) options.colorGradeBrightness = clamp(colorGradeBrightness, 0, 2);
+  const colorGradeSaturation = num('colorGradeSaturation');
+  if (colorGradeSaturation !== undefined) options.colorGradeSaturation = clamp(colorGradeSaturation, 0, 2);
+  const rgbSplitEnabled = bool('rgbSplitEnabled');
+  if (rgbSplitEnabled !== undefined) options.rgbSplitEnabled = rgbSplitEnabled;
+  const rgbSplitX = num('rgbSplitX');
+  const legacyRgbSplitAmount = num('rgbSplitAmount');
+  if (rgbSplitX !== undefined || legacyRgbSplitAmount !== undefined) options.rgbSplitX = clamp(rgbSplitX ?? legacyRgbSplitAmount ?? 0.35, 0, 1);
+  const rgbSplitY = num('rgbSplitY');
+  if (rgbSplitY !== undefined) options.rgbSplitY = clamp(rgbSplitY, -1, 1);
 
   if (isObject(src.trackColors)) {
     const next: Record<number, number> = {};

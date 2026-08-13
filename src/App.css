@@ -3472,6 +3472,22 @@ body {
   gap: 5px;
 }
 
+.post-effect {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.post-effect--bloom {
+  order: -1;
+}
+
+.particle-effects-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
 .inspector-field {
   display: flex;
   flex-direction: column;

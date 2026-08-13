@@ -11,7 +11,7 @@ import { getTitlePlacement } from './elementLayout';
 import { getElementFontFamily } from './elementFonts';
 import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
 import { getInterpolated, getTrackAutomation, type AutomationEvent } from './shared-logic';
-import type { AmbientDirection, ExportRenderOptions } from './renderOptions';
+import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type ExportRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath } from './shared-logic';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
 
@@ -60,6 +60,14 @@ export class VidiRenderer2D {
     private bloomCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
     private bloomW = 0;
     private bloomH = 0;
+    private postCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
+    private postCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
+    private postW = 0;
+    private postH = 0;
+    private fisheyeCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
+    private fisheyeCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
+    private fisheyeW = 0;
+    private fisheyeH = 0;
     private rippleEffects: Array<{
         kind: 'ring' | 'spark' | 'flare';
         x: number;
@@ -271,13 +279,99 @@ export class VidiRenderer2D {
         p.age = initial ? sampleRange(rng, 0, p.life) : 0;
     }
 
+    private renderAmbientSparkles(
+        ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+        time: number,
+        width: number,
+        height: number,
+    ) {
+        if (!isAmbientEnabled(this.options) || resolveAmbientMode(this.options) !== 'sparkles') return;
+        const sizeScale = Math.max(0.5, Math.min(3, this.options.ambientParticleSize ?? 1.5));
+        const opacity = Math.max(0, Math.min(1, this.options.ambientOpacity ?? this.options.ambientSparkleOpacity ?? 0.5));
+        const twinkleAmount = Math.max(0, Math.min(1, this.options.ambientSparkleTwinkle ?? 1));
+        const amount = Math.max(0, Math.min(500, Math.round(this.options.ambientParticleAmount ?? this.options.ambientSparkleAmount ?? 36)));
+        const driftSpeed = Math.max(0, Math.min(2, this.options.ambientDriftSpeed ?? 0.6));
+        const color = this.toHex(this.options.ambientParticleColor ?? 0xffffff);
+        ctx.save();
+        for (let index = 0; index < amount; index++) {
+            const phase = hash01(index, width, height, 127) * Math.PI * 2;
+            const speed = (0.08 + hash01(index, 131) * 0.14) * (0.4 + driftSpeed);
+            const x = (hash01(width, height, index, 137) * width + Math.sin(time * speed + phase) * 42 + width) % width;
+            const y = (hash01(width, height, index, 139) * height + Math.cos(time * speed * 0.8 + phase) * 30 + height) % height;
+            const flicker = Math.pow((Math.sin(time * (1.1 + hash01(index, 149) * 1.6) + phase) + 1) * 0.5, 3);
+            const alpha = opacity * (0.12 + flicker * 0.88 * twinkleAmount);
+            const size = (0.8 + hash01(index, 151) * 1.4) * sizeScale;
+            const glow = ctx.createRadialGradient(x, y, 0, x, y, size * 4.5);
+            glow.addColorStop(0, `rgba(255,209,102,${(alpha * 0.22).toFixed(3)})`);
+            glow.addColorStop(1, 'rgba(255,209,102,0)');
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(x, y, size * 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = color;
+            ctx.globalAlpha = alpha * 0.95;
+            ctx.beginPath();
+            ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    private renderAmbientComets(
+        ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+        time: number,
+        width: number,
+        height: number,
+    ) {
+        if (!isAmbientEnabled(this.options) || resolveAmbientMode(this.options) !== 'comets') return;
+        const sizeScale = Math.max(0.5, Math.min(3, this.options.ambientParticleSize ?? 1.5));
+        const speed = Math.max(0, Math.min(2, this.options.ambientDriftSpeed ?? 0.6));
+        const opacity = Math.max(0, Math.min(1, this.options.ambientOpacity ?? 0.5));
+        const amount = Math.max(0, Math.min(100, Math.round(this.options.ambientParticleAmount ?? 120)));
+        const color = this.toHex(this.options.ambientParticleColor ?? 0xffffff);
+        const rightLeft = this.options.ambientDirection === 'right_left';
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let index = 0; index < amount; index++) {
+            const seed = hash01(index, width, height, 163);
+            const progress = (time * (0.07 + hash01(index, 167) * 0.08) * (0.4 + speed) + seed) % 1;
+            const x = rightLeft ? width + 36 - progress * (width + 90) : hash01(index, 169) * width + Math.sin(time * 0.3 + seed) * 18;
+            const y = rightLeft ? hash01(index, 173) * height + Math.sin(time * 0.3 + seed) * 18 : -36 + progress * (height + 90);
+            const tailLength = (12 + hash01(index, 179) * 30) * sizeScale;
+            const tailX = rightLeft ? x + tailLength : x;
+            const tailY = rightLeft ? y : y - tailLength;
+            const alpha = opacity * (0.35 + hash01(index, 181) * 0.45);
+            ctx.globalAlpha = alpha * 0.38;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = Math.max(0.7, sizeScale);
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(tailX, tailY);
+            ctx.stroke();
+            ctx.globalAlpha = alpha * 0.9;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(x, y, (0.9 + hash01(index, 191) * 1.3) * sizeScale, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
     private renderAmbientParticles(
         ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
         time: number,
         width: number,
         height: number
     ) {
-        if (!this.options.ambientEnabled) {
+        if (!isAmbientEnabled(this.options)) {
+            this.lastAmbientTime = time;
+            return;
+        }
+        const mode = resolveAmbientMode(this.options);
+        if (mode === 'sparkles' || mode === 'comets') {
+            if (mode === 'sparkles') this.renderAmbientSparkles(ctx, time, width, height);
+            else this.renderAmbientComets(ctx, time, width, height);
             this.lastAmbientTime = time;
             return;
         }
@@ -360,6 +454,8 @@ export class VidiRenderer2D {
             ctx.fill();
         }
         ctx.restore();
+        this.renderAmbientSparkles(ctx, time, width, height);
+        this.renderAmbientComets(ctx, time, width, height);
     }
 
     private resetBuckets() {
@@ -479,7 +575,153 @@ export class VidiRenderer2D {
         }
     }
 
+    private applyPostEffects(source: CanvasImageSource, width: number, height: number): CanvasImageSource {
+        let processed = source;
+        if (this.options.colorGradeEnabled || this.options.rgbSplitEnabled) {
+        if (!this.postCanvas || !this.postCtx || this.postW !== width || this.postH !== height) {
+            this.postW = width;
+            this.postH = height;
+            if (typeof OffscreenCanvas !== 'undefined') {
+                this.postCanvas = new OffscreenCanvas(width, height);
+            } else {
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                this.postCanvas = canvas;
+            }
+            this.postCtx = this.postCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+        }
+        const pctx = this.postCtx;
+        if (!pctx || !this.postCanvas) return source;
 
+        pctx.save();
+        pctx.setTransform(1, 0, 0, 1, 0, 0);
+        pctx.globalAlpha = 1;
+        pctx.globalCompositeOperation = 'source-over';
+        pctx.clearRect(0, 0, width, height);
+        const brightness = Math.max(0, Math.min(2, this.options.colorGradeBrightness ?? 1));
+        const saturation = Math.max(0, Math.min(2, this.options.colorGradeSaturation ?? 1));
+        pctx.filter = this.options.colorGradeEnabled
+            ? `brightness(${brightness}) saturate(${saturation})`
+            : 'none';
+        pctx.drawImage(processed, 0, 0, width, height);
+        pctx.filter = 'none';
+        if (this.options.rgbSplitEnabled) {
+            const xAmount = Math.max(0, Math.min(1, this.options.rgbSplitX ?? 0.35));
+            const yAmount = Math.max(-1, Math.min(1, this.options.rgbSplitY ?? 0));
+            const maxOffset = Math.max(1, Math.round(Math.min(width, height) * 0.012));
+            const xOffset = Math.round(maxOffset * xAmount);
+            const yOffset = Math.round(maxOffset * yAmount);
+            const input = pctx.getImageData(0, 0, width, height);
+            const output = pctx.createImageData(width, height);
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    const index = (y * width + x) * 4;
+                    const redX = Math.max(0, Math.min(width - 1, x + xOffset));
+                    const redY = Math.max(0, Math.min(height - 1, y + yOffset));
+                    const blueX = Math.max(0, Math.min(width - 1, x - xOffset));
+                    const blueY = Math.max(0, Math.min(height - 1, y - yOffset));
+                    const redIndex = (redY * width + redX) * 4;
+                    const blueIndex = (blueY * width + blueX) * 4;
+                    output.data[index] = input.data[redIndex];
+                    output.data[index + 1] = input.data[index + 1];
+                    output.data[index + 2] = input.data[blueIndex + 2];
+                    output.data[index + 3] = input.data[index + 3];
+                }
+            }
+            pctx.putImageData(output, 0, 0);
+        }
+        pctx.restore();
+        processed = this.postCanvas as CanvasImageSource;
+        }
+
+        return processed;
+    }
+
+    private applyFisheyeToCanvas(
+        ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+        width: number,
+        height: number,
+    ) {
+        const fisheyeStrength = Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35));
+        if (!this.options.cameraFisheyeEnabled || fisheyeStrength <= 0.001) return;
+        const scale = 1;
+        const fisheyeW = Math.max(1, Math.round(width * scale));
+        const fisheyeH = Math.max(1, Math.round(height * scale));
+        if (!this.fisheyeCanvas || !this.fisheyeCtx || this.fisheyeW !== fisheyeW || this.fisheyeH !== fisheyeH) {
+            this.fisheyeW = fisheyeW;
+            this.fisheyeH = fisheyeH;
+            if (typeof OffscreenCanvas !== 'undefined') {
+                this.fisheyeCanvas = new OffscreenCanvas(fisheyeW, fisheyeH);
+            } else {
+                const canvas = document.createElement('canvas');
+                canvas.width = fisheyeW;
+                canvas.height = fisheyeH;
+                this.fisheyeCanvas = canvas;
+            }
+            this.fisheyeCtx = this.fisheyeCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+        }
+        const fctx = this.fisheyeCtx;
+        if (!fctx || !this.fisheyeCanvas) return;
+        fctx.save();
+        fctx.globalAlpha = 1;
+        fctx.globalCompositeOperation = 'source-over';
+        fctx.imageSmoothingEnabled = true;
+        fctx.clearRect(0, 0, fisheyeW, fisheyeH);
+        fctx.drawImage(ctx.canvas as CanvasImageSource, 0, 0, fisheyeW, fisheyeH);
+        const input = fctx.getImageData(0, 0, fisheyeW, fisheyeH);
+        const output = fctx.createImageData(fisheyeW, fisheyeH);
+        const aspect = fisheyeW / Math.max(1, fisheyeH);
+        const radiusScale = aspect * aspect + 1;
+        const direction = this.options.cameraFisheyeMode === 'barrel' ? 1 : -1;
+        for (let y = 0; y < fisheyeH; y++) {
+            for (let x = 0; x < fisheyeW; x++) {
+                const nx = (x / Math.max(1, fisheyeW - 1)) * 2 - 1;
+                const ny = (y / Math.max(1, fisheyeH - 1)) * 2 - 1;
+                const centeredX = nx * aspect;
+                const radius2 = Math.min(1, (centeredX * centeredX + ny * ny) / radiusScale);
+                const profile = direction > 0 ? 0.75 : 0.45;
+                const curvature = fisheyeStrength * radius2 * profile;
+                const distortion = direction > 0
+                    ? (1 + curvature) / (1 + fisheyeStrength * profile)
+                    : 1 - curvature;
+                const sourceU = centeredX * distortion / aspect * 0.5 + 0.5;
+                const sourceV = ny * distortion * 0.5 + 0.5;
+                const outputIndex = (y * fisheyeW + x) * 4;
+                const sourceX = Math.max(0, Math.min(1, sourceU)) * (fisheyeW - 1);
+                const sourceY = Math.max(0, Math.min(1, sourceV)) * (fisheyeH - 1);
+                const x0 = Math.floor(sourceX);
+                const y0 = Math.floor(sourceY);
+                const x1 = Math.min(fisheyeW - 1, x0 + 1);
+                const y1 = Math.min(fisheyeH - 1, y0 + 1);
+                const tx = sourceX - x0;
+                const ty = sourceY - y0;
+                const topLeft = (y0 * fisheyeW + x0) * 4;
+                const topRight = (y0 * fisheyeW + x1) * 4;
+                const bottomLeft = (y1 * fisheyeW + x0) * 4;
+                const bottomRight = (y1 * fisheyeW + x1) * 4;
+                const topWeight = 1 - ty;
+                const bottomWeight = ty;
+                const leftWeight = 1 - tx;
+                const rightWeight = tx;
+                for (let channel = 0; channel < 4; channel++) {
+                    output.data[outputIndex + channel] =
+                        input.data[topLeft + channel] * topWeight * leftWeight
+                        + input.data[topRight + channel] * topWeight * rightWeight
+                        + input.data[bottomLeft + channel] * bottomWeight * leftWeight
+                        + input.data[bottomRight + channel] * bottomWeight * rightWeight;
+                }
+            }
+        }
+        fctx.putImageData(output, 0, 0);
+        fctx.restore();
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'copy';
+        ctx.drawImage(this.fisheyeCanvas as CanvasImageSource, 0, 0, width, height);
+        ctx.restore();
+    }
 
     public renderFrame(
         ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
@@ -496,7 +738,6 @@ export class VidiRenderer2D {
         const frameScale = Math.max(scaleX, scaleY);
         const frameOffsetX = (physWidth - width * frameScale) * 0.5;
         const frameOffsetY = (physHeight - height * frameScale) * 0.5;
-
         const { backgroundColor, scrollSpeed } = this.options;
         const adjustedTime = time;
         const camera = this.updateCameraReaction(adjustedTime);
@@ -633,7 +874,6 @@ export class VidiRenderer2D {
                 const animationAmount = Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1));
                 const vibratoDepth = Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1));
                 const pitchBendDepth = Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1));
-
                 if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
                     this.noteWindowSource = midiData;
                     this.noteWindowIndex = buildNoteIndex(midiData.notes);
@@ -998,20 +1238,20 @@ export class VidiRenderer2D {
                     }
                     ctx.restore();
                 }
-                this.drawElements(ctx, adjustedTime, midiData, width, height, audioDuration);
                 this.lastRippleTime = adjustedTime;
             }
             ctx.restore();
         }
 
-        ctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
+        const sceneSource = this.applyPostEffects(this.sceneCanvas as CanvasImageSource, physWidth, physHeight);
+        ctx.drawImage(sceneSource, 0, 0, physWidth, physHeight);
 
         const bloomEnabled = !!this.options.bloomEnabled;
         const bloomIntensity = Math.max(0, Math.min(2, (this.options.bloomIntensity ?? 0) * 2));
         const bloomRadius = Math.max(0, Math.min(50, this.options.bloomRadius ?? 0));
 
         if (bloomEnabled && bloomIntensity > 0.001 && bloomRadius > 0.1) {
-            const scale = 0.125;
+            const scale = 0.5;
             const bw = Math.max(1, Math.round(physWidth * scale));
             const bh = Math.max(1, Math.round(physHeight * scale));
             if (!this.bloomCanvas || !this.bloomCtx || this.bloomW !== bw || this.bloomH !== bh) {
@@ -1034,7 +1274,7 @@ export class VidiRenderer2D {
                 bctx.clearRect(0, 0, bw, bh);
                 bctx.imageSmoothingEnabled = true;
                 bctx.filter = `blur(${Math.max(0.5, bloomRadius * frameScale * scale).toFixed(2)}px)`;
-                bctx.drawImage(this.sceneCanvas as CanvasImageSource, 0, 0, bw, bh);
+                bctx.drawImage(sceneSource, 0, 0, bw, bh);
                 bctx.filter = 'none';
                 bctx.restore();
 
@@ -1050,6 +1290,17 @@ export class VidiRenderer2D {
                 ctx.restore();
             }
         }
+
+        // Keep titles and chord names outside the post-processing pass.
+        this.applyFisheyeToCanvas(ctx, physWidth, physHeight);
+        ctx.save();
+        ctx.translate(frameOffsetX, frameOffsetY);
+        ctx.scale(frameScale, frameScale);
+        ctx.translate((width / 2 + camera.offsetX) | 0, (height / 2 + camera.offsetY) | 0);
+        ctx.scale(camera.scale, camera.scale);
+        ctx.translate((-width / 2) | 0, (-height / 2) | 0);
+        this.drawElements(ctx, adjustedTime, midiData, width, height, audioDuration);
+        ctx.restore();
 
         // 8. Cleanup stale modulation data (Prune maps to prevent leaks and artifacts)
         if (this.releasedModulationByNote.size > 200) {
