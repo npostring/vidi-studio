@@ -16,6 +16,8 @@ export type DetectedChord = {
   isChord: boolean;
 };
 
+export const NO_CHORD_LABEL = 'N.C.';
+
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const CHORD_PATTERNS: ChordPattern[] = [
   { suffix: 'maj9', intervals: [0, 2, 4, 7, 11] },
@@ -69,7 +71,7 @@ export const detectChordAtTime = (
 
   const pitchClasses = [...new Set(active.map(note => pitchClass(note.pitch)))];
   const components = formatUnknownNotes(active);
-  if (pitchClasses.length === 1) return { name: 'N.C.', components, isChord: false };
+  if (pitchClasses.length === 1) return { name: NO_CHORD_LABEL, components, isChord: false };
 
   const roots = [...new Set(active.map(note => pitchClass(note.pitch)))];
   if (pitchClasses.length === 2) {
@@ -88,5 +90,5 @@ export const detectChordAtTime = (
     }
   }
 
-  return { name: 'N.C.', components, isChord: false };
+  return { name: NO_CHORD_LABEL, components, isChord: false };
 };

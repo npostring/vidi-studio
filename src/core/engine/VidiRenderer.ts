@@ -5,12 +5,12 @@ import type { MidiData } from '../audio/MidiParser';
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, computeScreenEntrance, getWipePolygon, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
+import { computeCameraReactionStep, computeScreenEntrance, getIrisRadius, getWipePolygon, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
-import { detectChordAtTime } from './chordDetection';
+import { detectChordAtTime, NO_CHORD_LABEL } from './chordDetection';
 import { getTitlePlacement } from './elementLayout';
 import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName } from './elementFonts';
 import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
@@ -60,7 +60,6 @@ export class VidiRenderer {
   private overlayLayer: PIXI.Container | null = null;
   private overlayGraphics: PIXI.Graphics | null = null;
   private screenFadeGraphics: PIXI.Graphics | null = null;
-  private screenEntranceScale = 1;
   private colorGradeFilter: PIXI.ColorMatrixFilter | null = null;
   private rgbSplitFilter: RgbSplitFilter | null = null;
   private fisheyeFilter: FisheyeFilter | null = null;
@@ -178,7 +177,7 @@ export class VidiRenderer {
     const logicalH = Math.max(1, this.options.height);
     this.stage.pivot.set(logicalW / 2, logicalH / 2);
     this.stage.position.set(vw / 2, vh / 2);
-    this.stage.scale.set((vw / logicalW) * this.screenEntranceScale, (vh / logicalH) * this.screenEntranceScale);
+    this.stage.scale.set(vw / logicalW, vh / logicalH);
   }
 
   private fitBackgroundImage() {
@@ -417,10 +416,14 @@ export class VidiRenderer {
       this.options.offsetTime,
       resolveScreenEntrance(this.options),
     );
-    this.screenEntranceScale = entrance.scale;
-    this.applyViewportTransform();
     this.screenFadeGraphics.clear();
-    if (entrance.wipeProgress !== null) {
+    if (entrance.irisProgress !== null) {
+      const radius = getIrisRadius(this.options.width, this.options.height, entrance.irisProgress);
+      this.screenFadeGraphics.rect(0, 0, this.options.width, this.options.height).fill({ color: entrance.color, alpha: 1 });
+      if (radius > 0) {
+        this.screenFadeGraphics.circle(this.options.width / 2, this.options.height / 2, radius).cut();
+      }
+    } else if (entrance.wipeProgress !== null) {
       const points = getWipePolygon(this.options.width, this.options.height, entrance.wipeProgress);
       this.screenFadeGraphics.moveTo(points[0], points[1]);
       for (let index = 2; index < points.length; index += 2) {
@@ -780,7 +783,7 @@ export class VidiRenderer {
       && time - this.lastChordDetectedTime <= CHORD_HOLD_SECONDS
       ? this.lastChordName
       : null;
-    const chord = detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? 'N.C.' : null);
+    const chord = detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null);
     const chordComponents = detectedChord?.components ?? '';
     const titlePosition = this.options.titlePosition ?? 'top-center';
     const chordPosition = this.options.chordPosition ?? 'bottom-center';
@@ -1353,7 +1356,6 @@ export class VidiRenderer {
     this.overlayLayer = null;
     this.overlayGraphics = null;
     this.screenFadeGraphics = null;
-    this.screenEntranceScale = 1;
     this.colorGradeFilter = null;
     this.rgbSplitFilter = null;
     this.fisheyeFilter = null;

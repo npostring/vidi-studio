@@ -11,8 +11,8 @@ export const resolveScreenEntrance = (
 ): ScreenEntrance => (
   options.screenEntrance === 'none'
   || options.screenEntrance === 'fade'
-  || options.screenEntrance === 'zoom'
   || options.screenEntrance === 'wipe'
+  || options.screenEntrance === 'iris'
     ? options.screenEntrance
     : options.screenFadeEnabled ? 'fade' : 'none'
 );
@@ -23,6 +23,10 @@ export const getWipePolygon = (width: number, height: number, progress: number) 
   return [width, cut - width, width, height, Math.max(0, cut - height), height, 0, cut];
 };
 
+export const getIrisRadius = (width: number, height: number, progress: number) => (
+  Math.hypot(width, height) * 0.5 * clamp01(progress)
+);
+
 export const computeScreenEntrance = (
   time: number,
   audioDuration: number | undefined,
@@ -30,7 +34,7 @@ export const computeScreenEntrance = (
   offsetTime = 0,
   entrance: ScreenEntrance = 'none',
 ) => {
-  if (entrance === 'none') return { alpha: 0, color: 0x000000, scale: 1, wipeProgress: null };
+  if (entrance === 'none') return { alpha: 0, color: 0x000000, wipeProgress: null, irisProgress: null };
   const videoTime = time + introDelay - offsetTime;
   const enterProgress = easeInOut(clamp01(videoTime / SCREEN_ENTRANCE_SECONDS));
   const exitProgress = typeof audioDuration === 'number' && Number.isFinite(audioDuration)
@@ -38,10 +42,12 @@ export const computeScreenEntrance = (
     : 0;
   const alpha = Math.max(1 - enterProgress, exitProgress);
   return {
-    alpha: entrance === 'wipe' ? 0 : alpha,
+    alpha: entrance === 'wipe' || entrance === 'iris' ? 0 : alpha,
     color: 0x000000,
-    scale: entrance === 'zoom' ? 1 + Math.max(1 - enterProgress, exitProgress) * 0.08 : 1,
     wipeProgress: entrance === 'wipe'
+      ? (exitProgress > 0 ? 1 - exitProgress : enterProgress)
+      : null,
+    irisProgress: entrance === 'iris'
       ? (exitProgress > 0 ? 1 - exitProgress : enterProgress)
       : null,
   };

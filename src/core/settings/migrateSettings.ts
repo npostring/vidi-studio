@@ -185,8 +185,9 @@ const asElementEntrance = (v: unknown): ElementEntrance | undefined => (
   v === 'none' || v === 'fade' || v === 'slide' || v === 'scale' ? v : undefined
 );
 const asScreenEntrance = (v: unknown): PreviewRenderOptions['screenEntrance'] => (
-  v === 'none' || v === 'fade' || v === 'zoom' || v === 'wipe'
+  v === 'none' || v === 'fade' || v === 'wipe' || v === 'iris'
     ? v
+    : v === 'zoom' ? 'iris'
     : v === 'flash' ? 'wipe' : undefined
 );
 

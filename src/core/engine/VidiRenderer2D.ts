@@ -1,12 +1,12 @@
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, computeScreenEntrance, getWipePolygon, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
+import { computeCameraReactionStep, computeScreenEntrance, getIrisRadius, getWipePolygon, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
-import { detectChordAtTime } from './chordDetection';
+import { detectChordAtTime, NO_CHORD_LABEL } from './chordDetection';
 import { getTitlePlacement } from './elementLayout';
 import { getElementFontFamily } from './elementFonts';
 import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
@@ -218,7 +218,7 @@ export class VidiRenderer2D {
             && time - this.lastChordDetectedTime <= CHORD_HOLD_SECONDS
             ? this.lastChordName
             : null;
-        const chord = detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? 'N.C.' : null);
+        const chord = detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null);
         const chordComponents = detectedChord?.components ?? '';
         const titlePosition = this.options.titlePosition ?? 'top-center';
         const chordPosition = this.options.chordPosition ?? 'bottom-center';
@@ -808,12 +808,6 @@ export class VidiRenderer2D {
         ctx.restore();
 
         ctx.save();
-        if (screenEntrance.scale !== 1) {
-            ctx.translate(physWidth / 2, physHeight / 2);
-            ctx.scale(screenEntrance.scale, screenEntrance.scale);
-            ctx.translate(-physWidth / 2, -physHeight / 2);
-        }
-
         // 2. Background image
         if (this.options.backgroundImageBitmap) {
             const src = this.options.backgroundImageBitmap;
@@ -1372,12 +1366,19 @@ export class VidiRenderer2D {
 
         ctx.restore();
 
-        if (screenEntrance.wipeProgress !== null || screenEntrance.alpha > 0.001) {
+        if (screenEntrance.irisProgress !== null || screenEntrance.wipeProgress !== null || screenEntrance.alpha > 0.001) {
             ctx.save();
             ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = screenEntrance.wipeProgress !== null ? 1 : screenEntrance.alpha;
+            ctx.globalAlpha = screenEntrance.wipeProgress !== null || screenEntrance.irisProgress !== null ? 1 : screenEntrance.alpha;
             ctx.fillStyle = this.toHex(screenEntrance.color);
-            if (screenEntrance.wipeProgress !== null) {
+            if (screenEntrance.irisProgress !== null) {
+                const radius = getIrisRadius(physWidth, physHeight, screenEntrance.irisProgress);
+                ctx.beginPath();
+                ctx.rect(0, 0, physWidth, physHeight);
+                ctx.arc(physWidth / 2, physHeight / 2, radius, 0, Math.PI * 2);
+                ctx.clip('evenodd');
+                ctx.fillRect(0, 0, physWidth, physHeight);
+            } else if (screenEntrance.wipeProgress !== null) {
                 const points = getWipePolygon(physWidth, physHeight, screenEntrance.wipeProgress);
                 ctx.beginPath();
                 ctx.moveTo(points[0], points[1]);

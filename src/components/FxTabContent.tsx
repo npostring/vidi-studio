@@ -107,8 +107,8 @@ export function FxTabContent({
             >
               <option value="none">None</option>
               <option value="fade">Fade</option>
-              <option value="zoom">Zoom</option>
               <option value="wipe">Wipe</option>
+              <option value="iris">Iris</option>
             </select>
           </div>
           <div className="inspector-field inspector-field--row">
