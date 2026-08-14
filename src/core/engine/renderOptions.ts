@@ -5,7 +5,7 @@ export type NoteAnimationStyle = 'sink' | 'stretch';
 export type AmbientDirection = 'top_down' | 'right_left';
 export type AmbientMode = 'dust' | 'sparkles' | 'comets';
 export type CameraFisheyeMode = 'fisheye' | 'barrel';
-export type ScreenEntrance = 'none' | 'fade' | 'wipe' | 'iris';
+export type ScreenEntrance = 'none' | 'fade';
 export type TitlePosition = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 export type ElementFontFamily = string;
 export type ElementEntrance = 'none' | 'fade' | 'slide' | 'scale';
@@ -20,10 +20,12 @@ export interface BaseRenderOptions {
   noteReactionPosition?: number;
   introDelay: number;
   chordTrackIds?: number[];
+  chordEnabled?: boolean;
   titlePosition?: TitlePosition;
   titleColor?: number;
   titleSize?: number;
   titleText?: string;
+  titleEnabled?: boolean;
   titleFontFamily?: ElementFontFamily;
   titleEntrance?: ElementEntrance;
   chordPosition?: TitlePosition;
@@ -33,7 +35,6 @@ export interface BaseRenderOptions {
   trackColors?: Record<number, number>;
   noteHeight?: number;
   noteThickness?: number;
-  noteAdvancedEnabled?: boolean;
   pitchMin?: number;
   pitchMax?: number;
   mutedTracks?: Record<number, boolean>;
@@ -82,9 +83,6 @@ export interface BaseRenderOptions {
   colorGradeEnabled?: boolean;
   colorGradeBrightness?: number;
   colorGradeSaturation?: number;
-  rgbSplitEnabled?: boolean;
-  rgbSplitX?: number;
-  rgbSplitY?: number;
 }
 
 export const resolveAmbientMode = (
@@ -111,4 +109,8 @@ export interface ExportRenderOptions extends BaseRenderOptions {
   exportWidth?: number;
   exportHeight?: number;
   exportBitrateMbps?: number;
+  exportStartTime?: number;
+  exportEndTime?: number;
+  exportFadeIn?: number;
+  exportFadeOut?: number;
 }

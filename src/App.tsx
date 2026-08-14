@@ -4,6 +4,7 @@ import { AdvancedColorEditor } from './components/AdvancedColorEditor'
 import { AppLayout } from './components/AppLayout'
 import {
   APP_VERSION,
+  DEFAULT_AUDIO_FADE_SECONDS,
   DEFAULT_VOLUME,
   PREVIEW_CLICK_DELAY_MS,
 } from './app/appConstants'
@@ -260,16 +261,26 @@ function App() {
     setPreviewCanvasSize,
     safeAreaSize,
     setSafeAreaSize,
+    exportRange,
+    setExportRange,
+    audioFadeEnabled,
+    setAudioFadeEnabled,
     uploadToast,
     uploadToastTimerRef,
     showUploadToast,
     infoTermsModalOpen,
     setInfoTermsModalOpen,
+    changelogModalOpen,
+    setChangelogModalOpen,
   } = useAppState();
 
   useEffect(() => {
     setBpmOverride(null);
   }, [midiData, setBpmOverride]);
+
+  useEffect(() => {
+    setExportRange({ start: 0, end: duration });
+  }, [duration, setExportRange]);
 
   const sourceBpm = midiData?.bpm ?? 120;
   const liveBpm = bpmOverride ?? sourceBpm;
@@ -358,6 +369,7 @@ function App() {
     isPlayingRef,
     repeatModeRef,
     audioDurationRef,
+    playbackRangeRef,
     togglePlayRef,
     playHintTimerRef,
     audioCtxRef,
@@ -437,6 +449,7 @@ function App() {
     onClose?: () => void,
   ) => (
     <AdvancedColorEditor
+      tip={tip}
       currentColor={currentColor}
       onChange={onChange}
       onClose={onClose}
@@ -741,8 +754,13 @@ function App() {
     audioRef,
     audioCtxRef,
     audioUrlRef,
+    playbackRangeRef,
+    audioGainRef,
     backgroundImageFileRef,
     isPlayingRef,
+    repeatModeRef,
+    volumeRef,
+    isMutedRef,
     introDelayRef,
     videoTimeRef,
     isIntroPhaseRef,
@@ -757,6 +775,7 @@ function App() {
     previewRafRef,
     previewResizeRafRef,
     setCurrentTime,
+    setIsPlaying,
     createPreviewRenderer,
     applyPreviewViewport,
     terminateExportWorker,
@@ -800,6 +819,7 @@ function App() {
     analyzerRef,
     audioCtxRef,
     audioGainRef,
+    playbackRangeRef,
     volumeRef,
     isMutedRef,
     audioUrlRef,
@@ -861,6 +881,7 @@ function App() {
     audioRef,
     audioCtxRef,
     audioGainRef,
+    playbackRangeRef,
     audioDurationRef,
     introDelayRef,
     videoTimeRef,
@@ -920,6 +941,18 @@ function App() {
   });
 
   const resetOnCtrlClick = useResetOnCtrlClick();
+  const exportStartTime = duration > 0 ? clamp(exportRange.start, 0, duration) : 0;
+  const exportEndTime = duration > 0
+    ? Math.max(exportStartTime, Math.min(duration, exportRange.end || duration))
+    : 0;
+  useEffect(() => {
+    playbackRangeRef.current = {
+      start: exportStartTime,
+      end: exportEndTime,
+      fadeIn: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
+      fadeOut: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
+    };
+  }, [audioFadeEnabled, exportEndTime, exportStartTime, playbackRangeRef]);
 
   const {
     handleHorizZoom,
@@ -927,11 +960,16 @@ function App() {
     startVerticalZoomSliderEdit,
     endVerticalZoomSliderEdit,
     startPlaybackSeekEdit,
+    startExportRangeEdit,
     startVerticalScrollEdit,
     startPaneResize,
   } = usePreviewGestures({
     duration,
+    exportStartTime,
+    exportEndTime,
+    setExportRange,
     currentTime,
+    videoTimeRef,
     viewStartTime,
     viewDuration,
     isPlayingRef,
@@ -1153,7 +1191,12 @@ function App() {
     resetOnCtrlClick,
     playbackSeekRef,
     startPlaybackSeekEdit,
+    startExportRangeEdit,
     playbackSeekPct,
+    exportStartTime,
+    exportEndTime,
+    audioFadeEnabled,
+    setAudioFadeEnabled,
     handleHorizZoom,
     scrollSlider,
     repeatMode,
@@ -1248,10 +1291,15 @@ function App() {
     bpmOverrideDisabled: !midiData,
     appVersion: APP_VERSION,
     currentYear,
-    onExportVideo: () => startExport(effectiveExportFormat),
+    onExportVideo: () => startExport(effectiveExportFormat, {
+      start: exportStartTime,
+      end: exportEndTime,
+      fadeIn: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
+      fadeOut: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
+    }),
     isExportReady,
     onCancelExport: () => {
-      terminateExportWorker('User canceled');
+      terminateExportWorker();
       setIsExporting(false);
       setProgress(0);
     },
@@ -1271,6 +1319,8 @@ function App() {
     statusMessage,
     infoTermsModalOpen,
     setInfoTermsModalOpen,
+    changelogModalOpen,
+    setChangelogModalOpen,
     errorDialogOpen,
     setErrorDialogOpen,
     errorDialogTitle: errorDialogTitle ?? text.errorDialogTitle,

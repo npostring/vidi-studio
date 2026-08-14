@@ -3,10 +3,15 @@ import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } f
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 
 type ResizeMode = 'left' | 'right';
+type ExportRangeEdge = 'start' | 'end';
 
 type UsePreviewGesturesArgs = {
   duration: number;
+  exportStartTime: number;
+  exportEndTime: number;
+  setExportRange: (range: { start: number; end: number }) => void;
   currentTime: number;
+  videoTimeRef: MutableRefObject<number>;
   viewStartTime: number;
   viewDuration: number;
   isPlayingRef: MutableRefObject<boolean>;
@@ -31,7 +36,11 @@ type UsePreviewGesturesArgs = {
 
 export const usePreviewGestures = ({
   duration,
+  exportStartTime,
+  exportEndTime,
+  setExportRange,
   currentTime,
+  videoTimeRef,
   viewStartTime,
   viewDuration,
   isPlayingRef,
@@ -56,21 +65,16 @@ export const usePreviewGestures = ({
   const verticalZoomAnchorCenterRef = useRef<number | null>(null);
   const bindGlobalPointerDrag = useCallback((
     onMove: (ev: PointerEvent) => void,
-    onFinalize: (reason: 'pointerup' | 'pointercancel' | 'blur') => void,
   ) => {
-    const finalize = (reason: 'pointerup' | 'pointercancel' | 'blur') => {
+    const finalize = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('blur', onBlur);
-      if (reason !== 'pointerup') {
-        console.warn(`[listener cleanup anomaly] drag finalized via ${reason}`);
-      }
-      onFinalize(reason);
     };
-    const onPointerUp = () => finalize('pointerup');
-    const onPointerCancel = () => finalize('pointercancel');
-    const onBlur = () => finalize('blur');
+    const onPointerUp = () => finalize();
+    const onPointerCancel = () => finalize();
+    const onBlur = () => finalize();
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onPointerUp, { once: true });
@@ -132,8 +136,50 @@ export const usePreviewGestures = ({
     };
 
     applyFromClientX(e.clientX);
-    bindGlobalPointerDrag((ev) => applyFromClientX(ev.clientX), () => { });
+    bindGlobalPointerDrag((ev) => applyFromClientX(ev.clientX));
   }, [bindGlobalPointerDrag, clamp, duration, playbackSeekRef, seekToVideoTime]);
+
+  const startExportRangeEdit = useCallback((edge: ExportRangeEdge, e: ReactPointerEvent<HTMLElement>) => {
+    if (!playbackSeekRef.current || !duration) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = playbackSeekRef.current.getBoundingClientRect();
+    const barWidth = Math.max(1, rect.width);
+    const currentStart = clamp(exportStartTime, 0, duration);
+    const currentEnd = clamp(exportEndTime || duration, currentStart, duration);
+    const minimumRange = Math.min(0.1, duration);
+    const snapThreshold = Math.max(0.08, Math.min(0.4, (duration / barWidth) * 10));
+    const snapTargets = edge === 'start' ? [0, currentEnd] : [currentStart, duration];
+    const locatorTime = edge === 'start' ? currentStart : currentEnd;
+    const grabOffsetX = rect.left + (locatorTime / duration) * barWidth - e.clientX;
+
+    const dragStartX = e.clientX;
+    const applyFromClientX = (clientX: number, allowSnap: boolean) => {
+      const rawTime = clamp(((clientX + grabOffsetX - rect.left) / barWidth) * duration, 0, duration);
+      const nearestSnap = allowSnap
+        ? snapTargets.reduce<number | null>((nearest, target) => (
+            Math.abs(target - rawTime) <= snapThreshold
+              && (nearest === null || Math.abs(target - rawTime) < Math.abs(nearest - rawTime))
+              ? target
+              : nearest
+          ), null)
+        : null;
+      const nextTime = nearestSnap ?? rawTime;
+      if (edge === 'start') {
+        const nextStart = Math.min(nextTime, currentEnd - minimumRange);
+        setExportRange({ start: nextStart, end: currentEnd });
+        if (isPlayingRef.current && videoTimeRef.current < nextStart) {
+          seekToVideoTime(nextStart);
+        }
+      } else {
+        setExportRange({ start: currentStart, end: Math.max(nextTime, currentStart + minimumRange) });
+      }
+    };
+
+    applyFromClientX(e.clientX, false);
+    bindGlobalPointerDrag((ev) => applyFromClientX(ev.clientX, Math.abs(ev.clientX - dragStartX) > 4));
+  }, [bindGlobalPointerDrag, clamp, duration, exportEndTime, exportStartTime, isPlayingRef, playbackSeekRef, seekToVideoTime, setExportRange, videoTimeRef]);
 
   const startVerticalScrollEdit = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (!verticalRangeRef.current) return;
@@ -162,7 +208,7 @@ export const usePreviewGestures = ({
         ? (1 - (nextThumbTop / maxThumbTop)) * Math.max(0, totalPitchRange - viewPitchDuration)
         : 0;
       applyPitchViewport(nextStartPitch, viewPitchDuration);
-    }, () => { });
+    });
   }, [
     applyPitchViewport,
     bindGlobalPointerDrag,
@@ -189,7 +235,7 @@ export const usePreviewGestures = ({
         return;
       }
       setRightPaneWidth(clamp(startRight - dx, 280, 460));
-    }, () => { });
+    });
   }, [bindGlobalPointerDrag, clamp, leftPaneWidth, rightPaneWidth, setLeftPaneWidth, setRightPaneWidth]);
 
   return {
@@ -198,6 +244,7 @@ export const usePreviewGestures = ({
     startVerticalZoomSliderEdit,
     endVerticalZoomSliderEdit,
     startPlaybackSeekEdit,
+    startExportRangeEdit,
     startVerticalScrollEdit,
     startPaneResize,
   };

@@ -3,7 +3,8 @@ import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/d
 
 export const PREVIEW_CLICK_DELAY_MS = 300;
 export const DEFAULT_VOLUME = 1.0;
-export const APP_VERSION = '1.1.0';
+export const DEFAULT_AUDIO_FADE_SECONDS = 0.75;
+export const APP_VERSION = '1.5.0';
 export const SERVICE_START_YEAR = 2026;
 export const VOLUME_STORAGE_KEY = 'vidi.volume.v1';
 export const MUTE_STORAGE_KEY = 'vidi.muted.v1';
@@ -18,22 +19,23 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   scrollSpeed: 1.0,
   noteReactionPosition: 0.5,
   introDelay: 0,
-  chordTrackIds: [],
+  chordTrackIds: [0],
+  chordEnabled: false,
   titlePosition: 'top-center',
   titleColor: 0xffffff,
-  titleSize: 50,
-  titleText: '',
+  titleSize: 40,
+  titleText: 'Title',
+  titleEnabled: false,
   titleFontFamily: 'clean',
   titleEntrance: 'fade',
   chordPosition: 'bottom-center',
   chordColor: 0x67e8f9,
-  chordSize: 50,
+  chordSize: 40,
   chordFontFamily: 'mono',
   trackColors: {},
   trackLineStyles: {},
   noteHeight: 20,
   noteThickness: 1,
-  noteAdvancedEnabled: false,
   perspectiveAmount: 0.5,
   pitchMin: 23,
   pitchMax: 105,
@@ -62,9 +64,6 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   colorGradeEnabled: false,
   colorGradeBrightness: 1,
   colorGradeSaturation: 1,
-  rgbSplitEnabled: false,
-  rgbSplitX: 0.35,
-  rgbSplitY: 0,
   ambientEnabled: false,
   ambientMode: 'dust',
   ambientDirection: 'right_left',

@@ -1,5 +1,6 @@
 import { NumberScrubber } from './NumberScrubber';
 import { SERVICE_START_YEAR } from '../app/appConstants';
+import { SectionIcon } from './SectionIcon';
 import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
 import type { InspectorSectionId } from '../hooks/useInspectorState';
 
@@ -29,6 +30,8 @@ type ProjectTabContentProps = {
   appVersion: string;
   infoTermsTitle: string;
   onOpenTermsModal: () => void;
+  changelogTitle: string;
+  onOpenChangelogModal: () => void;
   currentYear: number;
 };
 
@@ -58,6 +61,8 @@ export function ProjectTabContent({
   appVersion,
   infoTermsTitle,
   onOpenTermsModal,
+  changelogTitle,
+  onOpenChangelogModal,
   currentYear,
 }: ProjectTabContentProps) {
   const copyrightYear = currentYear > SERVICE_START_YEAR
@@ -68,7 +73,7 @@ export function ProjectTabContent({
     <>
       <section className="inspector-section">
         <button className="inspector-section-head" title={tip('Video and export settings', '動画サイズと書き出しを設定します')} onClick={() => toggleSection('project_screen')}>
-          <span>Video</span><span>{sectionOpen.project_screen ? '−' : '+'}</span>
+          <span className="panel-heading-label"><SectionIcon name="video" />Video</span><span>{sectionOpen.project_screen ? '−' : '+'}</span>
         </button>
         {sectionOpen.project_screen && (
           <div className="inspector-section-body">
@@ -145,7 +150,7 @@ export function ProjectTabContent({
       </section>
       <section className="inspector-section">
         <button className="inspector-section-head" title={tip('Timing settings', '再生タイミングを設定します')} onClick={() => toggleSection('project_sync')}>
-          <span>Timing</span><span>{sectionOpen.project_sync ? '−' : '+'}</span>
+          <span className="panel-heading-label"><SectionIcon name="timing" />Timing</span><span>{sectionOpen.project_sync ? '−' : '+'}</span>
         </button>
         {sectionOpen.project_sync && (
           <div className="inspector-section-body">
@@ -181,15 +186,18 @@ export function ProjectTabContent({
         )}
       </section>
       <section className="inspector-section">
-        <button className="inspector-section-head" onClick={() => toggleSection('project_storage')}>
-          <span>Info</span><span>{sectionOpen.project_storage ? '−' : '+'}</span>
+        <button className="inspector-section-head" title={tip('App information and release notes', 'アプリ情報とリリースノートを表示します')} onClick={() => toggleSection('project_storage')}>
+          <span className="panel-heading-label"><SectionIcon name="info" />Info</span><span>{sectionOpen.project_storage ? '−' : '+'}</span>
         </button>
         {sectionOpen.project_storage && (
           <div className="inspector-section-body">
             <p className="info-copy">VIDI STUDIO v{appVersion}</p>
             <div className="info-terms-row">
-              <button className="settings-pill-btn settings-pill-btn--info" onClick={onOpenTermsModal}>
+              <button className="settings-pill-btn settings-pill-btn--info" title={tip('Open terms and information', '利用規約と情報を開きます')} onClick={onOpenTermsModal}>
                 {infoTermsTitle}
+              </button>
+              <button className="settings-pill-btn settings-pill-btn--info" title={tip('Open changelog', '変更履歴を開きます')} onClick={onOpenChangelogModal}>
+                {changelogTitle}
               </button>
             </div>
             <p className="info-copy">© {copyrightYear} <a href="https://www.dozingwhale.net/" target="_blank" rel="noreferrer">DOZING WHALE</a></p>

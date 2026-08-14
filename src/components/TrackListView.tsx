@@ -65,6 +65,7 @@ export function TrackListView({
             isSolo={!!soloTracks[track.index]}
             muteTitle={tip('Mute (M)', 'ミュート (M)')}
             soloTitle={tip('Solo (S)', 'ソロ (S)')}
+            dragTitle={tip('Drag to reorder', 'ドラッグして並べ替え')}
             onTrackClick={() => onTrackClick(track.index)}
             onDragStart={(e) => onDragStart(track.index, e)}
             onDragOver={(e) => onDragOver(track.index, e)}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { isPlaybackAbortError, safeCloseAudioContext } from '../core/audio/audioContextUtils';
+import { getRangeGain, type PlaybackRange } from '../core/audio/audioFade';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
@@ -15,8 +16,13 @@ type UsePreviewRendererLifecycleArgs = {
   audioRef: MutableRefObject<HTMLAudioElement | null>;
   audioCtxRef: MutableRefObject<AudioContext | null>;
   audioUrlRef: MutableRefObject<string | null>;
+  playbackRangeRef: MutableRefObject<PlaybackRange>;
+  audioGainRef: MutableRefObject<GainNode | null>;
   backgroundImageFileRef: MutableRefObject<File | null>;
   isPlayingRef: MutableRefObject<boolean>;
+  repeatModeRef: MutableRefObject<boolean>;
+  volumeRef: MutableRefObject<number>;
+  isMutedRef: MutableRefObject<boolean>;
   introDelayRef: MutableRefObject<number>;
   videoTimeRef: MutableRefObject<number>;
   isIntroPhaseRef: MutableRefObject<boolean>;
@@ -31,9 +37,10 @@ type UsePreviewRendererLifecycleArgs = {
   previewRafRef: MutableRefObject<number | null>;
   previewResizeRafRef: MutableRefObject<number | null>;
   setCurrentTime: (value: number) => void;
+  setIsPlaying: (value: boolean) => void;
   createPreviewRenderer: (options: PreviewRenderOptions) => Promise<VidiRendererType>;
   applyPreviewViewport: () => void;
-  terminateExportWorker: (reason: string) => void;
+  terminateExportWorker: () => void;
   reportError: (context: string, error: unknown) => void;
 };
 
@@ -66,8 +73,13 @@ export const usePreviewRendererLifecycle = ({
   audioRef,
   audioCtxRef,
   audioUrlRef,
+  playbackRangeRef,
+  audioGainRef,
   backgroundImageFileRef,
   isPlayingRef,
+  repeatModeRef,
+  volumeRef,
+  isMutedRef,
   introDelayRef,
   videoTimeRef,
   isIntroPhaseRef,
@@ -82,6 +94,7 @@ export const usePreviewRendererLifecycle = ({
   previewRafRef,
   previewResizeRafRef,
   setCurrentTime,
+  setIsPlaying,
   createPreviewRenderer,
   applyPreviewViewport,
   terminateExportWorker,
@@ -92,7 +105,6 @@ export const usePreviewRendererLifecycle = ({
   const isRecoveringRef = useRef(false);
   const loopRunningRef = useRef(false);
   const renderErrorStreakRef = useRef(0);
-  const renderRecoveryAttemptsRef = useRef(0);
   const applyPreviewViewportRef = useRef(applyPreviewViewport);
 
   useEffect(() => {
@@ -138,7 +150,47 @@ export const usePreviewRendererLifecycle = ({
             } else if (audioRef.current && !audioRef.current.paused) {
               videoTime = delay + audioRef.current.currentTime;
             }
+            const rangeStart = Math.max(0, playbackRangeRef.current.start);
+            const rawRangeEnd = Math.max(0, playbackRangeRef.current.end);
+            const hasRange = rangeStart > 0 || rawRangeEnd > rangeStart;
+            const rangeEnd = hasRange
+              ? Math.max(rangeStart, rawRangeEnd || delay + (audioRef.current?.duration || 0))
+              : 0;
+            if (hasRange && videoTime >= rangeEnd) {
+              if (repeatModeRef.current) {
+                videoTime = rangeStart;
+                videoTimeRef.current = rangeStart;
+                setCurrentTime(rangeStart);
+                const audio = audioRef.current;
+                if (audio) {
+                  audio.pause();
+                  if (rangeStart < delay) {
+                    isIntroPhaseRef.current = true;
+                    introStartWallRef.current = performance.now() - rangeStart * 1000;
+                    audio.currentTime = 0;
+                  } else {
+                    isIntroPhaseRef.current = false;
+                    audio.currentTime = Math.max(0, rangeStart - delay);
+                    audio.play().catch(err => {
+                      if (!isPlaybackAbortError(err)) reportError('Preview range repeat playback', err);
+                    });
+                  }
+                }
+              } else {
+                videoTime = rangeEnd;
+                videoTimeRef.current = rangeEnd;
+                setCurrentTime(rangeEnd);
+                isIntroPhaseRef.current = false;
+                audioRef.current?.pause();
+                isPlayingRef.current = false;
+                setIsPlaying(false);
+              }
+            }
             videoTimeRef.current = videoTime;
+            if (audioGainRef.current) {
+              const baseGain = isMutedRef.current ? 0 : volumeRef.current;
+              audioGainRef.current.gain.value = getRangeGain(videoTime, playbackRangeRef.current, baseGain);
+            }
             const now = performance.now();
             if ((now - currentTimeUiLastUpdateRef.current) >= 66) {
               currentTimeUiLastUpdateRef.current = now;
@@ -148,11 +200,20 @@ export const usePreviewRendererLifecycle = ({
           const audioDuration = audioRef.current && Number.isFinite(audioRef.current.duration) && audioRef.current.duration > 0
             ? audioRef.current.duration
             : undefined;
+          const rangeStart = Math.max(0, playbackRangeRef.current.start);
+          const rawRangeEnd = Math.max(0, playbackRangeRef.current.end);
+          const hasRange = rangeStart > 0 || rawRangeEnd > rangeStart;
+          const transitionStartTime = hasRange ? rangeStart : 0;
+          const transitionEndTime = hasRange
+            ? Math.max(rangeStart, rawRangeEnd || (audioDuration !== undefined ? delay + audioDuration : rangeStart))
+            : audioDuration !== undefined ? delay + audioDuration : undefined;
           rendererRef.current.renderFrame(
             videoTime - delay + (optionsRef.current.offsetTime ?? 0),
             midiDataRef.current,
             audioDuration,
             isPlayingRef.current,
+            transitionStartTime,
+            transitionEndTime,
           );
           renderErrorStreakRef.current = 0;
         }
@@ -166,8 +227,6 @@ export const usePreviewRendererLifecycle = ({
           void (async () => {
             if (!isMountedRef.current || isRecoveringRef.current) return;
             isRecoveringRef.current = true;
-            renderRecoveryAttemptsRef.current += 1;
-            console.warn(`[recovery start] attempt=${renderRecoveryAttemptsRef.current}`);
             try {
               stopPreviewLoop();
               if (rendererRef.current) {
@@ -187,7 +246,6 @@ export const usePreviewRendererLifecycle = ({
               renderErrorStreakRef.current = 0;
               applyPreviewViewportRef.current();
               startPreviewLoop();
-              console.warn('[recovery end] renderer reinitialized');
             } catch (recoveryErr) {
               if (!isMountedRef.current) return;
               console.error('[recovery end] failed to reinitialize renderer', recoveryErr);
@@ -203,6 +261,7 @@ export const usePreviewRendererLifecycle = ({
     rafIdRef.current = requestAnimationFrame(tick);
   }, [
     audioRef,
+    audioGainRef,
     canvasRef,
     createPreviewRenderer,
     currentTimeUiLastUpdateRef,
@@ -211,13 +270,18 @@ export const usePreviewRendererLifecycle = ({
     isMountedRef,
     isIntroPhaseRef,
     isPlayingRef,
+    isMutedRef,
     midiDataRef,
     optionsRef,
+    playbackRangeRef,
+    repeatModeRef,
     rendererRef,
     reportError,
     setCurrentTime,
+    setIsPlaying,
     stopPreviewLoop,
     videoTimeRef,
+    volumeRef,
     viewportSizeRef,
   ]);
 
@@ -283,7 +347,7 @@ export const usePreviewRendererLifecycle = ({
         window.clearTimeout(previewClickTimerRef.current);
         previewClickTimerRef.current = null;
       }
-      terminateExportWorker('unmount cleanup');
+      terminateExportWorker();
       cleanupAudioElementRef(audioRef);
       if (audioCtxRef.current) {
         void safeCloseAudioContext(audioCtxRef.current);

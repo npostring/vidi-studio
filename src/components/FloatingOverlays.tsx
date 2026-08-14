@@ -1,11 +1,22 @@
 import { lazy, Suspense } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { ColorPalette } from './ColorPalette';
+import changelogMarkdown from '../../CHANGELOG.md?raw';
 
 const EmojiPicker = lazy(async () => {
   const mod = await import('emoji-picker-react');
   return { default: mod.default };
 });
+
+const getChangelogBody = (uiLang: 'ja' | 'en') => {
+  const heading = uiLang === 'ja' ? '## 日本語' : '## English';
+  const nextHeading = uiLang === 'ja' ? '## English' : '### Compatibility notes';
+  const start = changelogMarkdown.indexOf(heading);
+  if (start < 0) return changelogMarkdown;
+  const bodyStart = start + heading.length;
+  const end = changelogMarkdown.indexOf(nextHeading, bodyStart);
+  return changelogMarkdown.slice(bodyStart, end < 0 ? undefined : end).trim();
+};
 
 type FloatingOverlaysProps = {
   colorPickerTrack: number | null;
@@ -37,6 +48,10 @@ type FloatingOverlaysProps = {
   setInfoTermsModalOpen: (value: boolean) => void;
   infoTermsTitle: string;
   infoTermsBody: string;
+  uiLang: 'ja' | 'en';
+  changelogModalOpen: boolean;
+  setChangelogModalOpen: (value: boolean) => void;
+  changelogTitle: string;
   errorDialogOpen: boolean;
   setErrorDialogOpen: (value: boolean) => void;
   errorDialogTitle: string;
@@ -48,8 +63,9 @@ type FloatingOverlaysProps = {
 
 function renderMarkdownish(text: string) {
   return text.split('\n').map((line, i) => {
-    if (line.startsWith('### ')) {
-      return <h3 key={i} className="terms-h3">{line.replace('### ', '')}</h3>;
+    if (line.startsWith('### ') || line.startsWith('#### ')) {
+      const Heading = line.startsWith('#### ') ? 'h4' : 'h3';
+      return <Heading key={i} className={`terms-${Heading}`}>{line.replace(/^####?\s/, '')}</Heading>;
     }
     if (line.trim() === '---') {
       return <hr key={i} className="terms-hr" />;
@@ -59,8 +75,8 @@ function renderMarkdownish(text: string) {
     let isBullet = false;
     let isNumbered = false;
     // Bullet or numbered list detection
-    if (line.trim().startsWith('* ')) {
-      content = line.trim().replace('* ', '');
+    if (line.trim().startsWith('* ') || line.trim().startsWith('- ')) {
+      content = line.trim().replace(/^[*-]\s/, '');
       isBullet = true;
     } else if (line.trim().match(/^\d+\.\s/)) {
       isNumbered = true;
@@ -119,6 +135,10 @@ export function FloatingOverlays({
   setInfoTermsModalOpen,
   infoTermsTitle,
   infoTermsBody,
+  uiLang,
+  changelogModalOpen,
+  setChangelogModalOpen,
+  changelogTitle,
   errorDialogOpen,
   setErrorDialogOpen,
   errorDialogTitle,
@@ -136,6 +156,7 @@ export function FloatingOverlays({
           onClick={e => e.stopPropagation()}
         >
           <ColorPalette
+            tip={tip}
             palette={colorPickerPalette}
             currentColor={getResolvedTrackSetting(colorPickerTrack).color}
             customColorSlots={customColorSlots}
@@ -182,7 +203,7 @@ export function FloatingOverlays({
           <div className="app-modal-card" onClick={e => e.stopPropagation()}>
             <div className="app-modal-header">
               <h2 className="app-modal-title">{infoTermsTitle}</h2>
-              <button className="app-modal-close" onClick={() => setInfoTermsModalOpen(false)} aria-label="Close">
+              <button className="app-modal-close" onClick={() => setInfoTermsModalOpen(false)} aria-label={tip('Close', '閉じる')}>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="13.5" y1="4.5" x2="4.5" y2="13.5"></line>
                   <line x1="4.5" y1="4.5" x2="13.5" y2="13.5"></line>
@@ -191,6 +212,24 @@ export function FloatingOverlays({
             </div>
             <div className="app-modal-body">
               {renderMarkdownish(infoTermsBody)}
+            </div>
+          </div>
+        </div>
+      )}
+      {changelogModalOpen && (
+        <div className="app-modal-overlay" onClick={() => setChangelogModalOpen(false)}>
+          <div className="app-modal-card app-modal-card--changelog" onClick={e => e.stopPropagation()}>
+            <div className="app-modal-header">
+              <h2 className="app-modal-title">{changelogTitle}</h2>
+              <button className="app-modal-close" onClick={() => setChangelogModalOpen(false)} aria-label={tip('Close', '閉じる')}>
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="13.5" y1="4.5" x2="4.5" y2="13.5" />
+                  <line x1="4.5" y1="4.5" x2="13.5" y2="13.5" />
+                </svg>
+              </button>
+            </div>
+            <div className="app-modal-body">
+              {renderMarkdownish(getChangelogBody(uiLang))}
             </div>
           </div>
         </div>

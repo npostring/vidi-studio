@@ -72,7 +72,6 @@ export const PRESET_RESET_OPTIONS: Partial<PreviewRenderOptions> = {
   noteLineStyle: 'solid',
   noteRippleStyle: 'ring',
   noteAnimationStyle: 'sink',
-  noteAdvancedEnabled: false,
   noteThickness: 1,
   noteAnimationAmount: 1,
   vibratoDepth: 1,
@@ -107,9 +106,6 @@ export const PRESET_RESET_OPTIONS: Partial<PreviewRenderOptions> = {
   colorGradeEnabled: false,
   colorGradeBrightness: 1,
   colorGradeSaturation: 1,
-  rgbSplitEnabled: false,
-  rgbSplitX: 0.35,
-  rgbSplitY: 0,
   screenEntrance: 'none',
   screenFadeEnabled: false,
 };

@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { ChangeEvent, DragEvent, MutableRefObject } from 'react';
 import { MidiParser, type MidiData } from '../core/audio/MidiParser';
 import { safeCloseAudioContext } from '../core/audio/audioContextUtils';
+import type { PlaybackRange } from '../core/audio/audioFade';
 import type { TrackSetting } from '../core/settings/settingsSchema';
 
 type ImportTexts = {
@@ -38,6 +39,7 @@ type UseMediaImportArgs = {
   analyzerRef: MutableRefObject<AnalyserNode | null>;
   audioCtxRef: MutableRefObject<AudioContext | null>;
   audioGainRef: MutableRefObject<GainNode | null>;
+  playbackRangeRef: MutableRefObject<PlaybackRange>;
   volumeRef: MutableRefObject<number>;
   isMutedRef: MutableRefObject<boolean>;
   audioUrlRef: MutableRefObject<string | null>;
@@ -160,6 +162,7 @@ export const useMediaImport = ({
   analyzerRef,
   audioCtxRef,
   audioGainRef,
+  playbackRangeRef,
   volumeRef,
   isMutedRef,
   audioUrlRef,
@@ -220,22 +223,31 @@ export const useMediaImport = ({
       audio.loop = false;
       audio.preload = 'auto';
       audio.onended = () => {
+        const rangeStart = Math.max(0, playbackRangeRef.current.start);
+        const rawRangeEnd = Math.max(0, playbackRangeRef.current.end);
+        const hasRange = rangeStart > 0 || rawRangeEnd > rangeStart;
+        const rangeEnd = hasRange
+          ? Math.max(rangeStart, rawRangeEnd || audioDurationRef.current + introDelayRef.current)
+          : 0;
         if (repeatModeRef.current) {
-          videoTimeRef.current = 0;
-          setCurrentTime(0);
+          const loopStart = hasRange ? rangeStart : 0;
+          videoTimeRef.current = loopStart;
+          setCurrentTime(loopStart);
           const delay = introDelayRef.current;
-          if (delay > 0) {
+          if (loopStart < delay) {
             isIntroPhaseRef.current = true;
-            introStartWallRef.current = performance.now();
+            introStartWallRef.current = performance.now() - loopStart * 1000;
             audio.pause();
             audio.currentTime = 0;
           } else {
             isIntroPhaseRef.current = false;
-            audio.currentTime = Math.max(0, -delay);
+            audio.currentTime = Math.max(0, loopStart - delay);
             audio.play().catch(() => { });
           }
         } else {
-          const endTime = Math.max(0, audioDurationRef.current + introDelayRef.current);
+          const endTime = hasRange
+            ? rangeEnd
+            : Math.max(0, audioDurationRef.current + introDelayRef.current);
           videoTimeRef.current = endTime;
           setCurrentTime(endTime);
           setIsPlaying(false);
@@ -301,6 +313,7 @@ export const useMediaImport = ({
     isIntroPhaseRef,
     isMutedRef,
     isMountedRef,
+    playbackRangeRef,
     repeatModeRef,
     setAudioFile,
     setCurrentTime,

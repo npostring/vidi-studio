@@ -7,6 +7,7 @@ import { ColorSetControl } from './ColorSetControl';
 type AppHeaderBarProps = {
   visible: boolean;
   uiLang: 'ja' | 'en';
+  appVersion: string;
   presetControlRef: RefObject<HTMLDivElement | null>;
   presetMenuOpen: boolean;
   setPresetMenuOpen: Dispatch<SetStateAction<boolean>>;
@@ -35,6 +36,7 @@ type AppHeaderBarProps = {
 export function AppHeaderBar({
   visible,
   uiLang,
+  appVersion,
   presetControlRef,
   presetMenuOpen,
   setPresetMenuOpen,
@@ -62,6 +64,7 @@ export function AppHeaderBar({
   const [colorSetMenuOpen, setColorSetMenuOpen] = useState(false);
   const [addingPreset, setAddingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const tip = (en: string, ja: string) => uiLang === 'ja' ? ja : en;
   const defaultPresetKeys = presetMenuKeys.filter(key => !key.startsWith('saved:'));
   const customPresetKeys = presetMenuKeys.filter(key => key.startsWith('saved:'));
   const activeColorSet = colorSetOptions.find(option => option.key === activeColorSetKey);
@@ -78,14 +81,17 @@ export function AppHeaderBar({
 
   return (
     <header className="app-header" onClick={e => e.stopPropagation()}>
-      <h1 className="app-logo">VIDI STUDIO</h1>
+      <h1 className="app-logo">
+        <span>VIDI STUDIO</span>
+        <span className="app-version">v{appVersion}</span>
+      </h1>
       <div className="header-preset-wrap" onClick={e => e.stopPropagation()} ref={presetControlRef}>
         <div className="header-preset-group">
           <button
             type="button"
             className={`header-preset-btn${presetMenuOpen ? ' open' : ''}`}
-            title="Project preset"
-            aria-label="Project preset"
+            title={tip('Project preset', 'プロジェクトプリセット')}
+            aria-label={tip('Project preset', 'プロジェクトプリセット')}
             aria-haspopup="menu"
             aria-expanded={presetMenuOpen}
             onClick={() => {
@@ -141,8 +147,8 @@ export function AppHeaderBar({
                         <button
                           type="button"
                           className="header-preset-delete"
-                          aria-label={`Delete ${label}`}
-                          title="Delete"
+                          aria-label={tip(`Delete ${label}`, 'カスタムプリセットを削除')}
+                          title={tip('Delete', '削除')}
                           onClick={event => {
                             event.stopPropagation();
                             onDeleteCustomPreset(key);
@@ -165,7 +171,7 @@ export function AppHeaderBar({
                     value={newPresetName}
                     autoFocus
                     placeholder="Preset name"
-                    aria-label="New preset name"
+                    aria-label={tip('New preset name', '新しいプリセット名')}
                     onChange={event => setNewPresetName(event.currentTarget.value)}
                     onKeyDown={event => {
                       if (event.key === 'Enter') {
@@ -180,15 +186,15 @@ export function AppHeaderBar({
                   <button
                     type="button"
                     className="header-preset-add-confirm"
-                    aria-label="Create custom preset"
-                    title="Create"
+                    aria-label={tip('Create custom preset', 'カスタムプリセットを作成')}
+                    title={tip('Create', '作成')}
                     onClick={submitNewPreset}
                   >✓</button>
                   <button
                     type="button"
                     className="header-preset-add-cancel"
-                    aria-label="Cancel"
-                    title="Cancel"
+                    aria-label={tip('Cancel', 'キャンセル')}
+                    title={tip('Cancel', 'キャンセル')}
                     onClick={() => {
                       setAddingPreset(false);
                       setNewPresetName('');
@@ -199,8 +205,8 @@ export function AppHeaderBar({
                 <button
                   type="button"
                   className="header-preset-add color-set-custom-btn"
-                  aria-label="Add custom preset"
-                  title="Add custom preset"
+                  aria-label={tip('Add custom preset', 'カスタムプリセットを追加')}
+                  title={tip('Add custom preset', 'カスタムプリセットを追加')}
                   onClick={() => setAddingPreset(true)}
                 >
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -212,6 +218,7 @@ export function AppHeaderBar({
           )}
           <div className="header-preset-actions">
             <ColorSetControl
+              uiLang={uiLang}
               open={colorSetMenuOpen}
               enabled={colorSetEnabled}
               colors={activeColorSet?.colors ?? customTrackColors}

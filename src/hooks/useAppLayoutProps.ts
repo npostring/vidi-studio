@@ -52,6 +52,7 @@ type Args = {
     tooltipMuteAudio: string;
     infoTermsTitle: string;
     infoTermsBody: string;
+    infoChangelogTitle: string;
   };
   toHexColor: (n: number) => string;
   finalizeDrop: (targetTrackId: number) => void;
@@ -96,7 +97,12 @@ type Args = {
   resetOnCtrlClick: (reset: () => void) => React.MouseEventHandler<HTMLElement>;
   playbackSeekRef: React.MutableRefObject<HTMLDivElement | null>;
   startPlaybackSeekEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
+  startExportRangeEdit: (edge: 'start' | 'end', e: React.PointerEvent<HTMLElement>) => void;
   playbackSeekPct: number;
+  exportStartTime: number;
+  exportEndTime: number;
+  audioFadeEnabled: boolean;
+  setAudioFadeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   handleHorizZoom: (v: number) => void;
   scrollSlider: number;
   repeatMode: boolean;
@@ -216,6 +222,8 @@ type Args = {
   statusMessage: string;
   infoTermsModalOpen: boolean;
   setInfoTermsModalOpen: (value: boolean) => void;
+  changelogModalOpen: boolean;
+  setChangelogModalOpen: (value: boolean) => void;
   errorDialogOpen: boolean;
   setErrorDialogOpen: (value: boolean) => void;
   errorDialogTitle: string;
@@ -243,6 +251,7 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
     headerProps: {
       visible: !args.isPreviewMaximized,
       uiLang: args.uiLang,
+      appVersion: args.appVersion,
       presetControlRef: args.presetControlRef,
       presetMenuOpen: args.presetMenuOpen,
       setPresetMenuOpen: args.setPresetMenuOpen,
@@ -331,7 +340,12 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       playbackControls: {
         playbackSeekRef: args.playbackSeekRef,
         startPlaybackSeekEdit: args.startPlaybackSeekEdit,
+        startExportRangeEdit: args.startExportRangeEdit,
         playbackSeekPct: args.playbackSeekPct,
+        exportStartTime: args.exportStartTime,
+        exportEndTime: args.exportEndTime,
+        audioFadeEnabled: args.audioFadeEnabled,
+        setAudioFadeEnabled: args.setAudioFadeEnabled,
         handleHorizZoom: args.handleHorizZoom,
         scrollSlider: args.scrollSlider,
         repeatMode: args.repeatMode,
@@ -437,6 +451,8 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       appVersion: args.appVersion,
       infoTermsTitle: args.text.infoTermsTitle,
       onOpenTermsModal: () => args.setInfoTermsModalOpen(true),
+      changelogTitle: args.text.infoChangelogTitle,
+      onOpenChangelogModal: () => args.setChangelogModalOpen(true),
       currentYear: args.currentYear,
       onExportVideo: args.onExportVideo,
       isExportReady: args.isExportReady,
@@ -467,6 +483,10 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       setInfoTermsModalOpen: args.setInfoTermsModalOpen,
       infoTermsTitle: args.text.infoTermsTitle,
       infoTermsBody: args.text.infoTermsBody,
+      uiLang: args.uiLang,
+      changelogModalOpen: args.changelogModalOpen,
+      setChangelogModalOpen: args.setChangelogModalOpen,
+      changelogTitle: args.text.infoChangelogTitle,
       errorDialogOpen: args.errorDialogOpen,
       setErrorDialogOpen: args.setErrorDialogOpen,
       errorDialogTitle: args.errorDialogTitle,

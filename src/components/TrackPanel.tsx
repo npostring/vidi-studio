@@ -6,37 +6,13 @@ import { FontPicker } from './FontPicker';
 import { NumberScrubber } from './NumberScrubber';
 import { AnchoredColorPopup } from './AnchoredColorPopup';
 import { ColorPalette } from './ColorPalette';
+import { SectionIcon } from './SectionIcon';
 
 type ElementKey = 'chord' | 'title';
 
-type PanelHeadingIconName = 'tracks' | 'elements' | 'properties';
-
-function PanelHeadingIcon({ name }: { name: PanelHeadingIconName }) {
-  if (name === 'tracks') {
-    return (
-      <svg className="panel-heading-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M5 4v16M12 4v16M19 4v16M3 8h4M10 15h4M17 10h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (name === 'elements') {
-    return (
-      <svg className="panel-heading-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="m12 3 1.7 7.3L21 12l-7.3 1.7L12 21l-1.7-7.3L3 12l7.3-1.7L12 3Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="panel-heading-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M9.8 3.8 10.3 2h3.4l.5 1.8a8.8 8.8 0 0 1 2.1 1.2l1.8-.5 1.7 3-1.4 1.2a8.8 8.8 0 0 1 0 2.4l1.4 1.2-1.7 3-1.8-.5a8.8 8.8 0 0 1-2.1 1.2l-.5 1.8h-3.4l-.5-1.8a8.8 8.8 0 0 1-2.1-1.2l-1.8.5-1.7-3 1.4-1.2a8.8 8.8 0 0 1 0-2.4L4.2 7.5l1.7-3 1.8.5a8.8 8.8 0 0 1 2.1-1.2Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-      <circle cx="12" cy="10.7" r="2.4" stroke="currentColor" strokeWidth="1.4" />
-    </svg>
-  );
-}
-
-const ELEMENTS: Array<{ key: ElementKey; label: string; icon: string }> = [
-  { key: 'title', label: 'Title', icon: 'T' },
-  { key: 'chord', label: 'Chord Name', icon: '♪' },
+const ELEMENTS: Array<{ key: ElementKey; label: string }> = [
+  { key: 'title', label: 'Title' },
+  { key: 'chord', label: 'Chord Display' },
 ];
 
 const POSITION_OPTIONS: Array<{ value: NonNullable<PreviewRenderOptions['titlePosition']>; label: string }> = [
@@ -56,6 +32,7 @@ type TrackPanelProps = {
   onPanelDrop: (e: DragEvent<HTMLElement>) => void;
   tracksLabel: string;
   emptyLabel: string;
+  tip: (en: string, ja: string) => string;
   hasTracks: boolean;
   trackList: Array<{ index: number; name: string }>;
   toHexColor: (n: number) => string;
@@ -82,6 +59,7 @@ export function TrackPanel({
   onPanelDrop,
   tracksLabel,
   emptyLabel,
+  tip,
   hasTracks,
   trackList,
   toHexColor,
@@ -104,9 +82,32 @@ export function TrackPanel({
   const elementColorControlRef = useRef<HTMLDivElement | null>(null);
   const resizeStartRef = useRef<{ y: number; height: number } | null>(null);
   const selectedChordTracks = options.chordTrackIds ?? [];
+  const titleEnabled = options.titleEnabled ?? Boolean(options.titleText?.trim());
+  const chordEnabled = options.chordEnabled ?? selectedChordTracks.length > 0;
   const visibleChordSlots: Array<number | null> = selectedChordTracks.length + pendingChordSlots > 0
     ? [...selectedChordTracks, ...Array.from({ length: pendingChordSlots }, () => null)]
     : [null];
+  const toggleElement = (element: ElementKey) => {
+    if (element === 'title') {
+      const nextEnabled = !titleEnabled;
+      setOptions(prev => ({
+        ...prev,
+        titleEnabled: nextEnabled,
+        titleText: nextEnabled && !(prev.titleText ?? '').trim() ? 'Title' : prev.titleText,
+      }));
+      if (nextEnabled) setSelectedElement('title');
+      return;
+    }
+    const nextEnabled = !chordEnabled;
+    setOptions(prev => ({
+      ...prev,
+      chordEnabled: nextEnabled,
+      chordTrackIds: nextEnabled && !(prev.chordTrackIds ?? []).length
+        ? (trackList[0] ? [trackList[0].index] : [])
+        : prev.chordTrackIds,
+    }));
+    if (nextEnabled) setSelectedElement('chord');
+  };
   const startTracksResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     const list = tracksListRef.current;
     if (!list) return;
@@ -137,7 +138,8 @@ export function TrackPanel({
         type="button"
         className={`track-color-bar element-color-trigger${elementColorPicker === element ? ' active' : ''}`}
         style={{ background: toHexColor(color) }}
-        aria-label={`Change ${label}`}
+        title={tip(`Change ${label} color`, `${label}の色を変更`)}
+        aria-label={tip(`Change ${label}`, `${label}の色を変更`)}
         onClick={event => {
           event.stopPropagation();
           const next = elementColorPicker === element ? null : element;
@@ -148,6 +150,7 @@ export function TrackPanel({
       {elementColorPicker === element && (
         <AnchoredColorPopup anchorRef={elementColorControlRef} className="color-popup" placement="right">
           <ColorPalette
+            tip={tip}
             palette={colorPickerPalette}
             currentColor={color}
             customColorSlots={customColorSlots}
@@ -178,7 +181,7 @@ export function TrackPanel({
       onDrop={onPanelDrop}
     >
       <div className="tracks-header">
-        <span className="panel-heading-label"><PanelHeadingIcon name="tracks" />{tracksLabel}</span>
+        <span className="panel-heading-label"><SectionIcon name="tracks" />{tracksLabel}</span>
       </div>
       <div ref={tracksListRef} className="tracks-list-scroll" style={tracksListHeight === null ? undefined : { flex: `0 0 ${tracksListHeight}px` }}>
         {hasTracks ? children : <div className="tracks-empty">{emptyLabel}</div>}
@@ -187,7 +190,7 @@ export function TrackPanel({
         className="tracks-elements-resizer"
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Resize tracks and elements"
+        aria-label={tip('Resize tracks and elements', 'トラックとオーバーレイの境界を変更')}
         onPointerDown={startTracksResize}
         onPointerMove={moveTracksResize}
         onPointerUp={endTracksResize}
@@ -196,34 +199,56 @@ export function TrackPanel({
 
       <div ref={elementsPanelRef} className="elements-panel">
         <div className="elements-header">
-          <span className="panel-heading-label"><PanelHeadingIcon name="elements" />Overlays</span>
+          <span className="panel-heading-label"><SectionIcon name="overlays" />Overlays</span>
         </div>
         <div className="elements-list">
           {ELEMENTS.map(element => (
-            <button
+            <div
               key={element.key}
               className={`element-row${selectedElement === element.key ? ' active' : ''}`}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => setSelectedElement(element.key)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setSelectedElement(element.key);
+                }
+              }}
               aria-pressed={selectedElement === element.key}
             >
-              <span className="element-icon" aria-hidden="true">{element.icon}</span>
               <span className="element-name">{element.label}</span>
-            </button>
+              <button
+                className={`ui-switch${(element.key === 'title' ? titleEnabled : chordEnabled) ? ' on' : ''}`}
+                type="button"
+                disabled={element.key === 'chord' && trackList.length === 0}
+                aria-label={tip(`Toggle ${element.label}`, `${element.label}のオン／オフ`)}
+                aria-pressed={element.key === 'title' ? titleEnabled : chordEnabled}
+                onClick={event => {
+                  event.stopPropagation();
+                  toggleElement(element.key);
+                }}
+              >
+                <span className="ui-switch-track" />
+                <span className="ui-switch-thumb" />
+              </button>
+            </div>
           ))}
         </div>
       </div>
 
-      <div className="element-properties">
-        <div className="element-properties-header">
-          <span className="panel-heading-label"><PanelHeadingIcon name="properties" />Properties</span>
-        </div>
-        {selectedElement === 'chord' && (
-          <>
+      <fieldset
+        className={`overlay-properties${(selectedElement === 'title' ? titleEnabled : chordEnabled) ? '' : ' disabled'}`}
+        disabled={!(selectedElement === 'title' ? titleEnabled : chordEnabled)}
+        aria-disabled={!(selectedElement === 'title' ? titleEnabled : chordEnabled)}
+      >
+          {selectedElement === 'chord' && (
+            <>
             {visibleChordSlots.map((slot, slotIndex) => (
               <label className="element-property-row" key={slotIndex}>
-                <span>{slotIndex === 0 ? 'Track' : `Track ${slotIndex + 1}`}</span>
+                <span title={tip('Select a track for chord detection.', 'コード検出に使うトラックを選択します。')}>{slotIndex === 0 ? 'Track' : `Track ${slotIndex + 1}`}</span>
                 <select
+                  className="track-source-select"
                   ref={slotIndex === selectedChordTracks.length ? pendingChordSelectRef : undefined}
                   value={slot ?? ''}
                   onChange={e => {
@@ -247,7 +272,7 @@ export function TrackPanel({
                       value={track.index}
                       disabled={visibleChordSlots.some((other, index) => index !== slotIndex && other === track.index)}
                     >
-                      {track.name}
+                      #{track.index + 1} {track.name}
                     </option>
                   ))}
                 </select>
@@ -257,8 +282,8 @@ export function TrackPanel({
               <button
                 className="element-add-button"
                 type="button"
-                aria-label="Add track"
-                title="Add track"
+                aria-label={tip('Add track', 'トラックを追加')}
+                title={tip('Add track', 'トラックを追加')}
                 onMouseDown={e => {
                   e.preventDefault();
                   flushSync(() => setPendingChordSlots(prev => prev + 1));
@@ -275,39 +300,40 @@ export function TrackPanel({
               </button>
             )}
             <label className="element-property-row">
-              <span>Position</span>
+              <span title={tip('Sets the chord display position.', 'コード表示の位置を設定します。')}>Position</span>
               <select value={options.chordPosition ?? 'bottom-center'} onChange={e => setOptions(prev => ({ ...prev, chordPosition: e.target.value as PreviewRenderOptions['chordPosition'] }))}>
                 {POSITION_OPTIONS.map(position => <option key={position.value} value={position.value}>{position.label}</option>)}
               </select>
             </label>
             <div className="element-property-row">
-              <span>Color</span>
-              {renderElementColor('chord', options.chordColor ?? 0x67e8f9, 'Chord Name')}
+              <span title={tip('Sets the chord display color.', 'コード表示の色を設定します。')}>Color</span>
+              {renderElementColor('chord', options.chordColor ?? 0x67e8f9, 'Chord Display')}
             </div>
             <div className="element-property-row">
               <NumberScrubber
                 label="Size"
-                value={options.chordSize ?? 50}
-                min={20}
+                value={options.chordSize ?? 40}
+                min={16}
                 max={80}
                 step={1}
                 digits={0}
-                defaultValue={50}
+                defaultValue={40}
                 compact
+                tooltip={tip('Drag to adjust chord display size.', 'ドラッグしてコード表示サイズを調整')}
                 onPreview={next => setOptions(prev => ({ ...prev, chordSize: next }))}
                 onCommit={next => setOptions(prev => ({ ...prev, chordSize: next }))}
               />
             </div>
             <div className="element-property-row">
-              <span>Font</span>
-              <FontPicker value={options.chordFontFamily ?? 'mono'} onChange={font => setOptions(prev => ({ ...prev, chordFontFamily: font }))} />
+              <span title={tip('Selects the chord display font.', 'コード表示のフォントを選択します。')}>Font</span>
+              <FontPicker tip={tip} value={options.chordFontFamily ?? 'mono'} onChange={font => setOptions(prev => ({ ...prev, chordFontFamily: font }))} />
             </div>
-          </>
-        )}
-        {selectedElement === 'title' && (
-          <>
+            </>
+          )}
+          {selectedElement === 'title' && (
+            <>
             <label className="element-property-row">
-              <span>Text</span>
+              <span title={tip('Sets the title text.', 'タイトルの文字を設定します。')}>Text</span>
               <textarea
                 value={options.titleText ?? ''}
                 rows={options.titleText?.includes('\n') ? 2 : 1}
@@ -321,42 +347,43 @@ export function TrackPanel({
               />
             </label>
             <label className="element-property-row">
-              <span>Position</span>
+              <span title={tip('Sets the title position.', 'タイトルの位置を設定します。')}>Position</span>
               <select value={options.titlePosition ?? 'top-center'} onChange={e => setOptions(prev => ({ ...prev, titlePosition: e.target.value as PreviewRenderOptions['titlePosition'] }))}>
                 {POSITION_OPTIONS.map(position => <option key={position.value} value={position.value}>{position.label}</option>)}
               </select>
             </label>
             <div className="element-property-row">
-              <span>Color</span>
+              <span title={tip('Sets the title color.', 'タイトルの色を設定します。')}>Color</span>
               {renderElementColor('title', options.titleColor ?? 0xffffff, 'Title')}
             </div>
             <div className="element-property-row">
               <NumberScrubber
                 label="Size"
-                value={options.titleSize ?? 50}
-                min={20}
+                value={options.titleSize ?? 40}
+                min={16}
                 max={80}
                 step={1}
                 digits={0}
-                defaultValue={50}
+                defaultValue={40}
                 compact
+                tooltip={tip('Drag to adjust title size.', 'ドラッグしてタイトルサイズを調整')}
                 onPreview={next => setOptions(prev => ({ ...prev, titleSize: next }))}
                 onCommit={next => setOptions(prev => ({ ...prev, titleSize: next }))}
               />
             </div>
             <div className="element-property-row">
-              <span>Font</span>
-              <FontPicker value={options.titleFontFamily ?? 'clean'} onChange={font => setOptions(prev => ({ ...prev, titleFontFamily: font }))} />
+              <span title={tip('Selects the title font.', 'タイトルのフォントを選択します。')}>Font</span>
+              <FontPicker tip={tip} value={options.titleFontFamily ?? 'clean'} onChange={font => setOptions(prev => ({ ...prev, titleFontFamily: font }))} />
             </div>
             <label className="element-property-row">
-              <span>Animation</span>
+              <span title={tip('Sets the title entrance animation.', 'タイトルの開始アニメーションを設定します。')}>Animation</span>
               <select value={options.titleEntrance ?? 'fade'} onChange={e => setOptions(prev => ({ ...prev, titleEntrance: e.target.value as PreviewRenderOptions['titleEntrance'] }))}>
                 {ELEMENT_ENTRANCE_OPTIONS.map(animation => <option key={animation.value} value={animation.value}>{animation.label}</option>)}
               </select>
             </label>
-          </>
-        )}
-      </div>
+            </>
+          )}
+      </fieldset>
     </aside>
   );
 }

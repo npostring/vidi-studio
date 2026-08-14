@@ -90,6 +90,7 @@ export function TrackWorkspace({
         }}
         tracksLabel="Tracks"
         emptyLabel={text.tracksEmpty}
+        tip={tip}
         hasTracks={trackList.length > 0}
         trackList={trackList}
         toHexColor={toHexColor}

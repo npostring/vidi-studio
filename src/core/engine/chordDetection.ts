@@ -18,12 +18,13 @@ export type DetectedChord = {
 
 export const NO_CHORD_LABEL = 'N.C.';
 
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+// MuseScore's standard spelling uses flats for the common flat pitch classes.
+const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const CHORD_PATTERNS: ChordPattern[] = [
   { suffix: 'maj9', intervals: [0, 2, 4, 7, 11] },
   { suffix: 'm9', intervals: [0, 2, 3, 7, 10] },
   { suffix: '9', intervals: [0, 2, 4, 7, 10] },
-  { suffix: '(no3)7', intervals: [0, 7, 10] },
+  { suffix: '7(no3)', intervals: [0, 7, 10] },
   { suffix: 'maj7', intervals: [0, 4, 7, 11] },
   { suffix: 'm7', intervals: [0, 3, 7, 10] },
   { suffix: '7sus4', intervals: [0, 5, 7, 10] },
@@ -41,7 +42,22 @@ const CHORD_PATTERNS: ChordPattern[] = [
 ];
 
 const pitchClass = (pitch: number) => ((pitch % 12) + 12) % 12;
-const pitchName = (pitch: number) => `${NOTE_NAMES[pitchClass(pitch)]}${Math.floor(pitch / 12) - 1}`;
+const NATURAL_PITCH_CLASSES = [0, 2, 4, 5, 7, 9, 11];
+const NOTE_LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const DEGREE_BY_INTERVAL: Record<number, number> = {
+  0: 0,
+  1: 1,
+  2: 1,
+  3: 2,
+  4: 2,
+  5: 3,
+  6: 4,
+  7: 4,
+  8: 4,
+  9: 5,
+  10: 6,
+  11: 6,
+};
 
 const sortedIntervals = (pitchClasses: number[], root: number) => (
   pitchClasses.map(pitch => (pitch - root + 12) % 12).sort((a, b) => a - b)
@@ -51,8 +67,33 @@ const matches = (actual: number[], expected: number[]) => (
   actual.length === expected.length && actual.every((interval, index) => interval === expected[index])
 );
 
-const formatUnknownNotes = (active: ChordNote[]) => (
-  [...new Set(active.map(note => note.pitch))].sort((a, b) => a - b).map(pitchName).join(' + ')
+const getRootLetterIndex = (root: number) => NOTE_LETTERS.indexOf(NOTE_NAMES[root][0]);
+
+const formatChordPitch = (root: number, target: number) => {
+  const interval = (target - root + 12) % 12;
+  if (interval === 0) return NOTE_NAMES[root];
+
+  const rootLetterIndex = getRootLetterIndex(root);
+  const degree = DEGREE_BY_INTERVAL[interval];
+  const letterIndex = (rootLetterIndex + degree) % NOTE_LETTERS.length;
+  const naturalPitch = NATURAL_PITCH_CLASSES[letterIndex];
+  const delta = ((target - naturalPitch + 6) % 12) - 6;
+  const accidental = delta === 2 ? '𝄪'
+    : delta === 1 ? '♯'
+      : delta === -1 ? '♭'
+        : delta === -2 ? '𝄫' : '';
+  return `${NOTE_LETTERS[letterIndex]}${accidental}`;
+};
+
+// ponytail: N.C. has no root or key context; use the canonical pitch-class spelling until key metadata exists.
+const formatComponents = (active: ChordNote[], root?: number) => (
+  [...new Set(active.map(note => pitchClass(note.pitch)))]
+    .map(pitch => root === undefined ? NOTE_NAMES[pitch] : formatChordPitch(root, pitch))
+    .join(',')
+);
+
+const formatChordName = (root: number, suffix: string, bass: number) => (
+  `${NOTE_NAMES[root]}${suffix}${bass === root ? '' : `/${formatChordPitch(root, bass)}`}`
 );
 
 export const detectChordAtTime = (
@@ -70,14 +111,19 @@ export const detectChordAtTime = (
   if (active.length === 0) return null;
 
   const pitchClasses = [...new Set(active.map(note => pitchClass(note.pitch)))];
-  const components = formatUnknownNotes(active);
-  if (pitchClasses.length === 1) return { name: NO_CHORD_LABEL, components, isChord: false };
+  if (pitchClasses.length === 1) {
+    return { name: NO_CHORD_LABEL, components: formatComponents(active), isChord: false };
+  }
 
   const roots = [...new Set(active.map(note => pitchClass(note.pitch)))];
   if (pitchClasses.length === 2) {
     for (const root of roots) {
       if (matches(sortedIntervals(pitchClasses, root), [0, 7])) {
-        return { name: `${NOTE_NAMES[root]}5`, components, isChord: true };
+        return {
+          name: formatChordName(root, '5', pitchClass(active[0].pitch)),
+          components: formatComponents(active, root),
+          isChord: true,
+        };
       }
     }
   }
@@ -85,10 +131,14 @@ export const detectChordAtTime = (
   for (const pattern of CHORD_PATTERNS) {
     for (const root of roots) {
       if (matches(sortedIntervals(pitchClasses, root), pattern.intervals)) {
-        return { name: `${NOTE_NAMES[root]}${pattern.suffix}`, components, isChord: true };
+        return {
+          name: formatChordName(root, pattern.suffix, pitchClass(active[0].pitch)),
+          components: formatComponents(active, root),
+          isChord: true,
+        };
       }
     }
   }
 
-  return { name: NO_CHORD_LABEL, components, isChord: false };
+  return { name: NO_CHORD_LABEL, components: formatComponents(active), isChord: false };
 };

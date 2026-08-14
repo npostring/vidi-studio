@@ -43,31 +43,30 @@ export const useExportJob = ({
   const exportWorkerRef = useRef<Worker | null>(null);
   const exportGenerationRef = useRef(0);
 
-  const terminateExportWorker = useCallback((reason: string) => {
+  const terminateExportWorker = useCallback(() => {
     exportGenerationRef.current += 1;
     if (!exportWorkerRef.current) return;
-    console.warn(`[worker forced terminate] ${reason}`);
     exportWorkerRef.current.terminate();
     exportWorkerRef.current = null;
   }, []);
 
   useEffect(() => {
     const handlePageHide = () => {
-      terminateExportWorker('pagehide cleanup');
+      terminateExportWorker();
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => {
       window.removeEventListener('pagehide', handlePageHide);
-      terminateExportWorker('unmount cleanup');
+      terminateExportWorker();
     };
   }, [terminateExportWorker]);
 
-  const startExport = useCallback(async (type: ExportType) => {
+  const startExport = useCallback(async (type: ExportType, range?: { start: number; end: number; fadeIn?: number; fadeOut?: number }) => {
     if (!midiDataRef.current || !audioFile) {
       setStatusMessage(text.statusExportNeedsInputs);
       return;
     }
-    terminateExportWorker('replacing pending export');
+    terminateExportWorker();
     const generation = exportGenerationRef.current;
     const isCurrent = () => isMountedRef.current && exportGenerationRef.current === generation;
     setIsExporting(true);
@@ -173,7 +172,13 @@ export const useExportJob = ({
       };
 
       const workerData = {
-        options: buildExportOptions(bgBitmap),
+        options: {
+          ...buildExportOptions(bgBitmap),
+          exportStartTime: range?.start,
+          exportEndTime: range?.end,
+          exportFadeIn: range?.fadeIn,
+          exportFadeOut: range?.fadeOut,
+        },
         midiData: sanitizedMidi,
         audioData: audioSamples,
         type,
@@ -199,7 +204,7 @@ export const useExportJob = ({
       reportError('Export pipeline', err);
       setIsExporting(false);
       bgBitmap?.close();
-      terminateExportWorker('export exception');
+    terminateExportWorker();
     }
   }, [
     audioFile,

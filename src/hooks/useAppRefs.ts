@@ -3,6 +3,7 @@ import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
 import { DEFAULT_VOLUME } from '../app/appConstants';
+import type { PlaybackRange } from '../core/audio/audioFade';
 
 type PreviewLayoutRef = { canvasW: number; canvasH: number; safeW: number; safeH: number };
 
@@ -25,6 +26,7 @@ export function useAppRefs(options: PreviewRenderOptions) {
   const isPlayingRef = useRef(false);
   const repeatModeRef = useRef(false);
   const audioDurationRef = useRef(0);
+  const playbackRangeRef = useRef<PlaybackRange>({ start: 0, end: 0, fadeIn: 0, fadeOut: 0 });
   const togglePlayRef = useRef<(() => void) | null>(null);
   const playHintTimerRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -77,6 +79,7 @@ export function useAppRefs(options: PreviewRenderOptions) {
     isPlayingRef,
     repeatModeRef,
     audioDurationRef,
+    playbackRangeRef,
     togglePlayRef,
     playHintTimerRef,
     audioCtxRef,

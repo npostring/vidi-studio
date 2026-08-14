@@ -1,11 +1,10 @@
 import * as PIXI from 'pixi.js';
-import { RgbSplitFilter } from './RgbSplitFilter';
 import { FisheyeFilter } from './FisheyeFilter';
 import type { MidiData } from '../audio/MidiParser';
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, computeScreenEntrance, getIrisRadius, getWipePolygon, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
+import { computeCameraReactionStep, computeScreenEntrance, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
@@ -13,7 +12,7 @@ import { easeOutExpo, hash01 } from './mathUtils';
 import { detectChordAtTime, NO_CHORD_LABEL } from './chordDetection';
 import { getTitlePlacement } from './elementLayout';
 import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName } from './elementFonts';
-import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
+import { getElementAnimation } from './elementAnimation';
 import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type PreviewRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath, getInterpolated } from './shared-logic';
 import { SCROLL_PIXELS_PER_SECOND } from './renderMath';
@@ -61,7 +60,6 @@ export class VidiRenderer {
   private overlayGraphics: PIXI.Graphics | null = null;
   private screenFadeGraphics: PIXI.Graphics | null = null;
   private colorGradeFilter: PIXI.ColorMatrixFilter | null = null;
-  private rgbSplitFilter: RgbSplitFilter | null = null;
   private fisheyeFilter: FisheyeFilter | null = null;
   private rippleGraphics: PIXI.Graphics | null = null;
   private bloomSprite: PIXI.Sprite | null = null;
@@ -102,7 +100,6 @@ export class VidiRenderer {
   private lastChordDetectedTime: number | null = null;
   private lastChordSource: MidiData | null = null;
   private lastChordTrackKey = '';
-  private titleAnimationState: ElementAnimationState = { key: '', changedAt: 0, visible: false };
   private titleDisplayText = '';
   private ambientParticles: Array<{
     resetCount: number;
@@ -389,7 +386,7 @@ export class VidiRenderer {
   }
 
   private updateCameraReaction(time: number) {
-    return computeCameraReactionStep(this.options, this.cameraState, time);
+    return computeCameraReactionStep(this.cameraState, time);
   }
 
   private applyCameraReactionTransform(offsetX: number, offsetY: number, scale: number) {
@@ -407,7 +404,12 @@ export class VidiRenderer {
     applyToDisplay(this.bloomSpriteSecondary);
   }
 
-  private renderScreenFade(time: number, audioDuration?: number) {
+  private renderScreenFade(
+    time: number,
+    audioDuration?: number,
+    transitionStartTime = 0,
+    transitionEndTime?: number,
+  ) {
     if (!this.screenFadeGraphics) return;
     const entrance = computeScreenEntrance(
       time,
@@ -415,22 +417,11 @@ export class VidiRenderer {
       this.options.introDelay,
       this.options.offsetTime,
       resolveScreenEntrance(this.options),
+      transitionStartTime,
+      transitionEndTime,
     );
     this.screenFadeGraphics.clear();
-    if (entrance.irisProgress !== null) {
-      const radius = getIrisRadius(this.options.width, this.options.height, entrance.irisProgress);
-      this.screenFadeGraphics.rect(0, 0, this.options.width, this.options.height).fill({ color: entrance.color, alpha: 1 });
-      if (radius > 0) {
-        this.screenFadeGraphics.circle(this.options.width / 2, this.options.height / 2, radius).cut();
-      }
-    } else if (entrance.wipeProgress !== null) {
-      const points = getWipePolygon(this.options.width, this.options.height, entrance.wipeProgress);
-      this.screenFadeGraphics.moveTo(points[0], points[1]);
-      for (let index = 2; index < points.length; index += 2) {
-        this.screenFadeGraphics.lineTo(points[index], points[index + 1]);
-      }
-      this.screenFadeGraphics.closePath().fill({ color: entrance.color, alpha: 1 });
-    } else if (entrance.alpha > 0.001) {
+    if (entrance.alpha > 0.001) {
       this.screenFadeGraphics.rect(0, 0, this.options.width, this.options.height).fill({ color: entrance.color, alpha: entrance.alpha });
     }
   }
@@ -452,23 +443,13 @@ export class VidiRenderer {
   }
 
   private updatePostFilters() {
-    if (!this.postLayer || !this.colorGradeFilter || !this.rgbSplitFilter || !this.fisheyeFilter) return;
+    if (!this.postLayer || !this.colorGradeFilter || !this.fisheyeFilter) return;
     const filters: PIXI.Filter[] = [];
     if (this.options.colorGradeEnabled) {
       this.colorGradeFilter.reset();
       this.colorGradeFilter.brightness(Math.max(0, Math.min(2, this.options.colorGradeBrightness ?? 1)), false);
       this.colorGradeFilter.saturate(Math.max(-1, Math.min(1, (this.options.colorGradeSaturation ?? 1) - 1)), true);
       filters.push(this.colorGradeFilter);
-    }
-    if (this.options.rgbSplitEnabled) {
-      const x = Math.max(0, Math.min(1, this.options.rgbSplitX ?? 0.35));
-      const y = Math.max(-1, Math.min(1, this.options.rgbSplitY ?? 0));
-      const pixels = Math.min(this.options.width, this.options.height) * 0.012;
-      this.rgbSplitFilter.setPixelOffset(
-        pixels * x / Math.max(1, this.options.width),
-        pixels * y / Math.max(1, this.options.height),
-      );
-      filters.push(this.rgbSplitFilter);
     }
     this.postLayer.filterArea = new PIXI.Rectangle(0, 0, this.options.width, this.options.height);
     this.postLayer.filters = filters.length > 0 ? filters : null;
@@ -482,6 +463,7 @@ export class VidiRenderer {
       this.contentLayer.filterArea = new PIXI.Rectangle(0, 0, this.options.width, this.options.height);
       this.contentLayer.filters = this.options.cameraFisheyeEnabled ? [this.fisheyeFilter] : null;
     }
+
   }
 
 
@@ -518,7 +500,6 @@ export class VidiRenderer {
     this.overlayGraphics = new PIXI.Graphics();
     this.screenFadeGraphics = new PIXI.Graphics();
     this.colorGradeFilter = new PIXI.ColorMatrixFilter();
-    this.rgbSplitFilter = new RgbSplitFilter();
     this.fisheyeFilter = new FisheyeFilter();
     this.rippleGraphics = new PIXI.Graphics();
     this.rippleGraphics.blendMode = 'add';
@@ -584,10 +565,16 @@ export class VidiRenderer {
     }
   }
 
-  public renderFrame(time: number, midiData?: MidiData | null, audioDuration?: number, isPlaying = true) {
+  public renderFrame(
+    time: number,
+    midiData?: MidiData | null,
+    audioDuration?: number,
+    isPlaying = true,
+    transitionStartTime = 0,
+    transitionEndTime?: number,
+  ) {
     if (!this.renderer || !this.stage || !this.overlayGraphics || !this.rippleGraphics) return;
     this.renderer.background.clearBeforeRender = true;
-
     // Swap background sprite when the ImageBitmap identity changes
     if (this.options.backgroundImageBitmap !== this.bgBitmap) {
       if (this.bgSprite) {
@@ -674,7 +661,7 @@ export class VidiRenderer {
       }
     }
 
-    this.renderScreenFade(time, audioDuration);
+    this.renderScreenFade(time, audioDuration, transitionStartTime, transitionEndTime);
 
     this.renderer.render(this.stage);
   }
@@ -735,13 +722,12 @@ export class VidiRenderer {
     const titleText = (this.options.titleText ?? '').split(/\r?\n/).slice(0, 2).join('\n');
     const titlePlacement = getTitlePlacement(this.options.titlePosition ?? 'top-center', width, height);
     const titleEndTime = audioDuration ?? midiData?.duration;
-    const titleVisible = titleText.trim().length > 0
-      && (typeof titleEndTime !== 'number' || time < titleEndTime - ELEMENT_EXIT_START_SECONDS);
-    const titleAnimation = getElementAnimation(this.titleAnimationState, titleText, titleVisible, time, this.options.titleEntrance);
-    if (titleVisible) this.titleDisplayText = titleText;
-    if (titleAnimation.opacity <= 0.001) this.titleDisplayText = titleVisible ? titleText : '';
+    const titleEnabled = this.options.titleEnabled ?? titleText.trim().length > 0;
+    const titleActive = titleEnabled && titleText.trim().length > 0;
+    const titleAnimation = getElementAnimation(titleActive, time, titleEndTime, this.options.titleEntrance);
+    this.titleDisplayText = titleActive ? titleText : '';
     title.text = this.titleDisplayText;
-    title.style.fontSize = this.options.titleSize ?? 50;
+    title.style.fontSize = this.options.titleSize ?? 40;
     title.style.fill = this.options.titleColor ?? 0xffffff;
     title.style.fontFamily = getElementFontFamily(this.displayedTitleFontFamily);
     title.anchor.set(titlePlacement.anchorX, titlePlacement.anchorY);
@@ -751,6 +737,7 @@ export class VidiRenderer {
     title.visible = this.titleDisplayText.length > 0 && titleAnimation.opacity > 0.001;
 
     const chordTrackIds = new Set(this.options.chordTrackIds ?? []);
+    const chordEnabled = this.options.chordEnabled ?? chordTrackIds.size > 0;
     const chordTrackKey = [...chordTrackIds].sort((a, b) => a - b).join(',');
     if (this.lastChordSource !== midiData || this.lastChordTrackKey !== chordTrackKey) {
       this.lastChordName = null;
@@ -758,7 +745,7 @@ export class VidiRenderer {
     }
     this.lastChordSource = midiData ?? null;
     this.lastChordTrackKey = chordTrackKey;
-    const detectedChord = chordTrackIds.size > 0 && midiData
+    const detectedChord = chordEnabled && chordTrackIds.size > 0 && midiData
       ? detectChordAtTime(
         midiData.notes,
         time,
@@ -772,7 +759,7 @@ export class VidiRenderer {
     if (detectedChord) {
       this.lastChordName = detectedChord.name;
       this.lastChordDetectedTime = time;
-    } else if (chordTrackIds.size === 0) {
+    } else if (!chordEnabled || chordTrackIds.size === 0) {
       this.lastChordName = null;
       this.lastChordDetectedTime = null;
     }
@@ -783,31 +770,31 @@ export class VidiRenderer {
       && time - this.lastChordDetectedTime <= CHORD_HOLD_SECONDS
       ? this.lastChordName
       : null;
-    const chord = detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null);
+    const chord = chordEnabled ? detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null) : null;
     const chordComponents = detectedChord?.components ?? '';
     const titlePosition = this.options.titlePosition ?? 'top-center';
     const chordPosition = this.options.chordPosition ?? 'bottom-center';
     const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
-      ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 50) - 12 : (this.options.titleSize ?? 50) + 12
+      ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 40) - 12 : (this.options.titleSize ?? 40) + 12
       : 0;
     const chordPlacement = getTitlePlacement(chordPosition, width, height, 32, chordOffsetY);
     chordSprite.text = chord ?? '';
-    chordSprite.style.fontSize = this.options.chordSize ?? 50;
+    chordSprite.style.fontSize = this.options.chordSize ?? 40;
     chordSprite.style.fill = this.options.chordColor ?? 0x67e8f9;
     chordSprite.style.fontFamily = getElementFontFamily(this.displayedChordFontFamily);
-    const componentSize = Math.max(14, (this.options.chordSize ?? 50) * 0.34);
+    const componentSize = Math.max(14, (this.options.chordSize ?? 40) * 0.34);
     const chordCodeY = chordPosition.startsWith('bottom')
       ? chordPlacement.y - componentSize - 8
       : chordPlacement.y;
     const chordComponentsY = chordPosition.startsWith('bottom')
       ? chordPlacement.y
-      : chordPlacement.y + (this.options.chordSize ?? 50) + 8;
+      : chordPlacement.y + (this.options.chordSize ?? 40) + 8;
     chordSprite.anchor.set(chordPlacement.anchorX, chordPlacement.anchorY);
     chordSprite.position.set(chordPlacement.x, chordCodeY);
     chordSprite.alpha = 1;
     chordSprite.visible = chord !== null;
     chordComponentsSprite.text = chordComponents;
-    chordComponentsSprite.style.fontSize = Math.max(14, (this.options.chordSize ?? 50) * 0.34);
+    chordComponentsSprite.style.fontSize = Math.max(14, (this.options.chordSize ?? 40) * 0.34);
     chordComponentsSprite.style.fill = this.options.chordColor ?? 0x67e8f9;
     chordComponentsSprite.anchor.set(chordPlacement.anchorX, chordPosition.startsWith('bottom') ? 1 : 0);
     chordComponentsSprite.position.set(chordPlacement.x, chordComponentsY);
@@ -840,8 +827,7 @@ export class VidiRenderer {
     if (!this.rippleGraphics || !this.overlayGraphics || !this.notesLayer) return;
     const width = this.options.width;
     const height = this.options.height;
-    const advancedEnabled = this.options.noteAdvancedEnabled === true;
-    const reactionX = width * Math.max(0, Math.min(1, advancedEnabled ? (this.options.noteReactionPosition ?? 0.5) : 0.5));
+    const reactionX = width * Math.max(0, Math.min(1, this.options.noteReactionPosition ?? 0.5));
     const scrollStep = SCROLL_PIXELS_PER_SECOND * this.options.scrollSpeed;
     const horizontalMarkerScale = computeMarkerHorizontalScale(this.options.scrollSpeed);
     const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
@@ -851,7 +837,7 @@ export class VidiRenderer {
     const SEMITONE = height / pitchRange;
     // Note height scales inversely with pitch range (wider range → thinner notes)
     const noteScale = 24 / pitchRange;
-    const noteThickness = advancedEnabled ? Math.max(0.25, Math.min(3, this.options.noteThickness ?? 1)) : 1;
+    const noteThickness = Math.max(0.25, Math.min(3, this.options.noteThickness ?? 1));
     const NOTE_H = (this.options.noteHeight ?? 10) * noteScale * noteThickness;
     const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83) * noteThickness;
     const MARKER_PAD = 8;
@@ -912,9 +898,9 @@ export class VidiRenderer {
     const allowTriggerByTime = prevTime === null || (time - prevTime) <= 0.18;
     const rippleStyle = this.options.noteRippleStyle ?? 'ring';
     const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
-    const animationAmount = advancedEnabled ? Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1)) : 1;
-    const vibratoDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1)) : 1;
-    const pitchBendDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1)) : 1;
+    const animationAmount = Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1));
+    const vibratoDepth = Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1));
+    const pitchBendDepth = Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1));
     if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
       this.noteWindowSource = midiData;
       this.noteWindowIndex = buildNoteIndex(midiData.notes);
@@ -1357,7 +1343,6 @@ export class VidiRenderer {
     this.overlayGraphics = null;
     this.screenFadeGraphics = null;
     this.colorGradeFilter = null;
-    this.rgbSplitFilter = null;
     this.fisheyeFilter = null;
     this.rippleGraphics = null;
     this.trackGraphics.clear();
@@ -1382,7 +1367,6 @@ export class VidiRenderer {
     this.lastChordDetectedTime = null;
     this.lastChordSource = null;
     this.lastChordTrackKey = '';
-    this.titleAnimationState = { key: '', changedAt: 0, visible: false };
     this.titleDisplayText = '';
     this.lastAmbientTime = null;
     this.ambientParticles = [];

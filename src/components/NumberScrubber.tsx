@@ -92,11 +92,9 @@ export function NumberScrubber({
       onCommit(latest);
     };
     const onCancel = () => {
-      console.warn('[listener cleanup anomaly] scrubber drag finalized via pointercancel');
       onUp();
     };
     const onBlur = () => {
-      console.warn('[listener cleanup anomaly] scrubber drag finalized via blur');
       onUp();
     };
 

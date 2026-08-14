@@ -94,7 +94,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAdvancedEnabled' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'rgbSplitEnabled' | 'rgbSplitX' | 'rgbSplitY' | 'screenEntrance' | 'screenFadeEnabled' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'chordEnabled' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleEnabled' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'screenEntrance' | 'screenFadeEnabled' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
@@ -102,28 +102,26 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   scrollSpeed: 1,
   noteReactionPosition: 0.5,
   introDelay: 0,
-  chordTrackIds: [],
+  chordTrackIds: [0],
+  chordEnabled: false,
   titlePosition: 'top-center',
   titleColor: 0xffffff,
-  titleSize: 50,
-  titleText: '',
+  titleSize: 40,
+  titleText: 'Title',
+  titleEnabled: false,
   titleFontFamily: 'clean',
   titleEntrance: 'fade',
   chordPosition: 'bottom-center',
   chordColor: 0x67e8f9,
-  chordSize: 50,
+  chordSize: 40,
   chordFontFamily: 'mono',
   noteThickness: 1,
-  noteAdvancedEnabled: false,
   noteAnimationAmount: 1,
   vibratoDepth: 1,
   pitchBendDepth: 1,
   colorGradeEnabled: false,
   colorGradeBrightness: 1,
   colorGradeSaturation: 1,
-  rgbSplitEnabled: false,
-  rgbSplitX: 0.35,
-  rgbSplitY: 0,
   screenEntrance: 'none',
   screenFadeEnabled: false,
   ambientMode: 'dust',
@@ -185,10 +183,9 @@ const asElementEntrance = (v: unknown): ElementEntrance | undefined => (
   v === 'none' || v === 'fade' || v === 'slide' || v === 'scale' ? v : undefined
 );
 const asScreenEntrance = (v: unknown): PreviewRenderOptions['screenEntrance'] => (
-  v === 'none' || v === 'fade' || v === 'wipe' || v === 'iris'
+  v === 'none' || v === 'fade'
     ? v
-    : v === 'zoom' ? 'iris'
-    : v === 'flash' ? 'wipe' : undefined
+    : v === 'wipe' || v === 'iris' || v === 'zoom' || v === 'flash' || v === 'pixel-sort' ? 'fade' : undefined
 );
 
 const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundImageBitmap'> => {
@@ -213,14 +210,18 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
       .filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id >= 0)
       .slice(0, 32);
   }
+  const chordEnabled = bool('chordEnabled');
+  options.chordEnabled = chordEnabled ?? (options.chordTrackIds ?? []).length > 0;
   const titlePosition = asTitlePosition(src.titlePosition);
   if (titlePosition) options.titlePosition = titlePosition;
   const titleColor = num('titleColor');
   if (titleColor !== undefined) options.titleColor = normalizeColor(titleColor);
   const titleSize = num('titleSize');
-  if (titleSize !== undefined) options.titleSize = clamp(titleSize, 20, 80);
+  if (titleSize !== undefined) options.titleSize = clamp(titleSize, 16, 80);
   const titleText = str('titleText');
   if (titleText !== undefined) options.titleText = titleText.split(/\r?\n/).slice(0, 2).join('\n').slice(0, 200);
+  const titleEnabled = bool('titleEnabled');
+  options.titleEnabled = titleEnabled ?? Boolean(options.titleText?.trim());
   const titleFontFamily = asElementFontFamily(src.titleFontFamily);
   if (titleFontFamily) options.titleFontFamily = titleFontFamily;
   const titleEntrance = asElementEntrance(src.titleEntrance);
@@ -230,7 +231,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   const chordColor = num('chordColor');
   if (chordColor !== undefined) options.chordColor = normalizeColor(chordColor);
   const chordSize = num('chordSize');
-  if (chordSize !== undefined) options.chordSize = clamp(chordSize, 20, 80);
+  if (chordSize !== undefined) options.chordSize = clamp(chordSize, 16, 80);
   const chordFontFamily = asElementFontFamily(src.chordFontFamily);
   if (chordFontFamily) options.chordFontFamily = chordFontFamily;
 
@@ -242,8 +243,6 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (noteHeight !== undefined) options.noteHeight = clamp(noteHeight, 0.1, 100);
   const noteThickness = num('noteThickness');
   if (noteThickness !== undefined) options.noteThickness = clamp(noteThickness, 0.25, 3);
-  const noteAdvancedEnabled = bool('noteAdvancedEnabled');
-  if (noteAdvancedEnabled !== undefined) options.noteAdvancedEnabled = noteAdvancedEnabled;
   const pitchMin = num('pitchMin');
   if (pitchMin !== undefined) options.pitchMin = clamp(Math.trunc(pitchMin), 0, 127);
   const pitchMax = num('pitchMax');
@@ -354,13 +353,6 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   if (colorGradeBrightness !== undefined) options.colorGradeBrightness = clamp(colorGradeBrightness, 0, 2);
   const colorGradeSaturation = num('colorGradeSaturation');
   if (colorGradeSaturation !== undefined) options.colorGradeSaturation = clamp(colorGradeSaturation, 0, 2);
-  const rgbSplitEnabled = bool('rgbSplitEnabled');
-  if (rgbSplitEnabled !== undefined) options.rgbSplitEnabled = rgbSplitEnabled;
-  const rgbSplitX = num('rgbSplitX');
-  const legacyRgbSplitAmount = num('rgbSplitAmount');
-  if (rgbSplitX !== undefined || legacyRgbSplitAmount !== undefined) options.rgbSplitX = clamp(rgbSplitX ?? legacyRgbSplitAmount ?? 0.35, 0, 1);
-  const rgbSplitY = num('rgbSplitY');
-  if (rgbSplitY !== undefined) options.rgbSplitY = clamp(rgbSplitY, -1, 1);
   const screenEntrance = asScreenEntrance(src.screenEntrance);
   if (screenEntrance) options.screenEntrance = screenEntrance;
   const screenFadeEnabled = bool('screenFadeEnabled');

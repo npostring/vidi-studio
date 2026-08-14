@@ -96,6 +96,8 @@ type InspectorWorkspaceProps = {
   infoTermsTitle: string;
   currentYear: number;
   onOpenTermsModal: () => void;
+  changelogTitle: string;
+  onOpenChangelogModal: () => void;
   onExportVideo: () => void;
   isExportReady: boolean;
   isExporting: boolean;
@@ -185,6 +187,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     appVersion,
     infoTermsTitle,
     onOpenTermsModal,
+    changelogTitle,
+    onOpenChangelogModal,
     currentYear,
     onExportVideo,
     isExportReady,
@@ -309,6 +313,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 appVersion={appVersion}
                 infoTermsTitle={infoTermsTitle}
                 onOpenTermsModal={onOpenTermsModal}
+                changelogTitle={changelogTitle}
+                onOpenChangelogModal={onOpenChangelogModal}
                 currentYear={currentYear}
               />
             )}

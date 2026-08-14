@@ -12,6 +12,7 @@ type TrackRowProps = {
   isSolo: boolean;
   muteTitle: string;
   soloTitle: string;
+  dragTitle: string;
   onTrackClick: () => void;
   onDragStart: (e: DragEvent<HTMLDivElement>) => void;
   onDragOver: (e: DragEvent<HTMLDivElement>) => void;
@@ -34,6 +35,7 @@ export function TrackRow({
   isSolo,
   muteTitle,
   soloTitle,
+  dragTitle,
   onTrackClick,
   onDragStart,
   onDragOver,
@@ -55,8 +57,8 @@ export function TrackRow({
         draggable
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
-        title="Drag to reorder"
-        aria-label="Drag to reorder"
+        title={dragTitle}
+        aria-label={dragTitle}
       >
         <svg width="12" height="16" viewBox="0 0 12 16" fill="none" aria-hidden="true">
           {[3, 8].flatMap(x => [3, 8, 13].map(y => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.25" fill="currentColor" />))}

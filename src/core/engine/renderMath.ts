@@ -8,24 +8,10 @@ const easeInOut = (value: number) => value * value * (3 - 2 * value);
 
 export const resolveScreenEntrance = (
   options: Pick<BaseRenderOptions, 'screenEntrance' | 'screenFadeEnabled'>,
-): ScreenEntrance => (
-  options.screenEntrance === 'none'
-  || options.screenEntrance === 'fade'
-  || options.screenEntrance === 'wipe'
-  || options.screenEntrance === 'iris'
-    ? options.screenEntrance
-    : options.screenFadeEnabled ? 'fade' : 'none'
-);
-
-export const getWipePolygon = (width: number, height: number, progress: number) => {
-  const cut = clamp01(progress) * (width + height);
-  if (cut <= width) return [cut, 0, width, 0, width, height, 0, height, 0, cut];
-  return [width, cut - width, width, height, Math.max(0, cut - height), height, 0, cut];
+): ScreenEntrance => {
+  if (options.screenEntrance === 'none' || options.screenFadeEnabled === false) return 'none';
+  return 'fade';
 };
-
-export const getIrisRadius = (width: number, height: number, progress: number) => (
-  Math.hypot(width, height) * 0.5 * clamp01(progress)
-);
 
 export const computeScreenEntrance = (
   time: number,
@@ -33,23 +19,26 @@ export const computeScreenEntrance = (
   introDelay = 0,
   offsetTime = 0,
   entrance: ScreenEntrance = 'none',
+  transitionStartTime = 0,
+  transitionEndTime?: number,
 ) => {
-  if (entrance === 'none') return { alpha: 0, color: 0x000000, wipeProgress: null, irisProgress: null };
+  if (entrance === 'none') return { alpha: 0, color: 0x000000 };
   const videoTime = time + introDelay - offsetTime;
-  const enterProgress = easeInOut(clamp01(videoTime / SCREEN_ENTRANCE_SECONDS));
-  const exitProgress = typeof audioDuration === 'number' && Number.isFinite(audioDuration)
-    ? easeInOut(clamp01((videoTime - (audioDuration + introDelay - SCREEN_ENTRANCE_SECONDS)) / SCREEN_ENTRANCE_SECONDS))
+  const startTime = Math.max(0, Number.isFinite(transitionStartTime) ? transitionStartTime : 0);
+  const fallbackEndTime = typeof audioDuration === 'number' && Number.isFinite(audioDuration)
+    ? audioDuration + introDelay
+    : startTime;
+  const endTime = typeof transitionEndTime === 'number' && Number.isFinite(transitionEndTime) && transitionEndTime > startTime
+    ? transitionEndTime
+    : fallbackEndTime;
+  const enterProgress = easeInOut(clamp01((videoTime - startTime) / SCREEN_ENTRANCE_SECONDS));
+  const exitProgress = endTime > startTime
+    ? easeInOut(clamp01((videoTime - (endTime - SCREEN_ENTRANCE_SECONDS)) / SCREEN_ENTRANCE_SECONDS))
     : 0;
   const alpha = Math.max(1 - enterProgress, exitProgress);
   return {
-    alpha: entrance === 'wipe' || entrance === 'iris' ? 0 : alpha,
+    alpha,
     color: 0x000000,
-    wipeProgress: entrance === 'wipe'
-      ? (exitProgress > 0 ? 1 - exitProgress : enterProgress)
-      : null,
-    irisProgress: entrance === 'iris'
-      ? (exitProgress > 0 ? 1 - exitProgress : enterProgress)
-      : null,
   };
 };
 
@@ -73,7 +62,6 @@ export const resolveTrackMarkerShape = (options: BaseRenderOptions, track: numbe
 };
 
 export const computeCameraReactionStep = (
-  _options: BaseRenderOptions,
   cameraState: CameraState,
   time: number
 ) => {

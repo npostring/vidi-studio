@@ -4,8 +4,11 @@ export type ElementFontOption = {
   value: ElementFontFamily;
   label: string;
   source: 'system' | 'google';
-  supportsJapanese: boolean;
+  category: ElementFontCategory;
 };
+
+export const ELEMENT_FONT_CATEGORIES = ['System', 'Modern', 'Display', 'Serif', 'Japanese', 'Special'] as const;
+export type ElementFontCategory = typeof ELEMENT_FONT_CATEGORIES[number];
 
 const LEGACY_FONT_NAMES: Record<string, string> = {
   clean: 'Space Grotesk',
@@ -13,6 +16,27 @@ const LEGACY_FONT_NAMES: Record<string, string> = {
   serif: 'Noto Serif JP',
   mono: 'IBM Plex Mono',
   display: 'Zen Kaku Gothic New',
+};
+
+// Preserve saved projects that used a removed near-duplicate font.
+const FONT_ALIASES: Record<string, string> = {
+  Figtree: 'Inter',
+  Raleway: 'Montserrat',
+  'DM Sans': 'Inter',
+  Nunito: 'M PLUS Rounded 1c',
+  'Work Sans': 'Open Sans',
+  'Fira Sans': 'Roboto',
+  'Roboto Slab': 'Merriweather',
+  'Source Sans 3': 'Open Sans',
+  'Plus Jakarta Sans': 'Outfit',
+  Rubik: 'Poppins',
+  Sora: 'Space Grotesk',
+  'BIZ UDMincho': 'Noto Serif JP',
+  'JetBrains Mono': 'IBM Plex Mono',
+  'Kosugi Maru': 'M PLUS Rounded 1c',
+  'Hachi Maru Pop': 'Klee One',
+  'Kaisei Decol': 'Noto Serif JP',
+  'Kaisei Opti': 'Noto Serif JP',
 };
 
 const SYSTEM_FONTS = [
@@ -24,85 +48,43 @@ const SYSTEM_FONTS = [
   'Trebuchet MS',
 ];
 
-const GOOGLE_FONTS = [
-  'Abril Fatface',
-  'Anton',
-  'Bebas Neue',
-  'Bungee',
-  'Cinzel',
-  'Cormorant Garamond',
-  'DM Serif Display',
-  'Figtree',
-  'Inter',
-  'League Spartan',
-  'Roboto',
-  'Open Sans',
-  'Lato',
-  'Montserrat',
-  'Poppins',
-  'Raleway',
-  'Oswald',
-  'Merriweather',
-  'Playfair Display',
-  'DM Sans',
-  'Manrope',
-  'Outfit',
-  'Nunito',
-  'Work Sans',
-  'Fira Sans',
-  'Roboto Slab',
-  'Source Sans 3',
-  'Barlow',
-  'Plus Jakarta Sans',
-  'Righteous',
-  'Rubik',
-  'Sora',
-  'Syne',
-  'Unbounded',
-  'IBM Plex Mono',
-  'Space Grotesk',
-  'Noto Sans JP',
-  'Noto Serif JP',
-  'Zen Kaku Gothic New',
-  'JetBrains Mono',
-  'BIZ UDPGothic',
-  'BIZ UDMincho',
-  'Dela Gothic One',
-  'DotGothic16',
-  'Hachi Maru Pop',
-  'Kaisei Decol',
-  'Kaisei Opti',
-  'Klee One',
-  'Kosugi Maru',
-  'M PLUS 1p',
-  'M PLUS Rounded 1c',
-  'Shippori Mincho',
+const GOOGLE_FONT_GROUPS: Array<{ category: Exclude<ElementFontCategory, 'System'>; names: string[] }> = [
+  {
+    category: 'Modern',
+    names: ['Inter', 'Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Outfit', 'Space Grotesk'],
+  },
+  {
+    category: 'Display',
+    names: ['Anton', 'Bebas Neue', 'Oswald', 'League Spartan', 'Barlow', 'Abril Fatface'],
+  },
+  {
+    category: 'Serif',
+    names: ['Merriweather', 'Playfair Display', 'Cormorant Garamond', 'DM Serif Display', 'Cinzel', 'EB Garamond', 'Libre Baskerville'],
+  },
+  {
+    category: 'Japanese',
+    names: ['Noto Sans JP', 'Noto Serif JP', 'Zen Kaku Gothic New', 'Zen Maru Gothic', 'M PLUS 1p', 'M PLUS Rounded 1c', 'BIZ UDPGothic', 'Shippori Mincho', 'Sawarabi Gothic'],
+  },
+  {
+    category: 'Special',
+    names: ['IBM Plex Mono', 'Bungee', 'Righteous', 'Syne', 'Unbounded', 'Dela Gothic One', 'DotGothic16', 'Klee One', 'Yusei Magic'],
+  },
 ];
 
-const JAPANESE_FONTS = new Set([
-  'BIZ UDPGothic',
-  'BIZ UDMincho',
-  'Dela Gothic One',
-  'DotGothic16',
-  'Hachi Maru Pop',
-  'Kaisei Decol',
-  'Kaisei Opti',
-  'Klee One',
-  'Kosugi Maru',
-  'M PLUS 1p',
-  'M PLUS Rounded 1c',
-  'Noto Sans JP',
-  'Noto Serif JP',
-  'Shippori Mincho',
-  'Zen Kaku Gothic New',
-]);
+const GOOGLE_FONTS = GOOGLE_FONT_GROUPS.flatMap(group => group.names);
+
 const UI_FONT_FAMILIES = ['Noto Sans JP', 'IBM Plex Mono'];
 const requestedStylesheetFamilies = new Set(UI_FONT_FAMILIES);
 const stylesheetLoads = new Map<string, Promise<void>>();
 
 export const ELEMENT_FONT_OPTIONS: ElementFontOption[] = [
-  ...SYSTEM_FONTS.map(value => ({ value, label: value, source: 'system' as const, supportsJapanese: false })),
-  ...GOOGLE_FONTS.map(value => ({ value, label: value, source: 'google' as const, supportsJapanese: JAPANESE_FONTS.has(value) })),
+  ...SYSTEM_FONTS.map(value => ({ value, label: value, source: 'system' as const, category: 'System' as const })),
+  ...GOOGLE_FONT_GROUPS.flatMap(group => group.names.map(value => ({
+    value,
+    label: value,
+    source: 'google' as const,
+    category: group.category,
+  }))),
 ];
 
 export const isGoogleFontFamily = (family: string | undefined) => (
@@ -156,11 +138,13 @@ export const ensureGoogleFontStylesheet = (families: Array<string | undefined>) 
 
 export const isElementFontFamily = (value: unknown): value is ElementFontFamily => (
   typeof value === 'string'
-  && (value in LEGACY_FONT_NAMES || ELEMENT_FONT_OPTIONS.some(option => option.value === value))
+  && (value in LEGACY_FONT_NAMES || value in FONT_ALIASES || ELEMENT_FONT_OPTIONS.some(option => option.value === value))
 );
 
 export const getElementFontName = (family: ElementFontFamily = 'clean') => (
-  LEGACY_FONT_NAMES[family] ?? (isElementFontFamily(family) ? family : LEGACY_FONT_NAMES.clean)
+  LEGACY_FONT_NAMES[family]
+    ?? FONT_ALIASES[family]
+    ?? (isElementFontFamily(family) ? family : LEGACY_FONT_NAMES.clean)
 );
 
 export const getElementFontOption = (family: ElementFontFamily = 'clean') => {

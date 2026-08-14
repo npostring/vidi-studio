@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { isPlaybackAbortError } from '../core/audio/audioContextUtils';
+import { clampToPlaybackRange, getRangeGain, type PlaybackRange } from '../core/audio/audioFade';
 
 type PlayHint = { playing: boolean; key: number } | null;
 type SeekHint = { dir: 'fwd' | 'bwd'; amount: number; key: number } | null;
@@ -14,6 +15,7 @@ type UsePlaybackTransportArgs = {
   audioRef: MutableRefObject<HTMLAudioElement | null>;
   audioCtxRef: MutableRefObject<AudioContext | null>;
   audioGainRef: MutableRefObject<GainNode | null>;
+  playbackRangeRef: MutableRefObject<PlaybackRange>;
   audioDurationRef: MutableRefObject<number>;
   introDelayRef: MutableRefObject<number>;
   videoTimeRef: MutableRefObject<number>;
@@ -44,6 +46,7 @@ export const usePlaybackTransport = ({
   audioRef,
   audioCtxRef,
   audioGainRef,
+  playbackRangeRef,
   audioDurationRef,
   introDelayRef,
   videoTimeRef,
@@ -64,6 +67,12 @@ export const usePlaybackTransport = ({
   playbackBlockedText,
   previewClickDelayMs,
 }: UsePlaybackTransportArgs) => {
+  const updateAudioGain = useCallback((videoTime = videoTimeRef.current) => {
+    if (!audioGainRef.current) return;
+    const baseGain = isMuted ? 0 : volume;
+    audioGainRef.current.gain.value = getRangeGain(videoTime, playbackRangeRef.current, baseGain);
+  }, [audioGainRef, isMuted, playbackRangeRef, videoTimeRef, volume]);
+
   const showPlayHint = useCallback((playing: boolean) => {
     if (playHintTimerRef.current) window.clearTimeout(playHintTimerRef.current);
     setPlayHint({ playing, key: Date.now() });
@@ -88,7 +97,17 @@ export const usePlaybackTransport = ({
       });
     }
     const delay = introDelayRef.current;
-    const vt = videoTimeRef.current;
+    const range = playbackRangeRef.current;
+    const hasRange = range.end > range.start;
+    const currentTime = videoTimeRef.current;
+    const vt = hasRange
+      ? (currentTime < range.start || currentTime >= range.end
+        ? range.start
+        : clampToPlaybackRange(currentTime, range))
+      : currentTime;
+    videoTimeRef.current = vt;
+    setCurrentTime(vt);
+    updateAudioGain(vt);
     if (vt < delay) {
       isIntroPhaseRef.current = true;
       introStartWallRef.current = performance.now() - vt * 1000;
@@ -113,11 +132,14 @@ export const usePlaybackTransport = ({
     introStartWallRef,
     isIntroPhaseRef,
     isPlaying,
+    playbackRangeRef,
     playbackBlockedText,
     setIsPlaying,
+    setCurrentTime,
     reportError,
     setStatusMessage,
     showPlayHint,
+    updateAudioGain,
     videoTimeRef,
   ]);
 
@@ -159,8 +181,8 @@ export const usePlaybackTransport = ({
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = 1;
-    if (audioGainRef.current) audioGainRef.current.gain.value = isMuted ? 0 : volume;
-  }, [audioGainRef, audioRef, isMuted, volume]);
+    updateAudioGain();
+  }, [audioRef, updateAudioGain]);
 
   const seekToVideoTime = useCallback((target: number) => {
     if (!audioRef.current) return;
@@ -170,9 +192,11 @@ export const usePlaybackTransport = ({
       ? audio.duration
       : audioDurationRef.current;
     const totalDur = Math.max(0, liveAudioDur + delay);
-    const t = Math.max(0, Math.min(totalDur, target));
+    const boundedTarget = Math.max(0, Math.min(totalDur, target));
+    const t = Math.min(totalDur, clampToPlaybackRange(boundedTarget, playbackRangeRef.current));
     videoTimeRef.current = t;
     setCurrentTime(t);
+    updateAudioGain(t);
     if (t < delay) {
       audio.pause();
       audio.currentTime = 0;
@@ -201,8 +225,10 @@ export const usePlaybackTransport = ({
     introStartWallRef,
     isIntroPhaseRef,
     isPlayingRef,
+    playbackRangeRef,
     reportError,
     setCurrentTime,
+    updateAudioGain,
     videoTimeRef,
   ]);
 

@@ -1,9 +1,10 @@
-import type { ChangeEvent, MutableRefObject, ReactNode } from 'react';
+import { useState, type ChangeEvent, type MutableRefObject, type ReactNode } from 'react';
 import type { MarkerShape, NoteAnimationStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
 import { ColorPalette } from './ColorPalette';
 import { AnchoredColorPopup } from './AnchoredColorPopup';
 import { NumberScrubber } from './NumberScrubber';
+import { SectionIcon } from './SectionIcon';
 
 type StyleTabContentProps = {
   tip: (en: string, ja: string) => string;
@@ -99,13 +100,13 @@ export function StyleTabContent({
   const brushLine = options.noteLineStyle === 'brush';
   const hasBrushTrack = Object.values(options.trackLineStyles ?? {}).some(style => style === 'brush');
   const roundedDisabled = brushLine || hasBrushTrack;
-  const advancedEnabled = options.noteAdvancedEnabled === true;
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
     <>
       <section className="inspector-section">
         <button className="inspector-section-head" title={tip('Note style settings', 'ノートスタイルを設定します')} onClick={() => toggleSection('style_appearance')}>
-          <span>Note</span><span>{sectionOpen.style_appearance ? '−' : '+'}</span>
+          <span className="panel-heading-label"><SectionIcon name="note" />Note</span><span>{sectionOpen.style_appearance ? '−' : '+'}</span>
         </button>
         {sectionOpen.style_appearance && (
           <div className="inspector-section-body">
@@ -222,19 +223,21 @@ export function StyleTabContent({
                   previewScrubOption({ noteRoundness: next });
                   commitScrubOption({ noteRoundness: next });
                 }}
-                aria-label="Toggle roundness"
+                aria-label={tip('Toggle roundness', '角の丸みのオン／オフ')}
                 aria-pressed={!roundedDisabled && liveRoundness >= 0.5}
               >
                 <span className="ui-switch-track" />
                 <span className="ui-switch-thumb" />
               </button>
             </div>
-            <div className="inspector-field inspector-field--row">
+            <div className="inspector-field inspector-field--row note-advanced-spacing">
               <span className="inspector-label" title={tip('Apply color to all tracks', '全トラックに色を適用します。')}>All Track Color</span>
               <div className="all-track-color-wrap" ref={allTrackColorControlRef}>
                 <button
                   className="track-color-circle"
                   style={{ background: toHexColor(allTrackColorSwatch) }}
+                  title={tip('Change all track color', '全トラックの色を変更')}
+                  aria-label={tip('Change all track color', '全トラックの色を変更')}
                   onClick={() => {
                     const next = !allTrackColorPickerOpen;
                     setAllTrackColorPickerOpen(next);
@@ -244,6 +247,7 @@ export function StyleTabContent({
                 {allTrackColorPickerOpen && (
                   <AnchoredColorPopup anchorRef={allTrackColorControlRef} className="all-track-color-popup">
                     <ColorPalette
+                      tip={tip}
                       palette={colorPickerPalette}
                       currentColor={allTrackColorSwatch}
                       customColorSlots={customColorSlots}
@@ -259,19 +263,23 @@ export function StyleTabContent({
                 )}
               </div>
             </div>
-            <div className="inspector-field inspector-field--row">
-              <span className="inspector-label" title={tip('Advanced note settings', '上級者向けのノート設定')}>Advanced</span>
+            <div className="inspector-field inspector-field--row note-advanced-spacing">
+              <span
+                className="inspector-label"
+                title={tip('Advanced note settings', '上級者向けのノート設定')}
+              >Advanced</span>
               <button
-                className={`ui-switch${advancedEnabled ? ' on' : ''}`}
-                onClick={() => setOptions(prev => ({ ...prev, noteAdvancedEnabled: !advancedEnabled }))}
-                aria-label="Toggle advanced note settings"
-                aria-pressed={advancedEnabled}
+                className="inspector-expand-btn"
+                type="button"
+                title={tip('Advanced note settings', '上級者向けのノート設定')}
+                aria-label={tip('Advanced', 'Advanced')}
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen(open => !open)}
               >
-                <span className="ui-switch-track" />
-                <span className="ui-switch-thumb" />
+                <span aria-hidden="true">{advancedOpen ? '−' : '+'}</span>
               </button>
             </div>
-            {advancedEnabled && (
+            {advancedOpen && (
               <div className="inspector-subgroup">
                 <NumberScrubber
                   label="Center Position"
@@ -350,18 +358,20 @@ export function StyleTabContent({
 
       <section className="inspector-section">
         <button className="inspector-section-head" title={tip('Background settings', '背景を設定します')} onClick={() => toggleSection('style_background')}>
-          <span>Background</span><span>{sectionOpen.style_background ? '−' : '+'}</span>
+          <span className="panel-heading-label"><SectionIcon name="background" />Background</span><span>{sectionOpen.style_background ? '−' : '+'}</span>
         </button>
         {sectionOpen.style_background && (
           <div className="inspector-section-body">
             <div className="inspector-field inspector-field--row">
               <span className="inspector-label" title={tip('Background color', '背景色を設定します。')}>Color</span>
               <div className="setting-ctrl" ref={bgColorControlRef}>
-                <button
-                  className={`bg-tile bg-tile--round${hasBackgroundImage ? ' disabled' : ''}`}
-                  style={{ background: toHexColor(options.backgroundColor) }}
-                  disabled={hasBackgroundImage}
-                  onClick={e => {
+                  <button
+                    className={`bg-tile bg-tile--round${hasBackgroundImage ? ' disabled' : ''}`}
+                    style={{ background: toHexColor(options.backgroundColor) }}
+                    disabled={hasBackgroundImage}
+                    title={hasBackgroundImage ? tip('Remove the background image to edit the color.', '背景画像を削除すると色を編集できます。') : tip('Change background color', '背景色を変更')}
+                    aria-label={tip('Change background color', '背景色を変更')}
+                    onClick={e => {
                     e.stopPropagation();
                     if (hasBackgroundImage) return;
                     const next = !bgPickerOpen;
@@ -372,6 +382,7 @@ export function StyleTabContent({
                 {bgPickerOpen && (
                   <AnchoredColorPopup anchorRef={bgColorControlRef} className="color-popup">
                     <ColorPalette
+                      tip={tip}
                       palette={bgPalette}
                       currentColor={options.backgroundColor}
                       customColorSlots={customColorSlots}
@@ -444,7 +455,7 @@ export function StyleTabContent({
               <button
                 className={`ui-switch${options.showPlayheadLine ? ' on' : ''}`}
                 onClick={() => setOptions(prev => ({ ...prev, showPlayheadLine: !prev.showPlayheadLine }))}
-                aria-label="Toggle playhead"
+                  aria-label={tip('Toggle playhead', 'プレイヘッドのオン／オフ')}
                 aria-pressed={options.showPlayheadLine}
               >
                 <span className="ui-switch-track" />
@@ -459,6 +470,8 @@ export function StyleTabContent({
                     <button
                       className={`settings-color-dot-btn${playheadColorPickerOpen ? ' active' : ''}`}
                       style={{ background: toHexColor(options.playheadColor ?? 0xffffff) }}
+                      title={tip('Change playhead color', 'プレイヘッドの色を変更')}
+                      aria-label={tip('Change playhead color', 'プレイヘッドの色を変更')}
                       onClick={e => {
                         e.stopPropagation();
                         const next = !playheadColorPickerOpen;
@@ -469,6 +482,7 @@ export function StyleTabContent({
                     {playheadColorPickerOpen && (
                       <AnchoredColorPopup anchorRef={playheadColorControlRef} className="color-popup">
                         <ColorPalette
+                          tip={tip}
                           palette={colorPickerPalette}
                           currentColor={options.playheadColor ?? 0xffffff}
                           customColorSlots={customColorSlots}

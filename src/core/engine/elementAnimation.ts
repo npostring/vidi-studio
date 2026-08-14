@@ -7,12 +7,6 @@ export const ELEMENT_ENTRANCE_OPTIONS: Array<{ value: ElementEntrance; label: st
   { value: 'scale', label: 'Scale' },
 ];
 
-export type ElementAnimationState = {
-  key: string;
-  changedAt: number;
-  visible: boolean;
-};
-
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const easeInOutCubic = (value: number) => (
   value < 0.5
@@ -24,33 +18,35 @@ export const ELEMENT_EXIT_START_SECONDS = 2;
 export const ELEMENT_EXIT_SECONDS = 0.75;
 
 export const getElementAnimation = (
-  state: ElementAnimationState,
-  key: string,
-  visible: boolean,
+  active: boolean,
   time: number,
+  endTime: number | undefined,
   entrance: ElementEntrance = 'fade',
 ) => {
-  if (state.key !== key || state.visible !== visible || time < state.changedAt) {
-    state.key = key;
-    state.changedAt = time;
-    state.visible = visible;
+  if (!active || (typeof endTime === 'number' && time >= endTime)) {
+    return { opacity: 0, offsetY: 0, scale: 1 };
   }
-  const rawProgress = clamp01(Math.max(0, time - state.changedAt) / (visible ? ELEMENT_ENTER_SECONDS : ELEMENT_EXIT_SECONDS));
-  const progress = easeInOutCubic(rawProgress);
-  if (entrance === 'none') return { opacity: visible ? 1 : 0, offsetY: 0, scale: 1 };
+  if (entrance === 'none') return { opacity: 1, offsetY: 0, scale: 1 };
+
+  const enterProgress = easeInOutCubic(clamp01(Math.max(0, time) / ELEMENT_ENTER_SECONDS));
+  const exitProgress = typeof endTime === 'number'
+    ? easeInOutCubic(clamp01((time - (endTime - ELEMENT_EXIT_START_SECONDS)) / ELEMENT_EXIT_SECONDS))
+    : 0;
+  const exiting = exitProgress > 0;
+  const opacity = enterProgress * (1 - exitProgress);
   if (entrance === 'slide') {
     return {
-      opacity: visible ? progress : 1 - progress,
-      offsetY: visible ? (1 - progress) * 18 : progress * 18,
+      opacity,
+      offsetY: exiting ? exitProgress * 18 : (1 - enterProgress) * 18,
       scale: 1,
     };
   }
   if (entrance === 'scale') {
     return {
-      opacity: visible ? progress : 1 - progress,
+      opacity,
       offsetY: 0,
-      scale: visible ? 0.92 + progress * 0.08 : 1 - progress * 0.08,
+      scale: exiting ? 1 - exitProgress * 0.08 : 0.92 + enterProgress * 0.08,
     };
   }
-  return { opacity: visible ? progress : 1 - progress, offsetY: 0, scale: 1 };
+  return { opacity, offsetY: 0, scale: 1 };
 };

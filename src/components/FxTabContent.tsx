@@ -1,9 +1,10 @@
 import type { MutableRefObject, ReactNode } from 'react';
-import { isAmbientEnabled, resolveAmbientMode, type AmbientMode, type CameraFisheyeMode, type PreviewRenderOptions, type ScreenEntrance } from '../core/engine/renderOptions';
+import { isAmbientEnabled, resolveAmbientMode, type AmbientMode, type CameraFisheyeMode, type PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
 import { ColorPalette } from './ColorPalette';
 import { AnchoredColorPopup } from './AnchoredColorPopup';
 import { NumberScrubber } from './NumberScrubber';
+import { SectionIcon } from './SectionIcon';
 
 type TrackListItem = {
   index: number;
@@ -81,6 +82,7 @@ export function FxTabContent({
 }: FxTabContentProps) {
   const particleMode = resolveAmbientMode(options);
   const particlesEnabled = isAmbientEnabled(options);
+  const transitionEnabled = options.screenEntrance !== 'none' && options.screenFadeEnabled !== false;
 
   const setParticleMode = (mode: AmbientMode) => {
     setOptions(prev => ({ ...prev, ambientMode: mode }));
@@ -90,33 +92,16 @@ export function FxTabContent({
     <>
     <section className="inspector-section">
       <button className="inspector-section-head" title={tip('Post-processing effects', 'ポストエフェクトを設定します')} onClick={() => toggleSection('fx_post')}>
-        <span>Post</span><span>{sectionOpen.fx_post ? '−' : '+'}</span>
+        <span className="panel-heading-label"><SectionIcon name="post" />Post</span><span>{sectionOpen.fx_post ? '−' : '+'}</span>
       </button>
       {sectionOpen.fx_post && (
         <div className="inspector-section-body">
-          <div className="inspector-field inspector-field--row">
-            <span className="inspector-label" title={tip('Animates the beginning and end of the whole video.', '動画全体の始まりと終わりを演出します。')}>Entrance</span>
-            <select
-              className="inspector-select"
-              value={options.screenEntrance ?? (options.screenFadeEnabled ? 'fade' : 'none')}
-              onChange={e => setOptions(prev => ({
-                ...prev,
-                screenEntrance: e.target.value as ScreenEntrance,
-                screenFadeEnabled: e.target.value === 'fade',
-              }))}
-            >
-              <option value="none">None</option>
-              <option value="fade">Fade</option>
-              <option value="wipe">Wipe</option>
-              <option value="iris">Iris</option>
-            </select>
-          </div>
           <div className="inspector-field inspector-field--row">
             <span className="inspector-label" title={tip('Adjusts the overall brightness and color intensity.', '画面全体の明るさ・色の強さを調整します。')}>Color Grade</span>
             <button
               className={`ui-switch${options.colorGradeEnabled ? ' on' : ''}`}
               onClick={() => setOptions(prev => ({ ...prev, colorGradeEnabled: !prev.colorGradeEnabled }))}
-              aria-label="Toggle color grade"
+              aria-label={tip('Toggle color grade', 'カラーグレードのオン／オフ')}
               aria-pressed={options.colorGradeEnabled}
             >
               <span className="ui-switch-track" />
@@ -154,45 +139,32 @@ export function FxTabContent({
             </div>
           )}
           <div className="inspector-field inspector-field--row">
-            <span className="inspector-label" title={tip('Separates red and blue channels for a chromatic edge.', '赤と青の色チャンネルをずらして色収差を作ります。')}>RGB Split</span>
+            <span className="inspector-label" title={tip('Animates the beginning and end of the locator range.', 'ロケーター範囲の始まりと終わりを演出します。')}>Transition</span>
             <button
-              className={`ui-switch${options.rgbSplitEnabled ? ' on' : ''}`}
-              onClick={() => setOptions(prev => ({ ...prev, rgbSplitEnabled: !prev.rgbSplitEnabled }))}
-              aria-label="Toggle RGB split"
-              aria-pressed={options.rgbSplitEnabled}
+              className={`ui-switch${transitionEnabled ? ' on' : ''}`}
+              onClick={() => setOptions(prev => ({
+                ...prev,
+                screenEntrance: prev.screenEntrance === 'none' || !prev.screenEntrance ? 'fade' : prev.screenEntrance,
+                screenFadeEnabled: !transitionEnabled,
+              }))}
+              aria-label={tip('Toggle transition', 'トランジションのオン／オフ')}
+              aria-pressed={transitionEnabled}
             >
               <span className="ui-switch-track" />
               <span className="ui-switch-thumb" />
             </button>
           </div>
-          {options.rgbSplitEnabled && (
+          {transitionEnabled && (
             <div className="inspector-subgroup">
-              <NumberScrubber
-                label="Horizontal"
-                tooltip={tip('Controls the horizontal color channel offset.', '水平方向の色チャンネルのずれ幅を調整します。')}
-                value={options.rgbSplitX ?? 0.35}
-                min={0}
-                max={1}
-                step={0.01}
-                digits={2}
-                defaultValue={0.35}
-                compact
-                onPreview={next => setOptions(prev => ({ ...prev, rgbSplitX: next }))}
-                onCommit={next => setOptions(prev => ({ ...prev, rgbSplitX: next }))}
-              />
-              <NumberScrubber
-                label="Vertical"
-                tooltip={tip('Controls the vertical color channel offset.', '垂直方向の色チャンネルのずれ幅を調整します。')}
-                value={options.rgbSplitY ?? 0}
-                min={-1}
-                max={1}
-                step={0.01}
-                digits={2}
-                defaultValue={0}
-                compact
-                onPreview={next => setOptions(prev => ({ ...prev, rgbSplitY: next }))}
-                onCommit={next => setOptions(prev => ({ ...prev, rgbSplitY: next }))}
-              />
+              <div className="inspector-field inspector-field--row">
+                <span className="inspector-label" title={tip('Selects the transition style.', 'トランジションの種類を選択します。')}>Mode</span>
+                <select
+                  className="inspector-select"
+                  defaultValue="fade"
+                >
+                  <option value="fade">Fade</option>
+                </select>
+              </div>
             </div>
           )}
           <div className="post-effect post-effect--bloom">
@@ -201,7 +173,7 @@ export function FxTabContent({
             <button
               className={`ui-switch${options.bloomEnabled ? ' on' : ''}`}
               onClick={() => setOptions(prev => ({ ...prev, bloomEnabled: !prev.bloomEnabled }))}
-              aria-label="Toggle bloom"
+              aria-label={tip('Toggle bloom', 'ブルームのオン／オフ')}
               aria-pressed={options.bloomEnabled}
             >
               <span className="ui-switch-track" />
@@ -244,7 +216,7 @@ export function FxTabContent({
     </section>
     <section className="inspector-section">
       <button className="inspector-section-head" title={tip('Camera effects', 'カメラエフェクトを設定します')} onClick={() => toggleSection('fx_camera')}>
-        <span>Camera</span><span>{sectionOpen.fx_camera ? '−' : '+'}</span>
+        <span className="panel-heading-label"><SectionIcon name="camera" />Camera</span><span>{sectionOpen.fx_camera ? '−' : '+'}</span>
       </button>
       {sectionOpen.fx_camera && (
         <div className="inspector-section-body">
@@ -261,7 +233,7 @@ export function FxTabContent({
                     : trackOrder[0])
                   : prev.cameraReactionSourceTrack,
               }))}
-              aria-label="Toggle camera shake"
+              aria-label={tip('Toggle camera shake', 'カメラシェイクのオン／オフ')}
               aria-pressed={options.cameraReactionEnabled}
             >
               <span className="ui-switch-track" />
@@ -273,7 +245,7 @@ export function FxTabContent({
               <div className="inspector-field inspector-field--row">
                 <span className="inspector-label" title={tip('Uses this track to trigger camera movement.', 'このトラックの音でカメラを動かします。')}>Source Track</span>
                 <select
-                  className="inspector-select"
+                  className="inspector-select track-source-select"
                   value={liveCameraReactionSourceTrack ?? trackOrder[0] ?? -1}
                   onChange={e => {
                     const next = Number.parseInt(e.target.value, 10);
@@ -322,7 +294,7 @@ export function FxTabContent({
             <button
               className={`ui-switch${options.cameraFisheyeEnabled ? ' on' : ''}`}
               onClick={() => setOptions(prev => ({ ...prev, cameraFisheyeEnabled: !prev.cameraFisheyeEnabled }))}
-              aria-label="Toggle fisheye"
+              aria-label={tip('Toggle fisheye', '魚眼のオン／オフ')}
               aria-pressed={options.cameraFisheyeEnabled}
             >
               <span className="ui-switch-track" />
@@ -362,13 +334,13 @@ export function FxTabContent({
     </section>
     <section className="inspector-section">
       <button className="inspector-section-head" title={tip('Particle effects', 'パーティクルエフェクトを設定します')} onClick={() => toggleSection('fx_ambient')}>
-        <span>Particles</span><span>{sectionOpen.fx_ambient ? '−' : '+'}</span>
+        <span className="panel-heading-label"><SectionIcon name="particles" />Particles</span><span>{sectionOpen.fx_ambient ? '−' : '+'}</span>
       </button>
       {sectionOpen.fx_ambient && (
         <div className="inspector-section-body">
           <div className="particle-effects-body">
           <div className="inspector-field inspector-field--row">
-            <span className="inspector-label inspector-label--nowrap" title={tip('Adds particles to the background.', '背景にパーティクルを追加します。')}>Enable</span>
+            <span className="inspector-label inspector-label--nowrap" title={tip('Turns particles on or off.', 'パーティクルのオン／オフを切り替えます。')}>On/Off</span>
             <button
               className={`ui-switch${particlesEnabled ? ' on' : ''}`}
               onClick={() => setOptions(prev => ({
@@ -377,7 +349,7 @@ export function FxTabContent({
                 ambientSparklesEnabled: false,
                 ambientCometsEnabled: false,
               }))}
-              aria-label="Toggle particles"
+              aria-label={tip('Toggle particles', 'パーティクルのオン／オフ')}
               aria-pressed={particlesEnabled}
             >
               <span className="ui-switch-track" />
@@ -386,7 +358,7 @@ export function FxTabContent({
           </div>
           {particlesEnabled && (
             <div className="inspector-field inspector-field--row">
-              <span className="inspector-label">Mode</span>
+                <span className="inspector-label" title={tip('Selects the particle style.', 'パーティクルの種類を選択します。')}>Mode</span>
               <select
                 className="inspector-select"
                 value={particleMode}
@@ -502,6 +474,7 @@ export function FxTabContent({
                 {particleColorPickerOpen && (
                   <AnchoredColorPopup anchorRef={particleColorControlRef} className="color-popup">
                     <ColorPalette
+                      tip={tip}
                       palette={colorPickerPalette}
                       currentColor={options.ambientParticleColor ?? 0xffffff}
                       customColorSlots={customColorSlots}

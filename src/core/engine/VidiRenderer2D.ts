@@ -1,7 +1,7 @@
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, computeScreenEntrance, getIrisRadius, getWipePolygon, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
+import { computeCameraReactionStep, computeScreenEntrance, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
@@ -9,7 +9,7 @@ import { easeOutExpo, hash01 } from './mathUtils';
 import { detectChordAtTime, NO_CHORD_LABEL } from './chordDetection';
 import { getTitlePlacement } from './elementLayout';
 import { getElementFontFamily } from './elementFonts';
-import { ELEMENT_EXIT_START_SECONDS, getElementAnimation, type ElementAnimationState } from './elementAnimation';
+import { getElementAnimation } from './elementAnimation';
 import { getInterpolated, getTrackAutomation, type AutomationEvent } from './shared-logic';
 import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type ExportRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath } from './shared-logic';
@@ -85,7 +85,6 @@ export class VidiRenderer2D {
     private postCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
     private postW = 0;
     private postH = 0;
-    private postOutput: ImageData | null = null;
     private fisheyeCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
     private fisheyeCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
     private fisheyeW = 0;
@@ -117,7 +116,6 @@ export class VidiRenderer2D {
     private lastChordDetectedTime: number | null = null;
     private lastChordSource: MidiRenderData | null = null;
     private lastChordTrackKey = '';
-    private titleAnimationState: ElementAnimationState = { key: '', changedAt: 0, visible: false };
     private titleDisplayText = '';
     private ambientParticles: Array<{
         resetCount: number;
@@ -181,13 +179,13 @@ export class VidiRenderer2D {
         };
         const titleText = (this.options.titleText ?? '').split(/\r?\n/).slice(0, 2).join('\n');
         const titleEndTime = audioDuration ?? midiData.duration;
-        const titleVisible = titleText.trim().length > 0
-            && (typeof titleEndTime !== 'number' || time < titleEndTime - ELEMENT_EXIT_START_SECONDS);
-        const titleAnimation = getElementAnimation(this.titleAnimationState, titleText, titleVisible, time, this.options.titleEntrance);
-        if (titleVisible) this.titleDisplayText = titleText;
-        if (titleAnimation.opacity <= 0.001) this.titleDisplayText = titleVisible ? titleText : '';
-        draw(this.titleDisplayText, this.options.titlePosition ?? 'top-center', `600 ${this.options.titleSize ?? 50}px ${getElementFontFamily(this.options.titleFontFamily)}`, this.toHex(this.options.titleColor ?? 0xffffff), titleAnimation);
+        const titleEnabled = this.options.titleEnabled ?? titleText.trim().length > 0;
+        const titleActive = titleEnabled && titleText.trim().length > 0;
+        const titleAnimation = getElementAnimation(titleActive, time, titleEndTime, this.options.titleEntrance);
+        this.titleDisplayText = titleActive ? titleText : '';
+        draw(this.titleDisplayText, this.options.titlePosition ?? 'top-center', `600 ${this.options.titleSize ?? 40}px ${getElementFontFamily(this.options.titleFontFamily)}`, this.toHex(this.options.titleColor ?? 0xffffff), titleAnimation);
         const chordTrackIds = new Set(this.options.chordTrackIds ?? []);
+        const chordEnabled = this.options.chordEnabled ?? chordTrackIds.size > 0;
         const chordTrackKey = [...chordTrackIds].sort((a, b) => a - b).join(',');
         if (this.lastChordSource !== midiData || this.lastChordTrackKey !== chordTrackKey) {
             this.lastChordName = null;
@@ -195,7 +193,7 @@ export class VidiRenderer2D {
         }
         this.lastChordSource = midiData;
         this.lastChordTrackKey = chordTrackKey;
-        const detectedChord = chordTrackIds.size > 0
+        const detectedChord = chordEnabled && chordTrackIds.size > 0
             ? detectChordAtTime(
                 midiData.notes,
                 time,
@@ -209,7 +207,7 @@ export class VidiRenderer2D {
         if (detectedChord) {
             this.lastChordName = detectedChord.name;
             this.lastChordDetectedTime = time;
-        } else if (chordTrackIds.size === 0) {
+        } else if (!chordEnabled || chordTrackIds.size === 0) {
             this.lastChordName = null;
             this.lastChordDetectedTime = null;
         }
@@ -218,17 +216,17 @@ export class VidiRenderer2D {
             && time - this.lastChordDetectedTime <= CHORD_HOLD_SECONDS
             ? this.lastChordName
             : null;
-        const chord = detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null);
+        const chord = chordEnabled ? detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null) : null;
         const chordComponents = detectedChord?.components ?? '';
         const titlePosition = this.options.titlePosition ?? 'top-center';
         const chordPosition = this.options.chordPosition ?? 'bottom-center';
         const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
-            ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 50) - 12 : (this.options.titleSize ?? 50) + 12
+            ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 40) - 12 : (this.options.titleSize ?? 40) + 12
             : 0;
-        const componentSize = Math.max(14, (this.options.chordSize ?? 50) * 0.34);
-        const componentOffsetY = chordPosition.startsWith('bottom') ? 0 : (this.options.chordSize ?? 50) + 8;
+        const componentSize = Math.max(14, (this.options.chordSize ?? 40) * 0.34);
+        const componentOffsetY = chordPosition.startsWith('bottom') ? 0 : (this.options.chordSize ?? 40) + 8;
         const chordCodeOffsetY = chordPosition.startsWith('bottom') ? chordOffsetY - componentSize - 8 : chordOffsetY;
-        draw(chord ?? '', chordPosition, `600 ${this.options.chordSize ?? 50}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chord === null ? 0 : 1, offsetY: chordCodeOffsetY, scale: 1 });
+        draw(chord ?? '', chordPosition, `600 ${this.options.chordSize ?? 40}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chord === null ? 0 : 1, offsetY: chordCodeOffsetY, scale: 1 });
         draw(chordComponents, chordPosition, `500 ${componentSize}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chordComponents ? 0.78 : 0, offsetY: chordPosition.startsWith('bottom') ? chordOffsetY : chordOffsetY + componentOffsetY, scale: 1 });
     }
 
@@ -248,7 +246,7 @@ export class VidiRenderer2D {
     }
 
     private updateCameraReaction(time: number) {
-        return computeCameraReactionStep(this.options, this.cameraState, time);
+        return computeCameraReactionStep(this.cameraState, time);
     }
 
     private triggerCameraReaction(track: number, eventSeed: number, forced = false) {
@@ -481,8 +479,6 @@ export class VidiRenderer2D {
             ctx.fill();
         }
         ctx.restore();
-        this.renderAmbientSparkles(ctx, time, width, height);
-        this.renderAmbientComets(ctx, time, width, height);
     }
 
     private resetBuckets() {
@@ -619,11 +615,10 @@ export class VidiRenderer2D {
 
     private applyPostEffects(source: CanvasImageSource, width: number, height: number): CanvasImageSource {
         let processed = source;
-        if (this.options.colorGradeEnabled || this.options.rgbSplitEnabled) {
+        if (this.options.colorGradeEnabled) {
         if (!this.postCanvas || !this.postCtx || this.postW !== width || this.postH !== height) {
             this.postW = width;
             this.postH = height;
-            this.postOutput = null;
             if (typeof OffscreenCanvas !== 'undefined') {
                 this.postCanvas = new OffscreenCanvas(width, height);
             } else {
@@ -649,32 +644,6 @@ export class VidiRenderer2D {
             : 'none';
         pctx.drawImage(processed, 0, 0, width, height);
         pctx.filter = 'none';
-        if (this.options.rgbSplitEnabled) {
-            const xAmount = Math.max(0, Math.min(1, this.options.rgbSplitX ?? 0.35));
-            const yAmount = Math.max(-1, Math.min(1, this.options.rgbSplitY ?? 0));
-            const maxOffset = Math.max(1, Math.round(Math.min(width, height) * 0.012));
-            const xOffset = Math.round(maxOffset * xAmount);
-            const yOffset = Math.round(maxOffset * yAmount);
-            const input = pctx.getImageData(0, 0, width, height);
-            const output = this.postOutput ?? pctx.createImageData(width, height);
-            this.postOutput = output;
-            for (let y = 0; y < height; y++) {
-                for (let x = 0; x < width; x++) {
-                    const index = (y * width + x) * 4;
-                    const redX = Math.max(0, Math.min(width - 1, x + xOffset));
-                    const redY = Math.max(0, Math.min(height - 1, y + yOffset));
-                    const blueX = Math.max(0, Math.min(width - 1, x - xOffset));
-                    const blueY = Math.max(0, Math.min(height - 1, y - yOffset));
-                    const redIndex = (redY * width + redX) * 4;
-                    const blueIndex = (blueY * width + blueX) * 4;
-                    output.data[index] = input.data[redIndex];
-                    output.data[index + 1] = input.data[index + 1];
-                    output.data[index + 2] = input.data[blueIndex + 2];
-                    output.data[index + 3] = input.data[index + 3];
-                }
-            }
-            pctx.putImageData(output, 0, 0);
-        }
         pctx.restore();
         processed = this.postCanvas as CanvasImageSource;
         }
@@ -775,6 +744,8 @@ export class VidiRenderer2D {
         midiData: MidiRenderData,
         audioDuration?: number,
         isPlaying = true,
+        transitionStartTime = 0,
+        transitionEndTime?: number,
     ) {
         const physWidth = this.options.width ?? 1280;
         const physHeight = this.options.height ?? 720;
@@ -794,6 +765,8 @@ export class VidiRenderer2D {
             this.options.introDelay,
             this.options.offsetTime,
             resolveScreenEntrance(this.options),
+            transitionStartTime,
+            transitionEndTime,
         );
 
         // Reset state before clearing to ensure absolute overwrite
@@ -862,15 +835,14 @@ export class VidiRenderer2D {
 
             // 3. Piano Roll
             if (midiData && midiData.notes) {
-                const advancedEnabled = this.options.noteAdvancedEnabled === true;
-                const reactionX = width * Math.max(0, Math.min(1, advancedEnabled ? (this.options.noteReactionPosition ?? 0.5) : 0.5));
+                const reactionX = width * Math.max(0, Math.min(1, this.options.noteReactionPosition ?? 0.5));
                 const pMin = this.options.pitchMin ?? midiData.pitchMin ?? 0;
                 const pMax = this.options.pitchMax ?? midiData.pitchMax ?? 127;
                 const pitchRange = Math.max(1, pMax - pMin + 1);
                 const verticalMarkerScale = computeMarkerVerticalScale(pitchRange);
                 const SEMITONE = height / pitchRange;
                 const noteScale = 24 / pitchRange;
-                const noteThickness = advancedEnabled ? Math.max(0.25, Math.min(3, this.options.noteThickness ?? 1)) : 1;
+                const noteThickness = Math.max(0.25, Math.min(3, this.options.noteThickness ?? 1));
                 const baseNoteH = (this.options.noteHeight ?? 10) * noteScale * noteThickness;
                 const markerBaseNoteH = (this.options.noteHeight ?? 10) * (24 / 83) * noteThickness;
                 const MARKER_PAD = 8;
@@ -932,9 +904,9 @@ export class VidiRenderer2D {
                 const allowTriggerByTime = prevTime === null || (adjustedTime - prevTime) <= 0.18;
                 const rippleStyle = this.options.noteRippleStyle ?? 'ring';
                 const noteAnimationStyle = this.options.noteAnimationStyle ?? 'sink';
-                const animationAmount = advancedEnabled ? Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1)) : 1;
-                const vibratoDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1)) : 1;
-                const pitchBendDepth = advancedEnabled ? Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1)) : 1;
+                const animationAmount = Math.max(0, Math.min(2, this.options.noteAnimationAmount ?? 1));
+                const vibratoDepth = Math.max(0, Math.min(2, this.options.vibratoDepth ?? 1));
+                const pitchBendDepth = Math.max(0, Math.min(2, this.options.pitchBendDepth ?? 1));
                 if (this.noteWindowSource !== midiData || !this.noteWindowIndex) {
                     this.noteWindowSource = midiData;
                     this.noteWindowIndex = buildNoteIndex(midiData.notes);
@@ -1366,30 +1338,12 @@ export class VidiRenderer2D {
 
         ctx.restore();
 
-        if (screenEntrance.irisProgress !== null || screenEntrance.wipeProgress !== null || screenEntrance.alpha > 0.001) {
+        if (screenEntrance.alpha > 0.001) {
             ctx.save();
             ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = screenEntrance.wipeProgress !== null || screenEntrance.irisProgress !== null ? 1 : screenEntrance.alpha;
+            ctx.globalAlpha = screenEntrance.alpha;
             ctx.fillStyle = this.toHex(screenEntrance.color);
-            if (screenEntrance.irisProgress !== null) {
-                const radius = getIrisRadius(physWidth, physHeight, screenEntrance.irisProgress);
-                ctx.beginPath();
-                ctx.rect(0, 0, physWidth, physHeight);
-                ctx.arc(physWidth / 2, physHeight / 2, radius, 0, Math.PI * 2);
-                ctx.clip('evenodd');
-                ctx.fillRect(0, 0, physWidth, physHeight);
-            } else if (screenEntrance.wipeProgress !== null) {
-                const points = getWipePolygon(physWidth, physHeight, screenEntrance.wipeProgress);
-                ctx.beginPath();
-                ctx.moveTo(points[0], points[1]);
-                for (let index = 2; index < points.length; index += 2) {
-                    ctx.lineTo(points[index], points[index + 1]);
-                }
-                ctx.closePath();
-                ctx.fill();
-            } else {
-                ctx.fillRect(0, 0, physWidth, physHeight);
-            }
+            ctx.fillRect(0, 0, physWidth, physHeight);
             ctx.restore();
         }
 

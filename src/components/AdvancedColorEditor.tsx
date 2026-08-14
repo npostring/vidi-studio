@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 type AdvancedColorEditorProps = {
+  tip: (en: string, ja: string) => string;
   currentColor: number;
   onChange: (next: number) => void;
   onClose?: () => void;
@@ -75,6 +76,7 @@ const hsvToRgb = ({ h, s, v }: HsvColor): RgbColor => {
 };
 
 export function AdvancedColorEditor({
+  tip,
   currentColor,
   onChange,
   onClose,
@@ -176,7 +178,7 @@ export function AdvancedColorEditor({
             className="color-editor-sv"
             style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))` }}
             role="slider"
-            aria-label={`${colorLabel} saturation and brightness`}
+            aria-label={tip(`${colorLabel} saturation and brightness`, '彩度と明るさ')}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(hsv.s * 100)}
@@ -198,7 +200,7 @@ export function AdvancedColorEditor({
             ref={hueRef}
             className="color-editor-hue"
             role="slider"
-            aria-label={`${colorLabel} hue`}
+            aria-label={tip(`${colorLabel} hue`, '色相')}
             aria-valuemin={0}
             aria-valuemax={360}
             aria-valuenow={Math.round(hsv.h)}
@@ -236,7 +238,7 @@ export function AdvancedColorEditor({
                   commitHexValue(event.currentTarget.value);
                 }
               }}
-              aria-label={valueLabel}
+              aria-label={tip(valueLabel, '16進数カラーコード')}
             />
           </label>
           {(['r', 'g', 'b'] as const).map(channel => (
@@ -248,7 +250,7 @@ export function AdvancedColorEditor({
                 max={255}
                 value={rgb[channel]}
                 onChange={event => applyRgb({ ...rgb, [channel]: Number(event.currentTarget.value) })}
-                aria-label={`${colorLabel} ${channel.toUpperCase()}`}
+                aria-label={tip(`${colorLabel} ${channel.toUpperCase()}`, `${channel.toUpperCase()}値`)}
               />
             </label>
           ))}

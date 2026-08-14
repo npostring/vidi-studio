@@ -45,6 +45,7 @@ export const UI_TEXT = {
     mobileDesktopRecommended: 'For the best performance and experience, please use a desktop browser.',
     infoSection: 'Info',
     infoTermsTitle: 'Terms of Service',
+    infoChangelogTitle: 'Changelog',
     infoTermsBody: `This term defines the usage conditions of this service "VIDI STUDIO" (hereinafter referred to as "the service"). By using this service, users are deemed to have agreed to all the contents of these terms.
 
 **Article 1 (Overview)**
@@ -121,6 +122,7 @@ Enacted April 13, 2026`,
     mobileDesktopRecommended: '最適なパフォーマンスのため、PCブラウザからご利用ください。',
     infoSection: '情報',
     infoTermsTitle: '利用規約',
+    infoChangelogTitle: '変更履歴',
     infoTermsBody: `本規約は、本サービス「VIDI STUDIO」（以下「本サービス」）の利用条件を定めるものです。利用者は、本サービスを利用することで、本規約のすべての内容に同意したものとみなされます。
 
 **第1条（本サービスの概要）**

@@ -89,7 +89,10 @@ export function useAppState() {
   const [viewDuration, setViewDuration] = useState(1);
   const [previewCanvasSize, setPreviewCanvasSize] = useState({ width: 1, height: 1 });
   const [safeAreaSize, setSafeAreaSize] = useState({ width: 1, height: 1 });
+  const [exportRange, setExportRange] = useState({ start: 0, end: 0 });
+  const [audioFadeEnabled, setAudioFadeEnabled] = useState(false);
   const [infoTermsModalOpen, setInfoTermsModalOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === '#terms');
+  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
   
   useEffect(() => {
     const handleHashChange = () => {
@@ -220,10 +223,16 @@ export function useAppState() {
     setPreviewCanvasSize,
     safeAreaSize,
     setSafeAreaSize,
+    exportRange,
+    setExportRange,
+    audioFadeEnabled,
+    setAudioFadeEnabled,
     ...trackVisualState,
     ...inspectorState,
     ...uploadToastState,
     infoTermsModalOpen,
     setInfoTermsModalOpen,
+    changelogModalOpen,
+    setChangelogModalOpen,
   };
 }

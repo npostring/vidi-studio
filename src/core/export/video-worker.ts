@@ -126,20 +126,21 @@ self.onmessage = async (e: MessageEvent) => {
         const introDelay = Number.isFinite(options.introDelay) ? options.introDelay : 0;
         const midiDuration = midiData?.duration || 10;
         const audioFileDuration = audioData ? (audioData.channels[0].length / audioData.sampleRate) : 0;
-        const totalDuration = Math.max(0, introDelay + Math.max(audioFileDuration, midiDuration));
-        const totalFrames = Math.ceil(fps * totalDuration);
+        const fullDuration = Math.max(0, introDelay + Math.max(audioFileDuration, midiDuration));
+        const exportStart = Math.max(0, Math.min(fullDuration, Number.isFinite(options.exportStartTime) ? options.exportStartTime as number : 0));
+        const requestedEnd = Number.isFinite(options.exportEndTime) ? options.exportEndTime as number : fullDuration;
+        const exportEnd = Math.max(exportStart, Math.min(fullDuration, requestedEnd));
+        const totalDuration = exportEnd - exportStart;
+        const fadeIn = Math.max(0, typeof options.exportFadeIn === 'number' && Number.isFinite(options.exportFadeIn) ? options.exportFadeIn : 0);
+        const fadeOut = Math.max(0, typeof options.exportFadeOut === 'number' && Number.isFinite(options.exportFadeOut) ? options.exportFadeOut : 0);
+        const totalFrames = Math.max(1, Math.ceil(fps * totalDuration));
 
         const audioPromise = (async () => {
             if (audioEncoder && audioData) {
                 const sampleRate = audioData.sampleRate;
                 const numberOfChannels = audioData.channels.length;
                 const originalLength = audioData.channels[0].length;
-                const silenceSamples = Math.floor(Math.max(0, introDelay) * sampleRate);
-                const sourceStartSamples = Math.min(
-                    originalLength,
-                    Math.floor(Math.max(0, -introDelay) * sampleRate),
-                );
-                const totalAudioFrames = silenceSamples + Math.max(0, originalLength - sourceStartSamples);
+                const totalAudioFrames = Math.ceil(totalDuration * sampleRate);
                 const framesPerChunk = 16384;
 
                 for (let frameStart = 0; frameStart < totalAudioFrames; frameStart += framesPerChunk) {
@@ -147,10 +148,20 @@ self.onmessage = async (e: MessageEvent) => {
                     const chunk = new Float32Array(chunkFrames * numberOfChannels);
                     for (let i = 0; i < chunkFrames; i++) {
                         const globalFrame = frameStart + i;
-                        const srcFrame = globalFrame - silenceSamples + sourceStartSamples;
+                        const absoluteVideoTime = exportStart + globalFrame / sampleRate;
+                        const srcFrame = Math.floor((absoluteVideoTime - introDelay) * sampleRate);
                         if (srcFrame < 0 || srcFrame >= originalLength) continue;
                         for (let ch = 0; ch < numberOfChannels; ch++) {
                             chunk[i * numberOfChannels + ch] = audioData.channels[ch][srcFrame];
+                        }
+                        const rangeTime = globalFrame / sampleRate;
+                        const fadeInGain = fadeIn > 0 ? Math.max(0, Math.min(1, rangeTime / fadeIn)) : 1;
+                        const fadeOutGain = fadeOut > 0 ? Math.max(0, Math.min(1, (totalDuration - rangeTime) / fadeOut)) : 1;
+                        const gain = Math.min(fadeInGain, fadeOutGain);
+                        if (gain < 1) {
+                            for (let ch = 0; ch < numberOfChannels; ch++) {
+                                chunk[i * numberOfChannels + ch] *= gain;
+                            }
                         }
                     }
 
@@ -206,8 +217,16 @@ self.onmessage = async (e: MessageEvent) => {
                 await new Promise(r => setTimeout(r, 0));
             }
 
-            const videoTime = i / fps;
-            renderer.renderFrame(worldCtx, videoTime - introDelay + (options.offsetTime || 0), midiData, audioData?.duration);
+            const videoTime = exportStart + i / fps;
+            renderer.renderFrame(
+                worldCtx,
+                videoTime - introDelay + (options.offsetTime || 0),
+                midiData,
+                audioData?.duration,
+                true,
+                exportStart,
+                exportEnd,
+            );
 
             const timestamp = Math.round(i * 1_000_000 / fps);
             const duration = Math.round(1_000_000 / fps);

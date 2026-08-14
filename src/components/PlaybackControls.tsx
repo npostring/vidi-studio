@@ -7,7 +7,12 @@ type PlaybackControlsProps = {
   playbackSeekRef: MutableRefObject<HTMLDivElement | null>;
   tip: (en: string, ja: string) => string;
   startPlaybackSeekEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
+  startExportRangeEdit: (edge: 'start' | 'end', e: React.PointerEvent<HTMLElement>) => void;
   playbackSeekPct: number;
+  exportStartTime: number;
+  exportEndTime: number;
+  audioFadeEnabled: boolean;
+  setAudioFadeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   handleHorizZoom: (v: number) => void;
   scrollSlider: number;
   resetOnCtrlClick: (reset: () => void) => React.MouseEventHandler<HTMLElement>;
@@ -41,7 +46,12 @@ export function PlaybackControls({
   playbackSeekRef,
   tip,
   startPlaybackSeekEdit,
+  startExportRangeEdit,
   playbackSeekPct,
+  exportStartTime,
+  exportEndTime,
+  audioFadeEnabled,
+  setAudioFadeEnabled,
   handleHorizZoom,
   scrollSlider,
   resetOnCtrlClick,
@@ -67,6 +77,8 @@ export function PlaybackControls({
   isPreviewMaximized,
 }: PlaybackControlsProps) {
   const hasMidiLoaded = !!midiData;
+  const exportStartPct = duration > 0 ? (exportStartTime / duration) * 100 : 0;
+  const exportEndPct = duration > 0 ? (exportEndTime / duration) * 100 : 100;
   const [bpmInputDraft, setBpmInputDraft] = useState<{ midiData: MidiData | null; value: string } | null>(null);
   const draftValue = bpmInputDraft?.midiData === midiData ? bpmInputDraft.value : null;
   const bpmInput = bpmOverrideDisabled ? '' : draftValue ?? String(Math.round(liveBpm));
@@ -85,15 +97,38 @@ export function PlaybackControls({
   return (
     <>
       <div className="control-top-row">
-        <div
-          ref={playbackSeekRef}
-          className="playback-seekbar"
-          title={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
-          aria-label={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
-          onPointerDown={startPlaybackSeekEdit}
-        >
-          <div className="playback-seekbar-fill" style={{ width: `${playbackSeekPct}%` }}>
-            <span className="playback-seekbar-thumb" />
+        <div className="playback-seek-column">
+          <div
+            className="playback-seekbar"
+            ref={playbackSeekRef}
+            title={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
+            aria-label={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
+            onPointerDown={startPlaybackSeekEdit}
+          >
+            <div
+              className="playback-locator-range"
+              style={{ left: `${exportStartPct}%`, width: `${Math.max(0, exportEndPct - exportStartPct)}%` }}
+              aria-hidden="true"
+            />
+            <div className="playback-seekbar-fill" style={{ width: `${playbackSeekPct}%` }}>
+              <span className="playback-seekbar-thumb" />
+            </div>
+            <button
+              type="button"
+              className="playback-locator-handle playback-locator-handle--start"
+              style={{ left: `${exportStartPct}%` }}
+              title={tip('Range start locator', '範囲開始ロケーター')}
+              aria-label={tip('Move range start locator', '範囲開始ロケーターを移動')}
+              onPointerDown={e => startExportRangeEdit('start', e)}
+            />
+            <button
+              type="button"
+              className="playback-locator-handle playback-locator-handle--end"
+              style={{ left: `${exportEndPct}%` }}
+              title={tip('Range end locator', '範囲終了ロケーター')}
+              aria-label={tip('Move range end locator', '範囲終了ロケーターを移動')}
+              onPointerDown={e => startExportRangeEdit('end', e)}
+            />
           </div>
         </div>
         <div className="timeline-hzoom">
@@ -145,6 +180,8 @@ export function PlaybackControls({
             <input
               className="volume-slider" type="range" min="0" max="1" step="0.05"
               value={isMuted ? 0 : volume}
+              title={tip('Volume', '音量')}
+              aria-label={tip('Volume', '音量')}
               onClick={resetOnCtrlClick(() => { setVolume(defaultVolume); setIsMuted(false); })}
               onChange={e => {
                 const v = parseFloat(e.target.value);
@@ -153,6 +190,20 @@ export function PlaybackControls({
                 else if (isMuted) setIsMuted(false);
               }}
             />
+          </div>
+            <div className="audio-fade-control" title={tip('Fades audio in and out within the locator range.', 'ロケーター範囲内の音声をフェードイン／アウトします。')}>
+            <span className="audio-fade-label">{tip('Volume Fade', 'Volume Fade')}</span>
+            <button
+              className={`ui-switch${audioFadeEnabled ? ' on' : ''}`}
+              type="button"
+              title={tip('Toggle volume fade', 'Toggle volume fade')}
+              aria-label={tip('Toggle volume fade', 'Toggle volume fade')}
+              aria-pressed={audioFadeEnabled}
+              onClick={() => setAudioFadeEnabled(enabled => !enabled)}
+            >
+              <span className="ui-switch-track" />
+              <span className="ui-switch-thumb" />
+            </button>
           </div>
         </div>
         <div className="transport-right">

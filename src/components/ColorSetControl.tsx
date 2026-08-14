@@ -5,6 +5,7 @@ import { AnchoredColorPopup } from './AnchoredColorPopup';
 import { ColorPalette } from './ColorPalette';
 
 type ColorSetControlProps = {
+  uiLang: 'ja' | 'en';
   open: boolean;
   enabled: boolean;
   colors: number[];
@@ -25,6 +26,7 @@ type ColorSetControlProps = {
 };
 
 export function ColorSetControl({
+  uiLang,
   open,
   enabled,
   colors,
@@ -43,6 +45,7 @@ export function ColorSetControl({
   onOpenChange,
   onMenuOpen,
 }: ColorSetControlProps) {
+  const tip = (en: string, ja: string) => uiLang === 'ja' ? ja : en;
   const controlRef = useRef<HTMLDivElement>(null);
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [customColorAdvancedOpen, setCustomColorAdvancedOpen] = useState(false);
@@ -112,8 +115,8 @@ export function ColorSetControl({
       <button
         type="button"
         className={`header-action-btn header-color-set-btn${enabled ? ' active' : ''}`}
-        title="Track Color Set"
-        aria-label="Track Color Set"
+        title={tip('Track Color Set', 'トラックカラーセット')}
+        aria-label={tip('Track Color Set', 'トラックカラーセット')}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-pressed={enabled}
@@ -183,8 +186,8 @@ export function ColorSetControl({
                         type="button"
                         className="color-set-menu-delete"
                         onClick={() => deleteColorSet(option.key)}
-                        aria-label={`Delete ${option.label}`}
-                        title="Delete"
+                        aria-label={tip(`Delete ${option.label}`, 'カスタムカラーセットを削除')}
+                        title={tip('Delete', '削除')}
                       >
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                           <path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
@@ -203,8 +206,8 @@ export function ColorSetControl({
                             setActiveSlot(slot);
                             setCustomColorAdvancedOpen(false);
                           }}
-                          aria-label={`Edit ${option.label} color ${slot + 1}`}
-                          title={`Color ${slot + 1}: ${toHexColor(color)}`}
+                          aria-label={tip(`Edit ${option.label} color ${slot + 1}`, `${option.label}の色${slot + 1}を編集`)}
+                          title={tip(`Color ${slot + 1}: ${toHexColor(color)}`, `色${slot + 1}: ${toHexColor(color)}`)}
                         />
                       ))}
                     </div>
@@ -214,7 +217,8 @@ export function ColorSetControl({
             )}
           </div>
           {activeSlot !== null && (
-            <ColorPalette
+        <ColorPalette
+              tip={tip}
               palette={palette}
               currentColor={colorSetOptions.find(option => option.key === editingColorSetKey)?.colors[activeSlot] ?? colors[activeSlot]}
               customColorSlots={customColorSlots}
@@ -225,6 +229,7 @@ export function ColorSetControl({
               setCustomColorAdvancedOpen={setCustomColorAdvancedOpen}
               renderAdvancedColorEditor={(currentColor, onChange, colorLabel, valueLabel, onClose) => (
                 <AdvancedColorEditor
+                  tip={tip}
                   currentColor={currentColor}
                   onChange={onChange}
                   onClose={onClose}
@@ -243,7 +248,7 @@ export function ColorSetControl({
                 value={newColorSetName}
                 autoFocus
                 placeholder="Track color set name"
-                aria-label="New track color set name"
+                aria-label={tip('New track color set name', '新しいトラックカラーセット名')}
                 onChange={event => setNewColorSetName(event.currentTarget.value)}
                 onKeyDown={event => {
                   if (event.key === 'Enter') {
@@ -258,15 +263,15 @@ export function ColorSetControl({
               <button
                 type="button"
                 className="color-set-add-confirm"
-                aria-label="Create custom track color set"
-                title="Create"
+                aria-label={tip('Create custom track color set', 'カスタムトラックカラーセットを作成')}
+                title={tip('Create', '作成')}
                 onClick={submitNewColorSet}
               >✓</button>
               <button
                 type="button"
                 className="color-set-add-cancel"
-                aria-label="Cancel"
-                title="Cancel"
+                aria-label={tip('Cancel', 'キャンセル')}
+                title={tip('Cancel', 'キャンセル')}
                 onClick={() => {
                   setAddingColorSet(false);
                   setNewColorSetName('');
@@ -277,8 +282,8 @@ export function ColorSetControl({
             <button
               type="button"
               className="color-set-custom-btn color-set-add-btn"
-              aria-label="Add custom track color set"
-              title="Add custom track color set"
+              aria-label={tip('Add custom track color set', 'カスタムトラックカラーセットを追加')}
+              title={tip('Add custom track color set', 'カスタムトラックカラーセットを追加')}
               onClick={() => setAddingColorSet(true)}
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">

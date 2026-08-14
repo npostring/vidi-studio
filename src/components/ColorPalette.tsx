@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 
 type ColorPaletteProps = {
+  tip: (en: string, ja: string) => string;
   palette: number[];
   currentColor: number;
   customColorSlots: Array<number | null>;
@@ -21,6 +22,7 @@ type ColorPaletteProps = {
 };
 
 export function ColorPalette({
+  tip,
   palette,
   currentColor,
   customColorSlots,
@@ -53,6 +55,8 @@ export function ColorPalette({
             type="button"
             className={`color-swatch${currentColor === color ? ' active' : ''}`}
             style={{ background: toHexColor(color) }}
+            aria-label={tip(`Select color ${toHexColor(color)}`, `色 ${toHexColor(color)}を選択`)}
+            title={tip(`Select color ${toHexColor(color)}`, `色 ${toHexColor(color)}を選択`)}
             onClick={() => {
               closeCustomColor();
               onSelectColor(color);
@@ -75,7 +79,12 @@ export function ColorPalette({
                 closeCustomColor();
                 onSelectColor(color);
               }}
-              aria-label={color === null ? `Add custom ${colorLabel}` : `Apply saved ${colorLabel}`}
+              aria-label={color === null
+                ? tip(`Add custom ${colorLabel}`, 'カスタムカラーを追加')
+                : tip(`Apply saved ${colorLabel}`, '保存したカラーを適用')}
+              title={color === null
+                ? tip(`Add custom ${colorLabel}`, 'カスタムカラーを追加')
+                : tip(`Apply saved ${colorLabel}`, '保存したカラーを適用')}
             >
               {color === null && <span aria-hidden="true">+</span>}
             </button>
@@ -88,8 +97,8 @@ export function ColorPalette({
                   saveCustomColor(slot, null);
                   if (customColorSlot === slot) closeCustomColor();
                 }}
-                aria-label={`Clear saved ${colorLabel}`}
-                title={`Clear saved ${colorLabel}`}
+                aria-label={tip(`Clear saved ${colorLabel}`, '保存したカラーを削除')}
+                title={tip(`Clear saved ${colorLabel}`, '保存したカラーを削除')}
               >
                 <span aria-hidden="true">×</span>
               </button>
