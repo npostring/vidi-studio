@@ -1,4 +1,5 @@
 import { NumberScrubber } from './NumberScrubber';
+import { SERVICE_START_YEAR } from '../app/appConstants';
 import type { AspectPreset, ExportFormat, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
 import type { InspectorSectionId } from '../hooks/useInspectorState';
 
@@ -59,7 +60,9 @@ export function ProjectTabContent({
   onOpenTermsModal,
   currentYear,
 }: ProjectTabContentProps) {
-
+  const copyrightYear = currentYear > SERVICE_START_YEAR
+    ? `${SERVICE_START_YEAR}–${currentYear}`
+    : `${SERVICE_START_YEAR}`;
 
   return (
     <>
@@ -189,7 +192,7 @@ export function ProjectTabContent({
                 {infoTermsTitle}
               </button>
             </div>
-            <p className="info-copy">© {currentYear} <a href="https://www.dozingwhale.net/" target="_blank" rel="noreferrer">DOZING WHALE</a></p>
+            <p className="info-copy">© {copyrightYear} <a href="https://www.dozingwhale.net/" target="_blank" rel="noreferrer">DOZING WHALE</a></p>
           </div>
         )}
       </section>
