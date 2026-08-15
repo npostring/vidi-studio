@@ -4078,6 +4078,10 @@ body {
   border-radius: 2px;
 }
 
+.app-modal-body > .terms-h3:first-child {
+  margin-top: 0;
+}
+
 .terms-h4 {
   margin: 1.2rem 0 0.45rem;
   color: #b9c8dc;
@@ -4103,6 +4107,18 @@ body {
 .terms-li--bullet {
   margin-left: 1.1rem;
   list-style-type: disc;
+}
+
+.terms-li--depth-1 {
+  margin-left: 2.2rem;
+}
+
+.terms-li--depth-2 {
+  margin-left: 3.3rem;
+}
+
+.terms-li--depth-3 {
+  margin-left: 4.4rem;
 }
 
 .terms-li--numbered {

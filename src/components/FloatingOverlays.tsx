@@ -73,6 +73,7 @@ function renderMarkdownish(text: string) {
     let content = line;
     let isBullet = false;
     let isNumbered = false;
+    const indentLevel = Math.min(3, Math.floor((line.match(/^\s*/)?.[0].replace(/\t/g, '  ').length ?? 0) / 2));
     // Bullet or numbered list detection
     if (line.trim().startsWith('* ') || line.trim().startsWith('- ')) {
       content = line.trim().replace(/^[*-]\s/, '');
@@ -100,10 +101,10 @@ function renderMarkdownish(text: string) {
     });
 
     if (isBullet) {
-      return <li key={i} className="terms-li terms-li--bullet">{elements}</li>;
+      return <li key={i} className={`terms-li terms-li--bullet terms-li--depth-${indentLevel}`}>{elements}</li>;
     }
     if (isNumbered) {
-      return <li key={i} className="terms-li terms-li--numbered">{elements}</li>;
+      return <li key={i} className={`terms-li terms-li--numbered terms-li--depth-${indentLevel}`}>{elements}</li>;
     }
 
     return <p key={i} className="terms-p">{elements}</p>;

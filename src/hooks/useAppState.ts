@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution, type TrackColorSource } from '../core/settings/settingsSchema';
@@ -93,13 +93,25 @@ export function useAppState() {
   const [audioFadeEnabled, setAudioFadeEnabled] = useState(false);
   const [audioFadeDuration, setAudioFadeDuration] = useState(DEFAULT_AUDIO_FADE_SECONDS);
   const [infoTermsModalOpen, setInfoTermsModalOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === '#terms');
-  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
+  const [changelogModalOpen, setChangelogModalOpenState] = useState(() => typeof window !== 'undefined' && window.location.hash === '#changelog');
+  const setChangelogModalOpen = useCallback((open: boolean) => {
+    setChangelogModalOpenState(open);
+    setInfoTermsModalOpen(false);
+    if (typeof window === 'undefined') return;
+    if (open) {
+      if (window.location.hash !== '#changelog') {
+        window.history.pushState(null, '', `${window.location.pathname}${window.location.search}#changelog`);
+      }
+    } else if (window.location.hash === '#changelog') {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }, []);
   
   useEffect(() => {
     const handleHashChange = () => {
-      if (window.location.hash === '#terms') {
-        setInfoTermsModalOpen(true);
-      }
+      const hash = window.location.hash;
+      setInfoTermsModalOpen(hash === '#terms');
+      setChangelogModalOpenState(hash === '#changelog');
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
