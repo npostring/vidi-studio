@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution, type TrackColorSource } from '../core/settings/settingsSchema';
-import { createDefaultPreviewOptions, DEFAULT_VOLUME } from '../app/appConstants';
+import { createDefaultPreviewOptions, DEFAULT_AUDIO_FADE_SECONDS, DEFAULT_VOLUME } from '../app/appConstants';
 import { DEFAULT_TRACK_COLOR_SET, TRACK_COLORS_UI } from '../app/presets';
 import { UI_TEXT, detectUiLang } from '../app/uiText';
 import { useTrackVisualState } from './useTrackVisualState';
@@ -91,6 +91,7 @@ export function useAppState() {
   const [safeAreaSize, setSafeAreaSize] = useState({ width: 1, height: 1 });
   const [exportRange, setExportRange] = useState({ start: 0, end: 0 });
   const [audioFadeEnabled, setAudioFadeEnabled] = useState(false);
+  const [audioFadeDuration, setAudioFadeDuration] = useState(DEFAULT_AUDIO_FADE_SECONDS);
   const [infoTermsModalOpen, setInfoTermsModalOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === '#terms');
   const [changelogModalOpen, setChangelogModalOpen] = useState(false);
   
@@ -227,6 +228,8 @@ export function useAppState() {
     setExportRange,
     audioFadeEnabled,
     setAudioFadeEnabled,
+    audioFadeDuration,
+    setAudioFadeDuration,
     ...trackVisualState,
     ...inspectorState,
     ...uploadToastState,

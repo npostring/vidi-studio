@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { ColorPalette } from './ColorPalette';
-import changelogMarkdown from '../../CHANGELOG.md?raw';
+import changelogMarkdownJa from '../../CHANGELOG.md?raw';
+import changelogMarkdownEn from '../../CHANGELOG_EN.md?raw';
 
 const EmojiPicker = lazy(async () => {
   const mod = await import('emoji-picker-react');
@@ -9,13 +10,11 @@ const EmojiPicker = lazy(async () => {
 });
 
 const getChangelogBody = (uiLang: 'ja' | 'en') => {
+  const markdown = uiLang === 'ja' ? changelogMarkdownJa : changelogMarkdownEn;
   const heading = uiLang === 'ja' ? '## 日本語' : '## English';
-  const nextHeading = uiLang === 'ja' ? '## English' : '### Compatibility notes';
-  const start = changelogMarkdown.indexOf(heading);
-  if (start < 0) return changelogMarkdown;
-  const bodyStart = start + heading.length;
-  const end = changelogMarkdown.indexOf(nextHeading, bodyStart);
-  return changelogMarkdown.slice(bodyStart, end < 0 ? undefined : end).trim();
+  const start = markdown.indexOf(heading);
+  if (start < 0) return markdown;
+  return markdown.slice(start + heading.length).trim();
 };
 
 type FloatingOverlaysProps = {

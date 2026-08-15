@@ -2,6 +2,7 @@ import type { BaseRenderOptions, MarkerShape, NoteLineStyle, ScreenEntrance } fr
 
 export const SCROLL_PIXELS_PER_SECOND = 120;
 export const SCREEN_ENTRANCE_SECONDS = 1;
+export const CHORD_COMPONENT_SCALE = 0.5;
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const easeInOut = (value: number) => value * value * (3 - 2 * value);
@@ -21,8 +22,10 @@ export const computeScreenEntrance = (
   entrance: ScreenEntrance = 'none',
   transitionStartTime = 0,
   transitionEndTime?: number,
+  fadeDuration = SCREEN_ENTRANCE_SECONDS,
 ) => {
   if (entrance === 'none') return { alpha: 0, color: 0x000000 };
+  const duration = Math.max(0, Math.min(2, Number.isFinite(fadeDuration) ? fadeDuration : SCREEN_ENTRANCE_SECONDS));
   const videoTime = time + introDelay - offsetTime;
   const startTime = Math.max(0, Number.isFinite(transitionStartTime) ? transitionStartTime : 0);
   const fallbackEndTime = typeof audioDuration === 'number' && Number.isFinite(audioDuration)
@@ -31,9 +34,13 @@ export const computeScreenEntrance = (
   const endTime = typeof transitionEndTime === 'number' && Number.isFinite(transitionEndTime) && transitionEndTime > startTime
     ? transitionEndTime
     : fallbackEndTime;
-  const enterProgress = easeInOut(clamp01((videoTime - startTime) / SCREEN_ENTRANCE_SECONDS));
+  const enterProgress = duration === 0
+    ? (videoTime >= startTime ? 1 : 0)
+    : easeInOut(clamp01((videoTime - startTime) / duration));
   const exitProgress = endTime > startTime
-    ? easeInOut(clamp01((videoTime - (endTime - SCREEN_ENTRANCE_SECONDS)) / SCREEN_ENTRANCE_SECONDS))
+    ? duration === 0
+      ? (videoTime >= endTime ? 1 : 0)
+      : easeInOut(clamp01((videoTime - (endTime - duration)) / duration))
     : 0;
   const alpha = Math.max(1 - enterProgress, exitProgress);
   return {

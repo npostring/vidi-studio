@@ -14,7 +14,6 @@ const easeInOutCubic = (value: number) => (
     : 1 - Math.pow(-2 * value + 2, 3) / 2
 );
 export const ELEMENT_ENTER_SECONDS = 1;
-export const ELEMENT_EXIT_START_SECONDS = 2;
 export const ELEMENT_EXIT_SECONDS = 0.75;
 
 export const getElementAnimation = (
@@ -22,15 +21,18 @@ export const getElementAnimation = (
   time: number,
   endTime: number | undefined,
   entrance: ElementEntrance = 'fade',
+  startTime = 0,
 ) => {
-  if (!active || (typeof endTime === 'number' && time >= endTime)) {
+  const relativeTime = time - startTime;
+  const relativeEndTime = typeof endTime === 'number' ? endTime - startTime : undefined;
+  if (!active || (typeof relativeEndTime === 'number' && relativeTime >= relativeEndTime)) {
     return { opacity: 0, offsetY: 0, scale: 1 };
   }
   if (entrance === 'none') return { opacity: 1, offsetY: 0, scale: 1 };
 
-  const enterProgress = easeInOutCubic(clamp01(Math.max(0, time) / ELEMENT_ENTER_SECONDS));
-  const exitProgress = typeof endTime === 'number'
-    ? easeInOutCubic(clamp01((time - (endTime - ELEMENT_EXIT_START_SECONDS)) / ELEMENT_EXIT_SECONDS))
+  const enterProgress = easeInOutCubic(clamp01(Math.max(0, relativeTime) / ELEMENT_ENTER_SECONDS));
+  const exitProgress = typeof relativeEndTime === 'number'
+    ? easeInOutCubic(clamp01((relativeTime - (relativeEndTime - ELEMENT_EXIT_SECONDS)) / ELEMENT_EXIT_SECONDS))
     : 0;
   const exiting = exitProgress > 0;
   const opacity = enterProgress * (1 - exitProgress);

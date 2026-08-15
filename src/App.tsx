@@ -4,7 +4,6 @@ import { AdvancedColorEditor } from './components/AdvancedColorEditor'
 import { AppLayout } from './components/AppLayout'
 import {
   APP_VERSION,
-  DEFAULT_AUDIO_FADE_SECONDS,
   DEFAULT_VOLUME,
   PREVIEW_CLICK_DELAY_MS,
 } from './app/appConstants'
@@ -265,6 +264,8 @@ function App() {
     setExportRange,
     audioFadeEnabled,
     setAudioFadeEnabled,
+    audioFadeDuration,
+    setAudioFadeDuration,
     uploadToast,
     uploadToastTimerRef,
     showUploadToast,
@@ -949,10 +950,10 @@ function App() {
     playbackRangeRef.current = {
       start: exportStartTime,
       end: exportEndTime,
-      fadeIn: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
-      fadeOut: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
+      fadeIn: audioFadeEnabled ? audioFadeDuration : 0,
+      fadeOut: audioFadeEnabled ? audioFadeDuration : 0,
     };
-  }, [audioFadeEnabled, exportEndTime, exportStartTime, playbackRangeRef]);
+  }, [audioFadeDuration, audioFadeEnabled, exportEndTime, exportStartTime, playbackRangeRef]);
 
   const {
     handleHorizZoom,
@@ -1197,6 +1198,8 @@ function App() {
     exportEndTime,
     audioFadeEnabled,
     setAudioFadeEnabled,
+    audioFadeDuration,
+    setAudioFadeDuration,
     handleHorizZoom,
     scrollSlider,
     repeatMode,
@@ -1294,8 +1297,8 @@ function App() {
     onExportVideo: () => startExport(effectiveExportFormat, {
       start: exportStartTime,
       end: exportEndTime,
-      fadeIn: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
-      fadeOut: audioFadeEnabled ? DEFAULT_AUDIO_FADE_SECONDS : 0,
+      fadeIn: audioFadeEnabled ? audioFadeDuration : 0,
+      fadeOut: audioFadeEnabled ? audioFadeDuration : 0,
     }),
     isExportReady,
     onCancelExport: () => {

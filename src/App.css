@@ -279,10 +279,10 @@ body {
 }
 
 .app-version {
-  font-size: 0.58rem;
-  font-weight: 600;
+  font-size: 0.62rem;
+  font-weight: 700;
   letter-spacing: 0.05em;
-  color: var(--text-muted);
+  color: var(--ui-section-color);
 }
 
 .status-text {
@@ -1306,7 +1306,6 @@ body {
   width: 2px;
   border-radius: 999px;
   background: #22d3ee;
-  box-shadow: 0 0 7px rgba(34, 211, 238, 0.7);
   transform: translateX(-50%);
 }
 
@@ -1319,7 +1318,6 @@ body {
   height: 10px;
   background: #22d3ee;
   clip-path: polygon(0 0, 100% 0, 0 100%);
-  filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.62));
 }
 
 .playback-locator-handle--end::after {
@@ -1345,7 +1343,6 @@ body {
   border-radius: 50%;
   background: #6af3ff;
   transform: translateY(-50%);
-  box-shadow: 0 0 7px rgba(106, 243, 255, 0.7);
   z-index: 4;
 }
 
@@ -1454,8 +1451,8 @@ body {
   border: none;
   color: rgba(255, 255, 255, 0.75);
   width: 24px;
-  height: 22px;
-  border-radius: 6px;
+  height: 24px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1477,6 +1474,8 @@ body {
 
 .transport-btn--play {
   width: 28px;
+  height: 28px;
+  border-radius: 50%;
   background: transparent;
   color: var(--accent);
 }
@@ -1551,13 +1550,13 @@ body {
 }
 
 .time-display {
-  font-size: 0.7rem;
+  font-size: calc(0.7rem + 2px);
   font-family: 'Noto Sans JP', system-ui, sans-serif;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.85);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
-  padding: 0 8px;
+  padding: 0;
   flex-shrink: 0;
   width: 96px;
   text-align: center;
@@ -1566,18 +1565,30 @@ body {
 .volume-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   flex-shrink: 0;
 }
 
 .volume-slider {
   -webkit-appearance: none;
   appearance: none;
-  width: 60px;
+  width: 0;
   height: 3px;
+  margin-left: 0;
+  opacity: 0;
+  pointer-events: none;
   background: rgba(255, 255, 255, 0.2);
   cursor: pointer;
   outline: none;
+  transition: width var(--transition), margin-left var(--transition), opacity var(--transition);
+}
+
+.volume-group:hover .volume-slider,
+.volume-group:focus-within .volume-slider {
+  width: 60px;
+  margin-left: 4px;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .volume-slider::-webkit-slider-thumb {
@@ -1587,34 +1598,6 @@ body {
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
-}
-
-.audio-fade-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: 10px;
-  flex-shrink: 0;
-}
-
-.audio-fade-label {
-  color: var(--ui-label-color);
-  font-size: 0.66rem;
-  white-space: nowrap;
-}
-
-.audio-fade-control .ui-switch {
-  width: 36px;
-  height: 20px;
-}
-
-.audio-fade-control .ui-switch-thumb {
-  width: 14px;
-  height: 14px;
-}
-
-.audio-fade-control .ui-switch.on .ui-switch-thumb {
-  transform: translateX(16px);
 }
 
 /* Time seek scrollbar */
@@ -1865,8 +1848,9 @@ body {
 }
 
 .line-style-icon--brush {
-  background: #23d7ef;
-  clip-path: polygon(0 46%, 7% 18%, 15% 43%, 25% 24%, 34% 48%, 44% 16%, 54% 42%, 65% 22%, 75% 47%, 86% 20%, 100% 42%, 100% 76%, 88% 63%, 77% 82%, 66% 62%, 55% 86%, 44% 65%, 32% 81%, 21% 64%, 10% 84%, 0 67%);
+  background: repeating-linear-gradient(0deg, #23d7ef 0 1px, #8cefff 1px 2px, #23d7ef 2px 4px);
+  clip-path: polygon(0 42%, 8% 35%, 16% 41%, 24% 37%, 32% 42%, 40% 36%, 48% 41%, 56% 38%, 64% 42%, 72% 35%, 80% 41%, 88% 37%, 100% 42%, 100% 64%, 92% 60%, 84% 66%, 76% 61%, 68% 65%, 60% 60%, 52% 64%, 44% 61%, 36% 66%, 28% 61%, 20% 65%, 12% 60%, 0 64%);
+  transform: scaleY(2);
 }
 
 .ripple-style-group {
@@ -2740,7 +2724,7 @@ body {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   letter-spacing: 0.06em;
   font-weight: 700;
   transition: border-color var(--transition), color var(--transition), background var(--transition);
@@ -2805,7 +2789,7 @@ body {
   max-width: 200px;
   gap: 5px;
   padding: 0 7px;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   font-weight: 700;
 }
 
@@ -3102,7 +3086,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   font-weight: 700;
 }
 
@@ -3199,7 +3183,7 @@ body {
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   cursor: pointer;

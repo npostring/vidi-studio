@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 
 type AnchoredColorPopupProps = {
@@ -11,43 +11,68 @@ type AnchoredColorPopupProps = {
 
 export function AnchoredColorPopup({ anchorRef, className, children, placement = 'left' }: AnchoredColorPopupProps) {
   const [style, setStyle] = useState<CSSProperties | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     const updatePosition = () => {
       const anchor = anchorRef.current;
       if (!anchor) return;
+      const popup = popupRef.current;
       const rect = anchor.getBoundingClientRect();
-      const viewportPadding = 16;
-      const popupWidth = placement === 'below'
-        ? Math.min(300, Math.max(0, window.innerWidth - viewportPadding * 2))
-        : 0;
-      const maxLeft = Math.max(viewportPadding, window.innerWidth - viewportPadding - popupWidth);
-      const left = placement === 'below'
-        ? Math.max(viewportPadding, Math.min(rect.left, maxLeft))
+      const viewportPadding = 8;
+      const gap = 6;
+      const popupRect = popup?.getBoundingClientRect();
+      const popupWidth = popupRect?.width ?? (placement === 'below' ? 300 : 326);
+      const popupHeight = popupRect?.height ?? 200;
+      let left = placement === 'below'
+        ? rect.left
         : placement === 'right'
-          ? rect.right + 6
-          : rect.left;
-      setStyle({
-        left,
-        top: placement === 'right' ? rect.top : rect.bottom + 6,
-        position: 'fixed',
-        ...(placement === 'left' ? { transform: 'translateX(calc(-100% - 6px))' } : {}),
+          ? rect.right + gap
+          : rect.left - popupWidth - gap;
+      let top = placement === 'right' ? rect.top : rect.bottom + gap;
+
+      if (placement === 'right' && left + popupWidth > window.innerWidth - viewportPadding) {
+        left = rect.left - popupWidth - gap;
+      } else if (placement === 'below' && top + popupHeight > window.innerHeight - viewportPadding) {
+        top = rect.top - popupHeight - gap;
+      } else if (placement === 'left' && left < viewportPadding) {
+        left = rect.right + gap;
+      }
+
+      left = Math.max(viewportPadding, Math.min(left, window.innerWidth - popupWidth - viewportPadding));
+      top = Math.max(viewportPadding, Math.min(top, window.innerHeight - popupHeight - viewportPadding));
+
+      setStyle(previous => {
+        const maxHeight = `calc(100vh - ${top + viewportPadding}px)`;
+        if (previous?.left === left && previous.top === top && previous.maxHeight === maxHeight) return previous;
+        return {
+          left,
+          top,
+          position: 'fixed',
+          maxHeight,
+          overflowY: 'auto',
+        };
       });
     };
 
     updatePosition();
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
+    const resizeObserver = popupRef.current && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(updatePosition)
+      : null;
+    if (popupRef.current && resizeObserver) resizeObserver.observe(popupRef.current);
     return () => {
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      resizeObserver?.disconnect();
     };
-  }, [anchorRef, placement]);
+  }, [anchorRef, placement, style]);
 
   if (!style || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className={`${className} color-popup--fixed-anchor`} style={style} onClick={event => event.stopPropagation()}>
+    <div ref={popupRef} className={`${className} color-popup--fixed-anchor`} style={style} onClick={event => event.stopPropagation()}>
       {children}
     </div>,
     document.body,

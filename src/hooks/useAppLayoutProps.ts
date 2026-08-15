@@ -103,6 +103,8 @@ type Args = {
   exportEndTime: number;
   audioFadeEnabled: boolean;
   setAudioFadeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  audioFadeDuration: number;
+  setAudioFadeDuration: React.Dispatch<React.SetStateAction<number>>;
   handleHorizZoom: (v: number) => void;
   scrollSlider: number;
   repeatMode: boolean;
@@ -344,8 +346,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
         playbackSeekPct: args.playbackSeekPct,
         exportStartTime: args.exportStartTime,
         exportEndTime: args.exportEndTime,
-        audioFadeEnabled: args.audioFadeEnabled,
-        setAudioFadeEnabled: args.setAudioFadeEnabled,
         handleHorizZoom: args.handleHorizZoom,
         scrollSlider: args.scrollSlider,
         repeatMode: args.repeatMode,
@@ -426,6 +426,10 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       liveAmbientParticleSize: args.liveAmbientParticleSize,
       liveAmbientDriftSpeed: args.liveAmbientDriftSpeed,
       liveAmbientOpacity: args.liveAmbientOpacity,
+      audioFadeEnabled: args.audioFadeEnabled,
+      setAudioFadeEnabled: args.setAudioFadeEnabled,
+      audioFadeDuration: args.audioFadeDuration,
+      setAudioFadeDuration: args.setAudioFadeDuration,
       particleColorControlRef: args.particleColorControlRef,
       particleColorPickerOpen: args.particleColorPickerOpen,
       setParticleColorPickerOpen: args.setParticleColorPickerOpen,

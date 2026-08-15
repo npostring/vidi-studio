@@ -1,7 +1,7 @@
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, computeScreenEntrance, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
+import { CHORD_COMPONENT_SCALE, computeCameraReactionStep, computeScreenEntrance, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape, SCROLL_PIXELS_PER_SECOND } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
@@ -155,6 +155,8 @@ export class VidiRenderer2D {
         width: number,
         height: number,
         audioDuration?: number,
+        transitionStartTime = 0,
+        transitionEndTime?: number,
     ) {
         const draw = (text: string, position: Parameters<typeof getTitlePlacement>[0], font: string, color: string, animation: { opacity: number; offsetY: number; scale: number }) => {
             if (animation.opacity <= 0.001 || text.trim().length === 0) return;
@@ -178,12 +180,13 @@ export class VidiRenderer2D {
             ctx.restore();
         };
         const titleText = (this.options.titleText ?? '').split(/\r?\n/).slice(0, 2).join('\n');
-        const titleEndTime = audioDuration ?? midiData.duration;
+        const titleTime = time + (this.options.introDelay ?? 0) - (this.options.offsetTime ?? 0);
+        const titleEndTime = transitionEndTime ?? (audioDuration !== undefined ? audioDuration + (this.options.introDelay ?? 0) : midiData.duration);
         const titleEnabled = this.options.titleEnabled ?? titleText.trim().length > 0;
         const titleActive = titleEnabled && titleText.trim().length > 0;
-        const titleAnimation = getElementAnimation(titleActive, time, titleEndTime, this.options.titleEntrance);
+        const titleAnimation = getElementAnimation(titleActive, titleTime, titleEndTime, this.options.titleEntrance, transitionStartTime);
         this.titleDisplayText = titleActive ? titleText : '';
-        draw(this.titleDisplayText, this.options.titlePosition ?? 'top-center', `600 ${this.options.titleSize ?? 40}px ${getElementFontFamily(this.options.titleFontFamily)}`, this.toHex(this.options.titleColor ?? 0xffffff), titleAnimation);
+        draw(this.titleDisplayText, this.options.titlePosition ?? 'bottom-center', `600 ${this.options.titleSize ?? 40}px ${getElementFontFamily(this.options.titleFontFamily)}`, this.toHex(this.options.titleColor ?? 0xffffff), titleAnimation);
         const chordTrackIds = new Set(this.options.chordTrackIds ?? []);
         const chordEnabled = this.options.chordEnabled ?? chordTrackIds.size > 0;
         const chordTrackKey = [...chordTrackIds].sort((a, b) => a - b).join(',');
@@ -218,12 +221,12 @@ export class VidiRenderer2D {
             : null;
         const chord = chordEnabled ? detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null) : null;
         const chordComponents = detectedChord?.components ?? '';
-        const titlePosition = this.options.titlePosition ?? 'top-center';
-        const chordPosition = this.options.chordPosition ?? 'bottom-center';
+        const titlePosition = this.options.titlePosition ?? 'bottom-center';
+        const chordPosition = this.options.chordPosition ?? 'top-center';
         const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
             ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 40) - 12 : (this.options.titleSize ?? 40) + 12
             : 0;
-        const componentSize = Math.max(14, (this.options.chordSize ?? 40) * 0.34);
+        const componentSize = (this.options.chordSize ?? 40) * CHORD_COMPONENT_SCALE;
         const componentOffsetY = chordPosition.startsWith('bottom') ? 0 : (this.options.chordSize ?? 40) + 8;
         const chordCodeOffsetY = chordPosition.startsWith('bottom') ? chordOffsetY - componentSize - 8 : chordOffsetY;
         draw(chord ?? '', chordPosition, `600 ${this.options.chordSize ?? 40}px ${getElementFontFamily(this.options.chordFontFamily)}`, this.toHex(this.options.chordColor ?? 0x67e8f9), { opacity: chord === null ? 0 : 1, offsetY: chordCodeOffsetY, scale: 1 });
@@ -652,12 +655,15 @@ export class VidiRenderer2D {
     }
 
     private applyFisheyeToCanvas(
+        source: CanvasImageSource,
         ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
         width: number,
         height: number,
+        compositeOperation: GlobalCompositeOperation = 'source-over',
+        alpha = 1,
     ) {
         const fisheyeStrength = Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35));
-        if (!this.options.cameraFisheyeEnabled || fisheyeStrength <= 0.001) return;
+        if (!this.options.cameraFisheyeEnabled || fisheyeStrength <= 0.001) return false;
         const scale = 1;
         const fisheyeW = Math.max(1, Math.round(width * scale));
         const fisheyeH = Math.max(1, Math.round(height * scale));
@@ -676,13 +682,13 @@ export class VidiRenderer2D {
             this.fisheyeCtx = this.fisheyeCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
         }
         const fctx = this.fisheyeCtx;
-        if (!fctx || !this.fisheyeCanvas) return;
+        if (!fctx || !this.fisheyeCanvas) return false;
         fctx.save();
         fctx.globalAlpha = 1;
         fctx.globalCompositeOperation = 'source-over';
         fctx.imageSmoothingEnabled = true;
         fctx.clearRect(0, 0, fisheyeW, fisheyeH);
-        fctx.drawImage(ctx.canvas as CanvasImageSource, 0, 0, fisheyeW, fisheyeH);
+        fctx.drawImage(source, 0, 0, fisheyeW, fisheyeH);
         const input = fctx.getImageData(0, 0, fisheyeW, fisheyeH);
         const output = this.fisheyeOutput ?? fctx.createImageData(fisheyeW, fisheyeH);
         this.fisheyeOutput = output;
@@ -732,10 +738,11 @@ export class VidiRenderer2D {
         fctx.restore();
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'copy';
+        ctx.globalAlpha = alpha;
+        ctx.globalCompositeOperation = compositeOperation;
         ctx.drawImage(this.fisheyeCanvas as CanvasImageSource, 0, 0, width, height);
         ctx.restore();
+        return true;
     }
 
     public renderFrame(
@@ -767,6 +774,7 @@ export class VidiRenderer2D {
             resolveScreenEntrance(this.options),
             transitionStartTime,
             transitionEndTime,
+            this.options.screenFadeDuration,
         );
 
         // Reset state before clearing to ensure absolute overwrite
@@ -1278,7 +1286,8 @@ export class VidiRenderer2D {
         }
 
         const sceneSource = this.applyPostEffects(this.sceneCanvas as CanvasImageSource, physWidth, physHeight);
-        ctx.drawImage(sceneSource, 0, 0, physWidth, physHeight);
+        const sceneWarped = this.applyFisheyeToCanvas(sceneSource, ctx, physWidth, physHeight);
+        if (!sceneWarped) ctx.drawImage(sceneSource, 0, 0, physWidth, physHeight);
 
         const bloomEnabled = !!this.options.bloomEnabled;
         const bloomIntensity = Math.max(0, Math.min(2, (this.options.bloomIntensity ?? 0) * 2));
@@ -1312,28 +1321,35 @@ export class VidiRenderer2D {
                 bctx.filter = 'none';
                 bctx.restore();
 
-                ctx.save();
-                ctx.globalCompositeOperation = 'lighter';
-                ctx.globalAlpha = Math.min(1, bloomIntensity) * 0.85;
-                ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
-                const secondAlpha = Math.max(0, bloomIntensity - 1) * 0.85;
-                if (secondAlpha > 0.001) {
-                    ctx.globalAlpha = secondAlpha;
+                const firstBloomAlpha = Math.min(1, bloomIntensity) * 0.85;
+                if (sceneWarped) {
+                    this.applyFisheyeToCanvas(this.bloomCanvas as CanvasImageSource, ctx, physWidth, physHeight, 'lighter', firstBloomAlpha);
+                } else {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    ctx.globalAlpha = firstBloomAlpha;
                     ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
                 }
-                ctx.restore();
+                const secondAlpha = Math.max(0, bloomIntensity - 1) * 0.85;
+                if (secondAlpha > 0.001) {
+                    if (sceneWarped) {
+                        this.applyFisheyeToCanvas(this.bloomCanvas as CanvasImageSource, ctx, physWidth, physHeight, 'lighter', secondAlpha);
+                    } else {
+                        ctx.globalAlpha = secondAlpha;
+                        ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
+                    }
+                }
+                if (!sceneWarped) ctx.restore();
             }
         }
 
-        // Keep titles and chord names outside the post-processing pass.
-        this.applyFisheyeToCanvas(ctx, physWidth, physHeight);
         ctx.save();
         ctx.translate(frameOffsetX, frameOffsetY);
         ctx.scale(frameScale, frameScale);
         ctx.translate((width / 2 + camera.offsetX) | 0, (height / 2 + camera.offsetY) | 0);
         ctx.scale(camera.scale, camera.scale);
         ctx.translate((-width / 2) | 0, (-height / 2) | 0);
-        this.drawElements(ctx, adjustedTime, midiData, width, height, audioDuration);
+        this.drawElements(ctx, adjustedTime, midiData, width, height, audioDuration, transitionStartTime, transitionEndTime);
         ctx.restore();
 
         ctx.restore();

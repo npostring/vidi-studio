@@ -70,6 +70,10 @@ type InspectorWorkspaceProps = {
   liveAmbientParticleSize: number;
   liveAmbientDriftSpeed: number;
   liveAmbientOpacity: number;
+  audioFadeEnabled: boolean;
+  setAudioFadeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  audioFadeDuration: number;
+  setAudioFadeDuration: React.Dispatch<React.SetStateAction<number>>;
   particleColorControlRef: MutableRefObject<HTMLDivElement | null>;
   particleColorPickerOpen: boolean;
   setParticleColorPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -162,6 +166,10 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     liveAmbientParticleSize,
     liveAmbientDriftSpeed,
     liveAmbientOpacity,
+    audioFadeEnabled,
+    setAudioFadeEnabled,
+    audioFadeDuration,
+    setAudioFadeDuration,
     particleColorControlRef,
     particleColorPickerOpen,
     setParticleColorPickerOpen,
@@ -272,6 +280,10 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 liveAmbientParticleSize={liveAmbientParticleSize}
                 liveAmbientDriftSpeed={liveAmbientDriftSpeed}
                 liveAmbientOpacity={liveAmbientOpacity}
+                audioFadeEnabled={audioFadeEnabled}
+                setAudioFadeEnabled={setAudioFadeEnabled}
+                audioFadeDuration={audioFadeDuration}
+                setAudioFadeDuration={setAudioFadeDuration}
                 previewScrubOption={previewScrubOption}
                 commitScrubOption={commitScrubOption}
                 particleColorControlRef={particleColorControlRef}

@@ -11,8 +11,6 @@ type PlaybackControlsProps = {
   playbackSeekPct: number;
   exportStartTime: number;
   exportEndTime: number;
-  audioFadeEnabled: boolean;
-  setAudioFadeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   handleHorizZoom: (v: number) => void;
   scrollSlider: number;
   resetOnCtrlClick: (reset: () => void) => React.MouseEventHandler<HTMLElement>;
@@ -50,8 +48,6 @@ export function PlaybackControls({
   playbackSeekPct,
   exportStartTime,
   exportEndTime,
-  audioFadeEnabled,
-  setAudioFadeEnabled,
   handleHorizZoom,
   scrollSlider,
   resetOnCtrlClick,
@@ -170,7 +166,6 @@ export function PlaybackControls({
               ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>
               : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21" /></svg>}
           </button>
-          <span className="time-display">{formatTime(currentTime)} / {formatTime(duration)}</span>
           <div className="volume-group">
             <button className="transport-btn" onClick={() => setIsMuted(!isMuted)} title={isMuted ? text.tooltipUnmuteAudio : text.tooltipMuteAudio}>
               {isMuted
@@ -191,20 +186,7 @@ export function PlaybackControls({
               }}
             />
           </div>
-            <div className="audio-fade-control" title={tip('Fades audio in and out within the locator range.', 'ロケーター範囲内の音声をフェードイン／アウトします。')}>
-            <span className="audio-fade-label">{tip('Volume Fade', 'Volume Fade')}</span>
-            <button
-              className={`ui-switch${audioFadeEnabled ? ' on' : ''}`}
-              type="button"
-              title={tip('Toggle volume fade', 'Toggle volume fade')}
-              aria-label={tip('Toggle volume fade', 'Toggle volume fade')}
-              aria-pressed={audioFadeEnabled}
-              onClick={() => setAudioFadeEnabled(enabled => !enabled)}
-            >
-              <span className="ui-switch-track" />
-              <span className="ui-switch-thumb" />
-            </button>
-          </div>
+          <span className="time-display">{formatTime(currentTime)} / {formatTime(duration)}</span>
         </div>
         <div className="transport-right">
           <div className="bpm-display">

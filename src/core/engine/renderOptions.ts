@@ -72,6 +72,7 @@ export interface BaseRenderOptions {
   bloomRadius?: number;
   screenEntrance?: ScreenEntrance;
   screenFadeEnabled?: boolean;
+  screenFadeDuration?: number;
   offsetTime?: number;
   cameraReactionEnabled?: boolean;
   cameraReactionPunch?: number;

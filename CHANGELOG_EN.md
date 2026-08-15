@@ -1,0 +1,59 @@
+# Changelog
+
+### [1.5.0] - 2026-08-14
+
+- Added locator range export for exporting only the selected video interval.
+
+### [1.4.0] - 2026-08-13
+
+- Organized FX into `Post`, `Camera`, and `Particles`.
+  - Added `Color Grade`, `Transition`, and `Volume Fade` to `Post`.
+    - `Color Grade`: Adjusts brightness and saturation.
+    - `Transition`: Fades the video at the beginning and end of the locator range.
+    - `Volume Fade`: Fades the audio at the beginning and end of the locator range.
+  - Added `Fisheye` (lens distortion) to `Camera`.
+  - Added `Sparkles` and `Comets` to `Particles`.
+
+### [1.3.0] - 2026-08-12
+
+- Added `Brush Stroke` to the note drawing styles.
+- Added advanced note settings for thickness, reaction position, animation amount, vibrato amount, and pitch-bend amount.
+
+### [1.2.0] - 2026-08-11
+
+- Added `Title` and `Chord Display` to `Overlays`.
+
+### [1.1.0] - 2026-08-10
+
+- Added the color palette, custom colors, and HSV color editing.
+- Added saving for custom presets and color sets.
+
+### [1.0.4] - 2026-05-25
+
+- Added support for importing multiple MIDI files.
+- Tuned the initial speed, zoom, and display width for newly added MIDI files.
+
+### [1.0.3] - 2026-04-22
+
+- Improved marker display when changing the aspect ratio or zoom.
+- Improved BPM, offset, and error displays.
+- The playback bar now remains visible in maximized mode.
+- Improved MIDI display width and vertical scrolling.
+
+### [1.0.2] - 2026-04-16
+
+- Improved video export speed.
+- Improved `Shake`, particle behavior, and preview/export consistency.
+- Added Android video export support.
+- Improved memory usage and export stability.
+
+### [1.0.1] - 2026-04-13
+
+- Improved mobile support and Firefox compatibility.
+- Added WebM export support for Firefox.
+- Improved background images, modulation-wheel behavior, and visual presentation.
+- Updated the terms of use, license, and copyright information.
+
+### [1.0.0] - 2026-04-11
+
+- Released VIDI STUDIO.

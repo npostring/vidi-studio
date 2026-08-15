@@ -94,7 +94,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'chordEnabled' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleEnabled' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'screenEntrance' | 'screenFadeEnabled' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
+const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'chordEnabled' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleEnabled' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'screenEntrance' | 'screenFadeEnabled' | 'screenFadeDuration' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   fps: 60,
@@ -104,14 +104,14 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   introDelay: 0,
   chordTrackIds: [0],
   chordEnabled: false,
-  titlePosition: 'top-center',
+  titlePosition: 'bottom-center',
   titleColor: 0xffffff,
   titleSize: 40,
   titleText: 'Title',
   titleEnabled: false,
   titleFontFamily: 'clean',
   titleEntrance: 'fade',
-  chordPosition: 'bottom-center',
+  chordPosition: 'top-center',
   chordColor: 0x67e8f9,
   chordSize: 40,
   chordFontFamily: 'mono',
@@ -124,6 +124,7 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   colorGradeSaturation: 1,
   screenEntrance: 'none',
   screenFadeEnabled: false,
+  screenFadeDuration: 1,
   ambientMode: 'dust',
   ambientSparklesEnabled: false,
   ambientSparkleAmount: 36,
@@ -358,6 +359,8 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   const screenFadeEnabled = bool('screenFadeEnabled');
   if (!screenEntrance && screenFadeEnabled) options.screenEntrance = 'fade';
   if (screenFadeEnabled !== undefined) options.screenFadeEnabled = screenFadeEnabled;
+  const screenFadeDuration = num('screenFadeDuration');
+  if (screenFadeDuration !== undefined) options.screenFadeDuration = clamp(screenFadeDuration, 0, 2);
 
   if (isObject(src.trackColors)) {
     const next: Record<number, number> = {};

@@ -43,7 +43,7 @@ self.onmessage = async (e: MessageEvent) => {
 
     try {
         const reportProgress = (progress: number) => self.postMessage({ progress });
-        reportProgress(0.01);
+        reportProgress(0.03);
         const worldWidth = options.width || WORLD_WIDTH;
         const worldHeight = options.height || WORLD_HEIGHT;
         const outputWidth = options.exportWidth || worldWidth;
@@ -62,7 +62,7 @@ self.onmessage = async (e: MessageEvent) => {
             options.titleText?.trim() ? options.titleFontFamily : undefined,
             options.chordTrackIds?.length ? options.chordFontFamily : undefined,
         ]);
-        reportProgress(0.03);
+        reportProgress(0.04);
         const renderer = new VidiRenderer2D({
             ...options,
             width: worldWidth,

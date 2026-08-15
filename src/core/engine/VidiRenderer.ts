@@ -4,7 +4,7 @@ import type { MidiData } from '../audio/MidiParser';
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
-import { computeCameraReactionStep, computeScreenEntrance, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
+import { CHORD_COMPONENT_SCALE, computeCameraReactionStep, computeScreenEntrance, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
 import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
@@ -65,6 +65,7 @@ export class VidiRenderer {
   private bloomSprite: PIXI.Sprite | null = null;
   private bloomSpriteSecondary: PIXI.Sprite | null = null;
   private bloomFilter: PIXI.BlurFilter | null = null;
+  private bloomFisheyeFilter: FisheyeFilter | null = null;
   private bloomTexture: PIXI.RenderTexture | null = null;
   private bgSprite: PIXI.Sprite | null = null;
   private bgBitmap: ImageBitmap | null = null;
@@ -419,6 +420,7 @@ export class VidiRenderer {
       resolveScreenEntrance(this.options),
       transitionStartTime,
       transitionEndTime,
+      this.options.screenFadeDuration,
     );
     this.screenFadeGraphics.clear();
     if (entrance.alpha > 0.001) {
@@ -451,18 +453,17 @@ export class VidiRenderer {
       this.colorGradeFilter.saturate(Math.max(-1, Math.min(1, (this.options.colorGradeSaturation ?? 1) - 1)), true);
       filters.push(this.colorGradeFilter);
     }
+    if (this.options.cameraFisheyeEnabled) {
+      const strength = Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35));
+      this.fisheyeFilter.setStrength(strength, this.options.width / Math.max(1, this.options.height), this.options.cameraFisheyeMode ?? 'fisheye');
+      filters.push(this.fisheyeFilter);
+    }
+    const bloomFisheyeStrength = this.options.cameraFisheyeEnabled
+      ? Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35))
+      : 0;
+    this.bloomFisheyeFilter?.setStrength(bloomFisheyeStrength, this.options.width / Math.max(1, this.options.height), this.options.cameraFisheyeMode ?? 'fisheye');
     this.postLayer.filterArea = new PIXI.Rectangle(0, 0, this.options.width, this.options.height);
     this.postLayer.filters = filters.length > 0 ? filters : null;
-
-    if (this.contentLayer && this.fisheyeFilter) {
-      this.fisheyeFilter.setStrength(
-        Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35)),
-        this.options.width / Math.max(1, this.options.height),
-        this.options.cameraFisheyeMode ?? 'fisheye',
-      );
-      this.contentLayer.filterArea = new PIXI.Rectangle(0, 0, this.options.width, this.options.height);
-      this.contentLayer.filters = this.options.cameraFisheyeEnabled ? [this.fisheyeFilter] : null;
-    }
 
   }
 
@@ -510,8 +511,9 @@ export class VidiRenderer {
     this.bloomSpriteSecondary.visible = false;
     this.bloomSpriteSecondary.blendMode = 'add';
     this.bloomFilter = new PIXI.BlurFilter({ strength: 4, quality: 2 });
-    this.bloomSprite.filters = [this.bloomFilter];
-    this.bloomSpriteSecondary.filters = [this.bloomFilter];
+    this.bloomFisheyeFilter = new FisheyeFilter();
+    this.bloomSprite.filters = [this.bloomFilter, this.bloomFisheyeFilter];
+    this.bloomSpriteSecondary.filters = [this.bloomFilter, this.bloomFisheyeFilter];
 
     this.stage.addChild(this.contentLayer);
     this.stage.addChild(this.elementTextLayer);
@@ -618,7 +620,7 @@ export class VidiRenderer {
     if (midiData && midiData.notes.length > 0) {
       this.renderPianoRoll(time, midiData);
     }
-    this.renderElements(time, midiData, audioDuration);
+    this.renderElements(time, midiData, audioDuration, transitionStartTime, transitionEndTime);
     this.updatePostFilters();
 
     const bloomEnabled = !!this.options.bloomEnabled;
@@ -715,16 +717,23 @@ export class VidiRenderer {
     return sprite;
   }
 
-  private renderElements(time: number, midiData?: MidiData | null, audioDuration?: number) {
+  private renderElements(
+    time: number,
+    midiData?: MidiData | null,
+    audioDuration?: number,
+    transitionStartTime = 0,
+    transitionEndTime?: number,
+  ) {
     const width = this.options.width;
     const height = this.options.height;
     const title = this.getElementTextSprite('title');
     const titleText = (this.options.titleText ?? '').split(/\r?\n/).slice(0, 2).join('\n');
-    const titlePlacement = getTitlePlacement(this.options.titlePosition ?? 'top-center', width, height);
-    const titleEndTime = audioDuration ?? midiData?.duration;
+    const titlePlacement = getTitlePlacement(this.options.titlePosition ?? 'bottom-center', width, height);
+    const titleTime = time + (this.options.introDelay ?? 0) - (this.options.offsetTime ?? 0);
+    const titleEndTime = transitionEndTime ?? (audioDuration !== undefined ? audioDuration + (this.options.introDelay ?? 0) : midiData?.duration);
     const titleEnabled = this.options.titleEnabled ?? titleText.trim().length > 0;
     const titleActive = titleEnabled && titleText.trim().length > 0;
-    const titleAnimation = getElementAnimation(titleActive, time, titleEndTime, this.options.titleEntrance);
+    const titleAnimation = getElementAnimation(titleActive, titleTime, titleEndTime, this.options.titleEntrance, transitionStartTime);
     this.titleDisplayText = titleActive ? titleText : '';
     title.text = this.titleDisplayText;
     title.style.fontSize = this.options.titleSize ?? 40;
@@ -772,8 +781,8 @@ export class VidiRenderer {
       : null;
     const chord = chordEnabled ? detectedChord?.name ?? heldChord ?? (chordTrackIds.size > 0 ? NO_CHORD_LABEL : null) : null;
     const chordComponents = detectedChord?.components ?? '';
-    const titlePosition = this.options.titlePosition ?? 'top-center';
-    const chordPosition = this.options.chordPosition ?? 'bottom-center';
+    const titlePosition = this.options.titlePosition ?? 'bottom-center';
+    const chordPosition = this.options.chordPosition ?? 'top-center';
     const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
       ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 40) - 12 : (this.options.titleSize ?? 40) + 12
       : 0;
@@ -782,7 +791,7 @@ export class VidiRenderer {
     chordSprite.style.fontSize = this.options.chordSize ?? 40;
     chordSprite.style.fill = this.options.chordColor ?? 0x67e8f9;
     chordSprite.style.fontFamily = getElementFontFamily(this.displayedChordFontFamily);
-    const componentSize = Math.max(14, (this.options.chordSize ?? 40) * 0.34);
+    const componentSize = (this.options.chordSize ?? 40) * CHORD_COMPONENT_SCALE;
     const chordCodeY = chordPosition.startsWith('bottom')
       ? chordPlacement.y - componentSize - 8
       : chordPlacement.y;
@@ -794,8 +803,9 @@ export class VidiRenderer {
     chordSprite.alpha = 1;
     chordSprite.visible = chord !== null;
     chordComponentsSprite.text = chordComponents;
-    chordComponentsSprite.style.fontSize = Math.max(14, (this.options.chordSize ?? 40) * 0.34);
+    chordComponentsSprite.style.fontSize = componentSize;
     chordComponentsSprite.style.fill = this.options.chordColor ?? 0x67e8f9;
+    chordComponentsSprite.style.fontFamily = getElementFontFamily(this.displayedChordFontFamily);
     chordComponentsSprite.anchor.set(chordPlacement.anchorX, chordPosition.startsWith('bottom') ? 1 : 0);
     chordComponentsSprite.position.set(chordPlacement.x, chordComponentsY);
     chordComponentsSprite.alpha = 0.78;
@@ -1356,6 +1366,7 @@ export class VidiRenderer {
       this.bloomTexture = null;
     }
     this.bloomFilter = null;
+    this.bloomFisheyeFilter = null;
     this.bloomSprite = null;
     this.bloomSpriteSecondary = null;
     this.bgSprite = null;

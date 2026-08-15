@@ -108,6 +108,7 @@ export const PRESET_RESET_OPTIONS: Partial<PreviewRenderOptions> = {
   colorGradeSaturation: 1,
   screenEntrance: 'none',
   screenFadeEnabled: false,
+  screenFadeDuration: 1,
 };
 
 export const PRESET_DEFS: Record<PresetKey, PresetDef> = {
@@ -251,6 +252,7 @@ export const PRESET_DEFS: Record<PresetKey, PresetDef> = {
       noteLineStyle: 'brush',
       noteRippleStyle: 'none',
       noteAnimationStyle: 'sink',
+      noteThickness: 2,
       markerEmoji: '🍬',
       bloomEnabled: false,
       bloomIntensity: 0.25,

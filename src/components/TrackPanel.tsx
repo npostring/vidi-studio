@@ -19,9 +19,9 @@ const POSITION_OPTIONS: Array<{ value: NonNullable<PreviewRenderOptions['titlePo
   { value: 'top-left', label: '↖ Top left' },
   { value: 'top-center', label: '↑ Top center' },
   { value: 'top-right', label: '↗ Top right' },
-  { value: 'bottom-left', label: '↙ Bottom left' },
-  { value: 'bottom-center', label: '↓ Bottom center' },
   { value: 'bottom-right', label: '↘ Bottom right' },
+  { value: 'bottom-center', label: '↓ Bottom center' },
+  { value: 'bottom-left', label: '↙ Bottom left' },
 ];
 
 type TrackPanelProps = {
@@ -95,7 +95,7 @@ export function TrackPanel({
         titleEnabled: nextEnabled,
         titleText: nextEnabled && !(prev.titleText ?? '').trim() ? 'Title' : prev.titleText,
       }));
-      if (nextEnabled) setSelectedElement('title');
+      setSelectedElement('title');
       return;
     }
     const nextEnabled = !chordEnabled;
@@ -106,7 +106,7 @@ export function TrackPanel({
         ? (trackList[0] ? [trackList[0].index] : [])
         : prev.chordTrackIds,
     }));
-    if (nextEnabled) setSelectedElement('chord');
+    setSelectedElement('chord');
   };
   const startTracksResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     const list = tracksListRef.current;
@@ -180,7 +180,7 @@ export function TrackPanel({
       onDragOver={onPanelDragOver}
       onDrop={onPanelDrop}
     >
-      <div className="tracks-header">
+      <div className="tracks-header" title={tip('Displays and controls the MIDI tracks.', 'MIDIトラックを表示・操作します。')}>
         <span className="panel-heading-label"><SectionIcon name="tracks" />{tracksLabel}</span>
       </div>
       <div ref={tracksListRef} className="tracks-list-scroll" style={tracksListHeight === null ? undefined : { flex: `0 0 ${tracksListHeight}px` }}>
@@ -198,7 +198,7 @@ export function TrackPanel({
       />
 
       <div ref={elementsPanelRef} className="elements-panel">
-        <div className="elements-header">
+        <div className="elements-header" title={tip('Displays song information over the video.', '動画上に曲の情報を表示します。')}>
           <span className="panel-heading-label"><SectionIcon name="overlays" />Overlays</span>
         </div>
         <div className="elements-list">
@@ -217,7 +217,14 @@ export function TrackPanel({
               }}
               aria-pressed={selectedElement === element.key}
             >
-              <span className="element-name">{element.label}</span>
+              <span
+                className="element-name"
+                title={element.key === 'title'
+                  ? tip('Displays the song title over the video.', '動画上に曲名を表示します。')
+                  : tip('Displays the current chord name and its notes over the video.', '動画上に現在のコード名と構成音を表示します。')}
+              >
+                {element.label}
+              </span>
               <button
                 className={`ui-switch${(element.key === 'title' ? titleEnabled : chordEnabled) ? ' on' : ''}`}
                 type="button"
@@ -301,7 +308,7 @@ export function TrackPanel({
             )}
             <label className="element-property-row">
               <span title={tip('Sets the chord display position.', 'コード表示の位置を設定します。')}>Position</span>
-              <select value={options.chordPosition ?? 'bottom-center'} onChange={e => setOptions(prev => ({ ...prev, chordPosition: e.target.value as PreviewRenderOptions['chordPosition'] }))}>
+              <select value={options.chordPosition ?? 'top-center'} onChange={e => setOptions(prev => ({ ...prev, chordPosition: e.target.value as PreviewRenderOptions['chordPosition'] }))}>
                 {POSITION_OPTIONS.map(position => <option key={position.value} value={position.value}>{position.label}</option>)}
               </select>
             </label>
@@ -348,7 +355,7 @@ export function TrackPanel({
             </label>
             <label className="element-property-row">
               <span title={tip('Sets the title position.', 'タイトルの位置を設定します。')}>Position</span>
-              <select value={options.titlePosition ?? 'top-center'} onChange={e => setOptions(prev => ({ ...prev, titlePosition: e.target.value as PreviewRenderOptions['titlePosition'] }))}>
+              <select value={options.titlePosition ?? 'bottom-center'} onChange={e => setOptions(prev => ({ ...prev, titlePosition: e.target.value as PreviewRenderOptions['titlePosition'] }))}>
                 {POSITION_OPTIONS.map(position => <option key={position.value} value={position.value}>{position.label}</option>)}
               </select>
             </label>

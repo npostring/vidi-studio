@@ -47,8 +47,6 @@ type PreviewWorkspaceProps = {
     playbackSeekPct: number;
     exportStartTime: number;
     exportEndTime: number;
-    audioFadeEnabled: boolean;
-    setAudioFadeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
     handleHorizZoom: (v: number) => void;
     scrollSlider: number;
     repeatMode: boolean;
@@ -240,8 +238,6 @@ export function PreviewWorkspace({
           playbackSeekPct={playbackControls.playbackSeekPct}
           exportStartTime={playbackControls.exportStartTime}
           exportEndTime={playbackControls.exportEndTime}
-          audioFadeEnabled={playbackControls.audioFadeEnabled}
-          setAudioFadeEnabled={playbackControls.setAudioFadeEnabled}
           handleHorizZoom={playbackControls.handleHorizZoom}
           scrollSlider={playbackControls.scrollSlider}
           resetOnCtrlClick={resetOnCtrlClick}

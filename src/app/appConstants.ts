@@ -3,7 +3,7 @@ import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/d
 
 export const PREVIEW_CLICK_DELAY_MS = 300;
 export const DEFAULT_VOLUME = 1.0;
-export const DEFAULT_AUDIO_FADE_SECONDS = 0.75;
+export const DEFAULT_AUDIO_FADE_SECONDS = 1;
 export const APP_VERSION = '1.5.0';
 export const SERVICE_START_YEAR = 2026;
 export const VOLUME_STORAGE_KEY = 'vidi.volume.v1';
@@ -21,14 +21,14 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   introDelay: 0,
   chordTrackIds: [0],
   chordEnabled: false,
-  titlePosition: 'top-center',
+  titlePosition: 'bottom-center',
   titleColor: 0xffffff,
   titleSize: 40,
   titleText: 'Title',
   titleEnabled: false,
   titleFontFamily: 'clean',
   titleEntrance: 'fade',
-  chordPosition: 'bottom-center',
+  chordPosition: 'top-center',
   chordColor: 0x67e8f9,
   chordSize: 40,
   chordFontFamily: 'mono',
@@ -53,6 +53,7 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   bloomRadius: 25,
   screenEntrance: 'none',
   screenFadeEnabled: false,
+  screenFadeDuration: 1,
   offsetTime: 0,
   cameraReactionEnabled: false,
   cameraReactionPunch: 0.5,

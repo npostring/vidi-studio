@@ -29,6 +29,10 @@ type FxTabContentProps = {
   liveAmbientParticleSize: number;
   liveAmbientDriftSpeed: number;
   liveAmbientOpacity: number;
+  audioFadeEnabled: boolean;
+  setAudioFadeEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  audioFadeDuration: number;
+  setAudioFadeDuration: React.Dispatch<React.SetStateAction<number>>;
   previewScrubOption: (patch: ScrubPreview) => void;
   commitScrubOption: (patch: ScrubPreview) => void;
   particleColorControlRef: MutableRefObject<HTMLDivElement | null>;
@@ -67,6 +71,10 @@ export function FxTabContent({
   liveAmbientParticleSize,
   liveAmbientDriftSpeed,
   liveAmbientOpacity,
+  audioFadeEnabled,
+  setAudioFadeEnabled,
+  audioFadeDuration,
+  setAudioFadeDuration,
   previewScrubOption,
   commitScrubOption,
   particleColorControlRef,
@@ -165,11 +173,57 @@ export function FxTabContent({
                   <option value="fade">Fade</option>
                 </select>
               </div>
+              <NumberScrubber
+                label="Fade duration"
+                tooltip={tip('Sets the transition fade-in and fade-out duration.', 'トランジションのフェードイン／アウト時間を設定します。')}
+                value={options.screenFadeDuration ?? 1}
+                min={0}
+                max={2}
+                step={0.05}
+                digits={2}
+                defaultValue={1}
+                unit="s"
+                compact
+                onPreview={next => setOptions(prev => ({ ...prev, screenFadeDuration: next }))}
+                onCommit={next => setOptions(prev => ({ ...prev, screenFadeDuration: next }))}
+              />
+            </div>
+          )}
+          <div className="inspector-field inspector-field--row">
+            <span className="inspector-label" title={tip('Fades audio in and out within the locator range.', 'ロケーター範囲内の音声をフェードイン／アウトします。')}>Volume Fade</span>
+            <button
+              className={`ui-switch${audioFadeEnabled ? ' on' : ''}`}
+              type="button"
+              title={tip('Toggle volume fade', 'ボリュームフェードのオン／オフ')}
+              aria-label={tip('Toggle volume fade', 'ボリュームフェードのオン／オフ')}
+              aria-pressed={audioFadeEnabled}
+              onClick={() => setAudioFadeEnabled(enabled => !enabled)}
+            >
+              <span className="ui-switch-track" />
+              <span className="ui-switch-thumb" />
+            </button>
+          </div>
+          {audioFadeEnabled && (
+            <div className="inspector-subgroup">
+              <NumberScrubber
+                label="Fade duration"
+                tooltip={tip('Sets the audio fade-in and fade-out duration.', '音声のフェードイン／アウト時間を設定します。')}
+                value={audioFadeDuration}
+                min={0}
+                max={2}
+                step={0.05}
+                digits={2}
+                defaultValue={1}
+                unit="s"
+                compact
+                onPreview={next => setAudioFadeDuration(next)}
+                onCommit={next => setAudioFadeDuration(next)}
+              />
             </div>
           )}
           <div className="post-effect post-effect--bloom">
           <div className="inspector-field inspector-field--row">
-            <span className="inspector-label" title={tip('Global glow effect', '画面全体の発光エフェクトを追加します。')}>Bloom</span>
+            <span className="inspector-label" title={tip('Adds a glow to bright notes and particles.', '明るいノートやパーティクルに発光を加えます。')}>Bloom</span>
             <button
               className={`ui-switch${options.bloomEnabled ? ' on' : ''}`}
               onClick={() => setOptions(prev => ({ ...prev, bloomEnabled: !prev.bloomEnabled }))}
@@ -290,7 +344,7 @@ export function FxTabContent({
             </div>
           )}
           <div className="inspector-field inspector-field--row">
-            <span className="inspector-label" title={tip('Bends the note field like a fisheye lens.', '魚眼レンズのようにノートフィールドを湾曲させます。')}>Fisheye</span>
+            <span className="inspector-label" title={tip('Warps notes, particles, and playback guides like a lens.', 'レンズのようにノート、パーティクル、再生ガイドを歪ませます。')}>Fisheye</span>
             <button
               className={`ui-switch${options.cameraFisheyeEnabled ? ' on' : ''}`}
               onClick={() => setOptions(prev => ({ ...prev, cameraFisheyeEnabled: !prev.cameraFisheyeEnabled }))}
@@ -340,7 +394,7 @@ export function FxTabContent({
         <div className="inspector-section-body">
           <div className="particle-effects-body">
           <div className="inspector-field inspector-field--row">
-            <span className="inspector-label inspector-label--nowrap" title={tip('Turns particles on or off.', 'パーティクルのオン／オフを切り替えます。')}>On/Off</span>
+            <span className="inspector-label inspector-label--nowrap" title={tip('Turns particles on.', 'パーティクルをオンにします。')}>On</span>
             <button
               className={`ui-switch${particlesEnabled ? ' on' : ''}`}
               onClick={() => setOptions(prev => ({
