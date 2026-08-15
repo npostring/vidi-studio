@@ -182,13 +182,13 @@ export class VidiRenderer2D {
         const titleText = (this.options.titleText ?? '').split(/\r?\n/).slice(0, 2).join('\n');
         const titleTime = time + (this.options.introDelay ?? 0) - (this.options.offsetTime ?? 0);
         const titleEndTime = transitionEndTime ?? (audioDuration !== undefined ? audioDuration + (this.options.introDelay ?? 0) : midiData.duration);
-        const titleEnabled = this.options.titleEnabled ?? titleText.trim().length > 0;
+        const titleEnabled = this.options.titleEnabled ?? false;
         const titleActive = titleEnabled && titleText.trim().length > 0;
         const titleAnimation = getElementAnimation(titleActive, titleTime, titleEndTime, this.options.titleEntrance, transitionStartTime);
         this.titleDisplayText = titleActive ? titleText : '';
         draw(this.titleDisplayText, this.options.titlePosition ?? 'bottom-center', `600 ${this.options.titleSize ?? 40}px ${getElementFontFamily(this.options.titleFontFamily)}`, this.toHex(this.options.titleColor ?? 0xffffff), titleAnimation);
         const chordTrackIds = new Set(this.options.chordTrackIds ?? []);
-        const chordEnabled = this.options.chordEnabled ?? chordTrackIds.size > 0;
+        const chordEnabled = this.options.chordEnabled ?? false;
         const chordTrackKey = [...chordTrackIds].sort((a, b) => a - b).join(',');
         if (this.lastChordSource !== midiData || this.lastChordTrackKey !== chordTrackKey) {
             this.lastChordName = null;

@@ -82,8 +82,8 @@ export function TrackPanel({
   const elementColorControlRef = useRef<HTMLDivElement | null>(null);
   const resizeStartRef = useRef<{ y: number; height: number } | null>(null);
   const selectedChordTracks = options.chordTrackIds ?? [];
-  const titleEnabled = options.titleEnabled ?? Boolean(options.titleText?.trim());
-  const chordEnabled = options.chordEnabled ?? selectedChordTracks.length > 0;
+  const titleEnabled = options.titleEnabled ?? false;
+  const chordEnabled = options.chordEnabled ?? false;
   const visibleChordSlots: Array<number | null> = selectedChordTracks.length + pendingChordSlots > 0
     ? [...selectedChordTracks, ...Array.from({ length: pendingChordSlots }, () => null)]
     : [null];
@@ -384,7 +384,7 @@ export function TrackPanel({
             </div>
             <label className="element-property-row">
               <span title={tip('Sets the title entrance animation.', 'タイトルの開始アニメーションを設定します。')}>Animation</span>
-              <select value={options.titleEntrance ?? 'fade'} onChange={e => setOptions(prev => ({ ...prev, titleEntrance: e.target.value as PreviewRenderOptions['titleEntrance'] }))}>
+              <select value={options.titleEntrance ?? 'none'} onChange={e => setOptions(prev => ({ ...prev, titleEntrance: e.target.value as PreviewRenderOptions['titleEntrance'] }))}>
                 {ELEMENT_ENTRANCE_OPTIONS.map(animation => <option key={animation.value} value={animation.value}>{animation.label}</option>)}
               </select>
             </label>

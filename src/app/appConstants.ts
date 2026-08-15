@@ -27,7 +27,7 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   titleText: 'Title',
   titleEnabled: false,
   titleFontFamily: 'clean',
-  titleEntrance: 'fade',
+  titleEntrance: 'none',
   chordPosition: 'top-center',
   chordColor: 0x67e8f9,
   chordSize: 40,

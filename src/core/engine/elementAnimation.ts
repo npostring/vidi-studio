@@ -20,7 +20,7 @@ export const getElementAnimation = (
   active: boolean,
   time: number,
   endTime: number | undefined,
-  entrance: ElementEntrance = 'fade',
+  entrance: ElementEntrance = 'none',
   startTime = 0,
 ) => {
   const relativeTime = time - startTime;

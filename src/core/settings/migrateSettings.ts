@@ -110,7 +110,7 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   titleText: 'Title',
   titleEnabled: false,
   titleFontFamily: 'clean',
-  titleEntrance: 'fade',
+  titleEntrance: 'none',
   chordPosition: 'top-center',
   chordColor: 0x67e8f9,
   chordSize: 40,
@@ -212,7 +212,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
       .slice(0, 32);
   }
   const chordEnabled = bool('chordEnabled');
-  options.chordEnabled = chordEnabled ?? (options.chordTrackIds ?? []).length > 0;
+  options.chordEnabled = chordEnabled ?? false;
   const titlePosition = asTitlePosition(src.titlePosition);
   if (titlePosition) options.titlePosition = titlePosition;
   const titleColor = num('titleColor');
@@ -222,7 +222,7 @@ const sanitizeOptions = (raw: unknown): Omit<PreviewRenderOptions, 'backgroundIm
   const titleText = str('titleText');
   if (titleText !== undefined) options.titleText = titleText.split(/\r?\n/).slice(0, 2).join('\n').slice(0, 200);
   const titleEnabled = bool('titleEnabled');
-  options.titleEnabled = titleEnabled ?? Boolean(options.titleText?.trim());
+  options.titleEnabled = titleEnabled ?? false;
   const titleFontFamily = asElementFontFamily(src.titleFontFamily);
   if (titleFontFamily) options.titleFontFamily = titleFontFamily;
   const titleEntrance = asElementEntrance(src.titleEntrance);
