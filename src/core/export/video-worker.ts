@@ -12,22 +12,29 @@ const loadExportFonts = async (families: Array<string | undefined>) => {
     if (requested.length === 0) return;
     const fontSet = (self as typeof self & { fonts?: FontFaceSet }).fonts;
     if (!fontSet || typeof FontFace === 'undefined') {
-        throw new Error('Font loading is unavailable in the export worker');
+        throw new Error(`Google Font loading is unavailable in the export worker (${requested.join(', ')})`);
     }
-    const response = await fetch(getGoogleFontCssUrl(requested));
-    if (!response.ok) throw new Error(`Google Fonts request failed (${response.status})`);
-    const css = await response.text();
-    const faces = [...css.matchAll(/@font-face\s*\{([\s\S]*?)\}/g)];
-    await Promise.all(faces.map(async ([, block]) => {
-        const family = block.match(/font-family:\s*['"]([^'"]+)['"]/)?.[1];
-        const source = block.match(/src:\s*url\(([^)]+)\)/)?.[1]?.replace(/['"]/g, '');
-        if (!family || !source || !requested.includes(family)) return;
-        const weight = block.match(/font-weight:\s*([^;]+)/)?.[1].trim() ?? '400';
-        const unicodeRange = block.match(/unicode-range:\s*([^;]+)/)?.[1].trim();
-        const font = new FontFace(family, `url(${source})`, { weight, unicodeRange });
-        await font.load();
-        fontSet.add(font);
-    }));
+    try {
+        const response = await fetch(getGoogleFontCssUrl(requested));
+        if (!response.ok) {
+            throw new Error(`Google Fonts returned HTTP ${response.status}`);
+        }
+        const css = await response.text();
+        const faces = [...css.matchAll(/@font-face\s*\{([\s\S]*?)\}/g)];
+        await Promise.all(faces.map(async ([, block]) => {
+            const family = block.match(/font-family:\s*['"]([^'"]+)['"]/)?.[1];
+            const source = block.match(/src:\s*url\(([^)]+)\)/)?.[1]?.replace(/['"]/g, '');
+            if (!family || !source || !requested.includes(family)) return;
+            const weight = block.match(/font-weight:\s*([^;]+)/)?.[1].trim() ?? '400';
+            const unicodeRange = block.match(/unicode-range:\s*([^;]+)/)?.[1].trim();
+            const font = new FontFace(family, `url(${source})`, { weight, unicodeRange });
+            await font.load();
+            fontSet.add(font);
+        }));
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`Failed to load Google Fonts (${requested.join(', ')}): ${reason}`);
+    }
 };
 
 self.onmessage = async (e: MessageEvent) => {
@@ -59,8 +66,8 @@ self.onmessage = async (e: MessageEvent) => {
         if (!outputCtx) throw new Error("Failed to get output 2D context");
 
         await loadExportFonts([
-            options.titleText?.trim() ? options.titleFontFamily : undefined,
-            options.chordTrackIds?.length ? options.chordFontFamily : undefined,
+            options.titleEnabled && options.titleText?.trim() ? options.titleFontFamily : undefined,
+            options.chordEnabled && options.chordTrackIds?.length ? options.chordFontFamily : undefined,
         ]);
         reportProgress(0.04);
         const renderer = new VidiRenderer2D({

@@ -4,6 +4,7 @@ import {
   ELEMENT_FONT_CATEGORIES,
   ELEMENT_FONT_OPTIONS,
   ensureGoogleFontStylesheet,
+  getGoogleFontCssUrl,
   getElementFontFamily,
   getElementFontName,
   getElementFontOption,
@@ -16,11 +17,17 @@ type FontPickerProps = {
   onChange: (value: ElementFontFamily) => void;
 };
 
+type FontLoadError = {
+  family: string;
+  message: string;
+};
+
 export function FontPicker({ tip, value, onChange }: FontPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loadedGoogleFonts, setLoadedGoogleFonts] = useState<string[]>([]);
   const [pendingFont, setPendingFont] = useState<string | null>(null);
+  const [fontLoadError, setFontLoadError] = useState<FontLoadError | null>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 0 });
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -30,7 +37,9 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
   const previewFontLoads = useRef(new Map<string, Promise<void>>());
   const loadedFontSet = useRef(new Set<string>());
   const selected = getElementFontOption(value);
+  const selectedFontError = fontLoadError?.family === selected.value ? fontLoadError.message : null;
   const fontLoading = selected.source === 'google'
+    && !selectedFontError
     && (pendingFont === selected.value || !loadedGoogleFonts.includes(selected.value));
   const filteredOptions = ELEMENT_FONT_OPTIONS.filter(option => (
     option.label.toLowerCase().includes(query.trim().toLowerCase())
@@ -62,14 +71,31 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
     let cancelled = false;
     let timeoutId: number | undefined;
     const startedAt = performance.now();
-    void ensureGoogleFontStylesheet([value])
+    void fetch(getGoogleFontCssUrl([value]), { cache: 'no-store' })
+      .then(response => {
+        if (!response.ok) throw new Error(`Google Fonts returned HTTP ${response.status}`);
+        return response.text();
+      })
+      .then(() => ensureGoogleFontStylesheet([value]).then(() => undefined))
       .then(() => document.fonts.load(`600 32px "${getElementFontName(value)}"`, 'VIDI あAa'))
-      .catch(() => undefined)
+      .then(loadedFaces => {
+        if (loadedFaces.length === 0 && !document.fonts.check(`600 32px "${getElementFontName(value)}"`, 'VIDI あAa')) {
+          throw new Error(`Google Font is unavailable: ${getElementFontName(value)}`);
+        }
+        if (cancelled) return;
+        loadedFontSet.current.add(font.value);
+        setLoadedGoogleFonts(fonts => fonts.includes(font.value) ? fonts : [...fonts, font.value]);
+      })
+      .catch(error => {
+        if (cancelled) return;
+        setFontLoadError({
+          family: font.value,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      })
       .finally(() => {
         if (cancelled) return;
         const finish = () => {
-          loadedFontSet.current.add(font.value);
-          setLoadedGoogleFonts(fonts => fonts.includes(font.value) ? fonts : [...fonts, font.value]);
           setPendingFont(current => current === font.value ? null : current);
         };
         timeoutId = window.setTimeout(finish, Math.max(0, 500 - (performance.now() - startedAt)));
@@ -138,6 +164,7 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
 
   const selectFont = (font: typeof ELEMENT_FONT_OPTIONS[number]) => {
     setPendingFont(font.source === 'google' && font.value !== selected.value ? font.value : null);
+    setFontLoadError(null);
     onChange(font.value);
     setQuery('');
     setOpen(false);
@@ -153,6 +180,7 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
         aria-expanded={open}
         aria-busy={fontLoading}
         onClick={() => setOpen(current => !current)}
+        title={selectedFontError ?? undefined}
       >
         <span className="font-picker-value" style={{ fontFamily: getElementFontFamily(value) }}>{selected.label}</span>
         {fontLoading ? <span className="font-picker-loading" aria-label={tip('Loading font', 'フォントを読み込み中')} /> : (
@@ -161,6 +189,11 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
           </svg>
         )}
       </button>
+      {selectedFontError && (
+        <span className="font-picker-error" role="alert">
+          Failed to load Google Font
+        </span>
+      )}
       {open && createPortal(
         <div
           ref={menuRef}
@@ -198,7 +231,8 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
                     aria-selected={font.value === selected.value}
                     onClick={() => selectFont(font)}
                   >
-                    <span style={{ fontFamily: getElementFontFamily(font.value) }}>{font.label}</span>
+                    <span className="font-picker-option-name" style={{ fontFamily: getElementFontFamily(font.value) }}>{font.label}</span>
+                    {font.source === 'google' && <span className="font-picker-source">Google</span>}
                   </button>
                 ))}
               </div>

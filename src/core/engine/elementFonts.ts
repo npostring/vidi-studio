@@ -120,14 +120,22 @@ export const ensureGoogleFontStylesheet = (families: Array<string | undefined>) 
     const link = existing ?? document.createElement('link');
     link.id = id;
     link.rel = 'stylesheet';
-    const load = new Promise<void>(resolve => {
+    const load = new Promise<void>((resolve, reject) => {
       const finish = () => {
-        link.removeEventListener('load', finish);
-        link.removeEventListener('error', finish);
+        link.removeEventListener('load', handleLoad);
+        link.removeEventListener('error', handleError);
+      };
+      const handleLoad = () => {
+        finish();
         resolve();
       };
-      link.addEventListener('load', finish, { once: true });
-      link.addEventListener('error', finish, { once: true });
+      const handleError = () => {
+        finish();
+        stylesheetLoads.delete(name);
+        reject(new Error(`Failed to load Google Font stylesheet: ${name}`));
+      };
+      link.addEventListener('load', handleLoad, { once: true });
+      link.addEventListener('error', handleError, { once: true });
       link.href = getGoogleFontCssUrl([name]);
       if (!existing) document.head.appendChild(link);
     });
