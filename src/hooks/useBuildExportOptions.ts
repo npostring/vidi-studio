@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { AspectPreset, ExportFps, ShortEdgeResolution } from '../core/settings/settingsSchema';
 import { getExportSize } from '../app/presets';
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
 
 type Args = {
   aspectPreset: AspectPreset;
@@ -22,8 +23,8 @@ export function useBuildExportOptions({
     const exportSize = getExportSize(aspectPreset, shortEdgeResolution);
     return {
       ...optionsRef.current,
-      width: exportSize.width,
-      height: exportSize.height,
+      width: WORLD_WIDTH,
+      height: WORLD_HEIGHT,
       fps: exportFps,
       exportBitrateMbps,
       backgroundImageBitmap,

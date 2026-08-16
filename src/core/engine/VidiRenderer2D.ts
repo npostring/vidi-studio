@@ -835,9 +835,9 @@ export class VidiRenderer2D {
             ctx.save();
             ctx.translate(frameOffsetX, frameOffsetY);
             ctx.scale(frameScale, frameScale);
-            ctx.translate((width / 2 + camera.offsetX) | 0, (height / 2 + camera.offsetY) | 0);
+            ctx.translate(width / 2 + camera.offsetX, height / 2 + camera.offsetY);
             ctx.scale(camera.scale, camera.scale);
-            ctx.translate((-width / 2) | 0, (-height / 2) | 0);
+            ctx.translate(-width / 2, -height / 2);
 
             this.renderAmbientParticles(ctx, adjustedTime, width, height, isPlaying);
 
@@ -1316,12 +1316,12 @@ export class VidiRenderer2D {
                 bctx.globalAlpha = 1;
                 bctx.clearRect(0, 0, bw, bh);
                 bctx.imageSmoothingEnabled = true;
-                bctx.filter = `blur(${Math.max(0.5, bloomRadius * frameScale * scale).toFixed(2)}px)`;
+                bctx.filter = `blur(${Math.max(0.5, bloomRadius * 0.18 * frameScale * scale).toFixed(2)}px)`;
                 bctx.drawImage(sceneSource, 0, 0, bw, bh);
                 bctx.filter = 'none';
                 bctx.restore();
 
-                const firstBloomAlpha = Math.min(1, bloomIntensity) * 0.85;
+                const firstBloomAlpha = Math.min(1, bloomIntensity) * 0.8;
                 if (sceneWarped) {
                     this.applyFisheyeToCanvas(this.bloomCanvas as CanvasImageSource, ctx, physWidth, physHeight, 'lighter', firstBloomAlpha);
                 } else {
@@ -1330,7 +1330,7 @@ export class VidiRenderer2D {
                     ctx.globalAlpha = firstBloomAlpha;
                     ctx.drawImage(this.bloomCanvas as CanvasImageSource, 0, 0, physWidth, physHeight);
                 }
-                const secondAlpha = Math.max(0, bloomIntensity - 1) * 0.85;
+                const secondAlpha = Math.max(0, bloomIntensity - 1) * 0.8;
                 if (secondAlpha > 0.001) {
                     if (sceneWarped) {
                         this.applyFisheyeToCanvas(this.bloomCanvas as CanvasImageSource, ctx, physWidth, physHeight, 'lighter', secondAlpha);
@@ -1346,9 +1346,8 @@ export class VidiRenderer2D {
         ctx.save();
         ctx.translate(frameOffsetX, frameOffsetY);
         ctx.scale(frameScale, frameScale);
-        ctx.translate((width / 2 + camera.offsetX) | 0, (height / 2 + camera.offsetY) | 0);
-        ctx.scale(camera.scale, camera.scale);
-        ctx.translate((-width / 2) | 0, (-height / 2) | 0);
+        // Overlay elements are stage-scaled but do not follow the camera reaction,
+        // matching the preview's separate elementTextLayer.
         this.drawElements(ctx, adjustedTime, midiData, width, height, audioDuration, transitionStartTime, transitionEndTime);
         ctx.restore();
 
