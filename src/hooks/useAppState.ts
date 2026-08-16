@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution, type TrackColorSource } from '../core/settings/settingsSchema';
