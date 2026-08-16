@@ -47,6 +47,10 @@ type FloatingOverlaysProps = {
   setInfoTermsModalOpen: (value: boolean) => void;
   infoTermsTitle: string;
   infoTermsBody: string;
+  privacyPolicyModalOpen: boolean;
+  setPrivacyPolicyModalOpen: (value: boolean) => void;
+  privacyPolicyTitle: string;
+  privacyPolicyBody: string;
   uiLang: 'ja' | 'en';
   changelogModalOpen: boolean;
   setChangelogModalOpen: (value: boolean) => void;
@@ -96,7 +100,11 @@ function renderMarkdownish(text: string) {
         if (m) {
           return <a key={`${j}-${k}`} href={m[2]} target="_blank" rel="noreferrer" className="info-link">{m[1]}</a>;
         }
-        return lp;
+        return lp.split(/(`[^`]+`)/g).map((segment, codeIndex) => (
+          segment.startsWith('`') && segment.endsWith('`')
+            ? <code key={`${j}-${k}-${codeIndex}`} className="terms-code">{segment.slice(1, -1)}</code>
+            : segment
+        ));
       });
     });
 
@@ -135,6 +143,10 @@ export function FloatingOverlays({
   setInfoTermsModalOpen,
   infoTermsTitle,
   infoTermsBody,
+  privacyPolicyModalOpen,
+  setPrivacyPolicyModalOpen,
+  privacyPolicyTitle,
+  privacyPolicyBody,
   uiLang,
   changelogModalOpen,
   setChangelogModalOpen,
@@ -147,6 +159,12 @@ export function FloatingOverlays({
   errorDialogDetailsLabel,
   errorDialogCloseLabel,
 }: FloatingOverlaysProps) {
+  const infoModal = infoTermsModalOpen
+    ? { title: infoTermsTitle, body: infoTermsBody, close: () => setInfoTermsModalOpen(false) }
+    : privacyPolicyModalOpen
+      ? { title: privacyPolicyTitle, body: privacyPolicyBody, close: () => setPrivacyPolicyModalOpen(false) }
+      : null;
+
   return (
     <>
       {colorPickerTrack !== null && colorPickerPos && (
@@ -198,12 +216,12 @@ export function FloatingOverlays({
           </Suspense>
         </div>
       )}
-      {infoTermsModalOpen && (
-        <div className="app-modal-overlay" onClick={() => setInfoTermsModalOpen(false)}>
+      {infoModal && (
+        <div className="app-modal-overlay" onClick={infoModal.close}>
           <div className="app-modal-card" onClick={e => e.stopPropagation()}>
             <div className="app-modal-header">
-              <h2 className="app-modal-title">{infoTermsTitle}</h2>
-              <button className="app-modal-close" onClick={() => setInfoTermsModalOpen(false)} aria-label={tip('Close', '閉じる')}>
+              <h2 className="app-modal-title">{infoModal.title}</h2>
+              <button className="app-modal-close" onClick={infoModal.close} aria-label={tip('Close', '閉じる')}>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="13.5" y1="4.5" x2="4.5" y2="13.5"></line>
                   <line x1="4.5" y1="4.5" x2="13.5" y2="13.5"></line>
@@ -211,7 +229,7 @@ export function FloatingOverlays({
               </button>
             </div>
             <div className="app-modal-body">
-              {renderMarkdownish(infoTermsBody)}
+              {renderMarkdownish(infoModal.body)}
             </div>
           </div>
         </div>

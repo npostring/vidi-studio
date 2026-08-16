@@ -11,7 +11,7 @@ import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWin
 import { easeOutExpo, hash01 } from './mathUtils';
 import { detectChordAtTime, NO_CHORD_LABEL } from './chordDetection';
 import { getTitlePlacement } from './elementLayout';
-import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName } from './elementFonts';
+import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName, isGoogleFontFamily } from './elementFonts';
 import { getElementAnimation } from './elementAnimation';
 import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type PreviewRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath, getInterpolated } from './shared-logic';
@@ -127,8 +127,8 @@ export class VidiRenderer {
 
   constructor(options: PreviewRenderOptions) {
     this.options = options;
-    this.displayedTitleFontFamily = options.titleFontFamily ?? 'clean';
-    this.displayedChordFontFamily = options.chordFontFamily ?? 'mono';
+    this.displayedTitleFontFamily = options.titleFontFamily ?? 'Arial';
+    this.displayedChordFontFamily = options.chordFontFamily ?? 'Arial';
     this.viewportWidth = options.width;
     this.viewportHeight = options.height;
   }
@@ -139,6 +139,7 @@ export class VidiRenderer {
     if (existing) return existing;
     const load = (async () => {
       if (typeof document === 'undefined' || !document.fonts) return true;
+      if (!isGoogleFontFamily(name)) return true;
       try {
         await ensureGoogleFontStylesheet([name]);
         const loadedFaces = await Promise.race([
@@ -470,12 +471,14 @@ export class VidiRenderer {
 
     async init(canvas?: HTMLCanvasElement | OffscreenCanvas) {
     if (typeof document !== 'undefined') {
+      const titleEnabled = this.options.titleEnabled ?? Boolean(this.options.titleText?.trim());
+      const chordEnabled = this.options.chordEnabled ?? (this.options.chordTrackIds?.length ?? 0) > 0;
       const [titleLoaded, chordLoaded] = await Promise.all([
-        this.loadElementFont(this.options.titleFontFamily),
-        this.loadElementFont(this.options.chordFontFamily),
+        titleEnabled ? this.loadElementFont(this.options.titleFontFamily) : Promise.resolve(false),
+        chordEnabled ? this.loadElementFont(this.options.chordFontFamily) : Promise.resolve(false),
       ]);
-      if (titleLoaded) this.displayedTitleFontFamily = this.options.titleFontFamily ?? 'clean';
-      if (chordLoaded) this.displayedChordFontFamily = this.options.chordFontFamily ?? 'mono';
+      if (titleLoaded) this.displayedTitleFontFamily = this.options.titleFontFamily ?? 'Arial';
+      if (chordLoaded) this.displayedChordFontFamily = this.options.chordFontFamily ?? 'Arial';
     }
     this.renderer = await PIXI.autoDetectRenderer({
       view: canvas as PIXI.ICanvas,
@@ -542,17 +545,22 @@ export class VidiRenderer {
   }
 
   public updateOptions(newOptions: Partial<PreviewRenderOptions>) {
+    const previousOptions = this.options;
     this.options = { ...this.options, ...newOptions };
-    const nextTitleFont = this.options.titleFontFamily ?? 'clean';
-    const nextChordFont = this.options.chordFontFamily ?? 'mono';
-    if (getElementFontName(nextTitleFont) !== getElementFontName(this.displayedTitleFontFamily)) {
+    const nextTitleFont = this.options.titleFontFamily ?? 'Arial';
+    const nextChordFont = this.options.chordFontFamily ?? 'Arial';
+    const titleEnabled = this.options.titleEnabled ?? Boolean(this.options.titleText?.trim());
+    const chordEnabled = this.options.chordEnabled ?? (this.options.chordTrackIds?.length ?? 0) > 0;
+    const previousTitleEnabled = previousOptions.titleEnabled ?? Boolean(previousOptions.titleText?.trim());
+    const previousChordEnabled = previousOptions.chordEnabled ?? (previousOptions.chordTrackIds?.length ?? 0) > 0;
+    if (titleEnabled && (!previousTitleEnabled || getElementFontName(nextTitleFont) !== getElementFontName(this.displayedTitleFontFamily))) {
       void this.loadElementFont(nextTitleFont).then(loaded => {
         if (loaded && getElementFontName(this.options.titleFontFamily) === getElementFontName(nextTitleFont)) {
           this.displayedTitleFontFamily = nextTitleFont;
         }
       });
     }
-    if (getElementFontName(nextChordFont) !== getElementFontName(this.displayedChordFontFamily)) {
+    if (chordEnabled && (!previousChordEnabled || getElementFontName(nextChordFont) !== getElementFontName(this.displayedChordFontFamily))) {
       void this.loadElementFont(nextChordFont).then(loaded => {
         if (loaded && getElementFontName(this.options.chordFontFamily) === getElementFontName(nextChordFont)) {
           this.displayedChordFontFamily = nextChordFont;

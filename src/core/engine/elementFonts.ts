@@ -149,18 +149,18 @@ export const isElementFontFamily = (value: unknown): value is ElementFontFamily 
   && (value in LEGACY_FONT_NAMES || value in FONT_ALIASES || ELEMENT_FONT_OPTIONS.some(option => option.value === value))
 );
 
-export const getElementFontName = (family: ElementFontFamily = 'clean') => (
+export const getElementFontName = (family: ElementFontFamily = 'Arial') => (
   LEGACY_FONT_NAMES[family]
     ?? FONT_ALIASES[family]
-    ?? (isElementFontFamily(family) ? family : LEGACY_FONT_NAMES.clean)
+    ?? (isElementFontFamily(family) ? family : 'Arial')
 );
 
-export const getElementFontOption = (family: ElementFontFamily = 'clean') => {
+export const getElementFontOption = (family: ElementFontFamily = 'Arial') => {
   const fontName = getElementFontName(family);
   return ELEMENT_FONT_OPTIONS.find(option => option.value === fontName) ?? ELEMENT_FONT_OPTIONS[0];
 };
 
-export const getElementFontFamily = (family: ElementFontFamily = 'clean') => {
+export const getElementFontFamily = (family: ElementFontFamily = 'Arial') => {
   const fontName = getElementFontName(family).replace(/["\\]/g, '');
   return `"${fontName}", "Noto Sans JP", system-ui, sans-serif`;
 };

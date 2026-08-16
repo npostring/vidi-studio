@@ -93,25 +93,14 @@ export function useAppState() {
   const [audioFadeEnabled, setAudioFadeEnabled] = useState(false);
   const [audioFadeDuration, setAudioFadeDuration] = useState(DEFAULT_AUDIO_FADE_SECONDS);
   const [infoTermsModalOpen, setInfoTermsModalOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === '#terms');
-  const [changelogModalOpen, setChangelogModalOpenState] = useState(() => typeof window !== 'undefined' && window.location.hash === '#changelog');
-  const setChangelogModalOpen = useCallback((open: boolean) => {
-    setChangelogModalOpenState(open);
-    setInfoTermsModalOpen(false);
-    if (typeof window === 'undefined') return;
-    if (open) {
-      if (window.location.hash !== '#changelog') {
-        window.history.pushState(null, '', `${window.location.pathname}${window.location.search}#changelog`);
-      }
-    } else if (window.location.hash === '#changelog') {
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-    }
-  }, []);
-  
+  const [privacyPolicyModalOpen, setPrivacyPolicyModalOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === '#privacy');
+  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
+
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash;
       setInfoTermsModalOpen(hash === '#terms');
-      setChangelogModalOpenState(hash === '#changelog');
+      setPrivacyPolicyModalOpen(hash === '#privacy');
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -247,6 +236,8 @@ export function useAppState() {
     ...uploadToastState,
     infoTermsModalOpen,
     setInfoTermsModalOpen,
+    privacyPolicyModalOpen,
+    setPrivacyPolicyModalOpen,
     changelogModalOpen,
     setChangelogModalOpen,
   };

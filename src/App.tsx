@@ -271,6 +271,8 @@ function App() {
     showUploadToast,
     infoTermsModalOpen,
     setInfoTermsModalOpen,
+    privacyPolicyModalOpen,
+    setPrivacyPolicyModalOpen,
     changelogModalOpen,
     setChangelogModalOpen,
   } = useAppState();
@@ -1322,6 +1324,8 @@ function App() {
     statusMessage,
     infoTermsModalOpen,
     setInfoTermsModalOpen,
+    privacyPolicyModalOpen,
+    setPrivacyPolicyModalOpen,
     changelogModalOpen,
     setChangelogModalOpen,
     errorDialogOpen,

@@ -333,7 +333,7 @@ export function TrackPanel({
             </div>
             <div className="element-property-row">
               <span title={tip('Selects the chord display font.', 'コード表示のフォントを選択します。')}>Font</span>
-              <FontPicker tip={tip} value={options.chordFontFamily ?? 'mono'} onChange={font => setOptions(prev => ({ ...prev, chordFontFamily: font }))} />
+              <FontPicker tip={tip} value={options.chordFontFamily ?? 'Arial'} enabled={chordEnabled} onChange={font => setOptions(prev => ({ ...prev, chordFontFamily: font }))} />
             </div>
             </>
           )}
@@ -380,7 +380,7 @@ export function TrackPanel({
             </div>
             <div className="element-property-row">
               <span title={tip('Selects the title font.', 'タイトルのフォントを選択します。')}>Font</span>
-              <FontPicker tip={tip} value={options.titleFontFamily ?? 'clean'} onChange={font => setOptions(prev => ({ ...prev, titleFontFamily: font }))} />
+              <FontPicker tip={tip} value={options.titleFontFamily ?? 'Arial'} enabled={titleEnabled} onChange={font => setOptions(prev => ({ ...prev, titleFontFamily: font }))} />
             </div>
             <label className="element-property-row">
               <span title={tip('Sets the title entrance animation.', 'タイトルの開始アニメーションを設定します。')}>Animation</span>

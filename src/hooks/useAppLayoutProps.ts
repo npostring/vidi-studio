@@ -52,6 +52,8 @@ type Args = {
     tooltipMuteAudio: string;
     infoTermsTitle: string;
     infoTermsBody: string;
+    infoPrivacyTitle: string;
+    infoPrivacyBody: string;
     infoChangelogTitle: string;
   };
   toHexColor: (n: number) => string;
@@ -224,6 +226,8 @@ type Args = {
   statusMessage: string;
   infoTermsModalOpen: boolean;
   setInfoTermsModalOpen: (value: boolean) => void;
+  privacyPolicyModalOpen: boolean;
+  setPrivacyPolicyModalOpen: (value: boolean) => void;
   changelogModalOpen: boolean;
   setChangelogModalOpen: (value: boolean) => void;
   errorDialogOpen: boolean;
@@ -452,9 +456,10 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       exportQualityLabels: args.exportQualityLabels,
       liveIntroDelay: args.liveIntroDelay,
       liveOffset: args.liveOffset,
-      appVersion: args.appVersion,
       infoTermsTitle: args.text.infoTermsTitle,
       onOpenTermsModal: () => args.setInfoTermsModalOpen(true),
+      privacyPolicyTitle: args.text.infoPrivacyTitle,
+      onOpenPrivacyPolicy: () => args.setPrivacyPolicyModalOpen(true),
       changelogTitle: args.text.infoChangelogTitle,
       onOpenChangelogModal: () => args.setChangelogModalOpen(true),
       currentYear: args.currentYear,
@@ -487,6 +492,10 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       setInfoTermsModalOpen: args.setInfoTermsModalOpen,
       infoTermsTitle: args.text.infoTermsTitle,
       infoTermsBody: args.text.infoTermsBody,
+      privacyPolicyModalOpen: args.privacyPolicyModalOpen,
+      setPrivacyPolicyModalOpen: args.setPrivacyPolicyModalOpen,
+      privacyPolicyTitle: args.text.infoPrivacyTitle,
+      privacyPolicyBody: args.text.infoPrivacyBody,
       uiLang: args.uiLang,
       changelogModalOpen: args.changelogModalOpen,
       setChangelogModalOpen: args.setChangelogModalOpen,

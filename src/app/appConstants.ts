@@ -4,7 +4,7 @@ import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/d
 export const PREVIEW_CLICK_DELAY_MS = 300;
 export const DEFAULT_VOLUME = 1.0;
 export const DEFAULT_AUDIO_FADE_SECONDS = 1;
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 export const SERVICE_START_YEAR = 2026;
 export const VOLUME_STORAGE_KEY = 'vidi.volume.v1';
 export const MUTE_STORAGE_KEY = 'vidi.muted.v1';
@@ -26,12 +26,12 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   titleSize: 40,
   titleText: 'Title',
   titleEnabled: false,
-  titleFontFamily: 'clean',
-  titleEntrance: 'none',
+  titleFontFamily: 'Arial',
+  titleEntrance: 'fade',
   chordPosition: 'top-center',
   chordColor: 0x67e8f9,
   chordSize: 40,
-  chordFontFamily: 'mono',
+  chordFontFamily: 'Arial',
   trackColors: {},
   trackLineStyles: {},
   noteHeight: 20,

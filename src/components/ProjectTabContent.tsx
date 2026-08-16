@@ -27,9 +27,10 @@ type ProjectTabContentProps = {
   liveOffset: number;
   previewScrubOption: (patch: { introDelay?: number; offsetTime?: number }) => void;
   commitScrubOption: (patch: { introDelay?: number; offsetTime?: number }) => void;
-  appVersion: string;
   infoTermsTitle: string;
   onOpenTermsModal: () => void;
+  privacyPolicyTitle: string;
+  onOpenPrivacyPolicy: () => void;
   changelogTitle: string;
   onOpenChangelogModal: () => void;
   currentYear: number;
@@ -58,9 +59,10 @@ export function ProjectTabContent({
   liveOffset,
   previewScrubOption,
   commitScrubOption,
-  appVersion,
   infoTermsTitle,
   onOpenTermsModal,
+  privacyPolicyTitle,
+  onOpenPrivacyPolicy,
   changelogTitle,
   onOpenChangelogModal,
   currentYear,
@@ -191,10 +193,12 @@ export function ProjectTabContent({
         </button>
         {sectionOpen.project_storage && (
           <div className="inspector-section-body">
-            <p className="info-copy">VIDI STUDIO v{appVersion}</p>
             <div className="info-terms-row">
-              <button className="settings-pill-btn settings-pill-btn--info" title={tip('Open terms and information', '利用規約と情報を開きます')} onClick={onOpenTermsModal}>
+              <button className="settings-pill-btn settings-pill-btn--info" title={tip('Open terms of service', '利用規約を開きます')} onClick={onOpenTermsModal}>
                 {infoTermsTitle}
+              </button>
+              <button className="settings-pill-btn settings-pill-btn--info" title={tip('Open privacy policy', 'プライバシーポリシーを開きます')} onClick={onOpenPrivacyPolicy}>
+                {privacyPolicyTitle}
               </button>
               <button className="settings-pill-btn settings-pill-btn--info" title={tip('Open changelog', '変更履歴を開きます')} onClick={onOpenChangelogModal}>
                 {changelogTitle}

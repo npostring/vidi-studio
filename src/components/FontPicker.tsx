@@ -14,6 +14,7 @@ import type { ElementFontFamily } from '../core/engine/renderOptions';
 type FontPickerProps = {
   tip: (en: string, ja: string) => string;
   value?: ElementFontFamily;
+  enabled?: boolean;
   onChange: (value: ElementFontFamily) => void;
 };
 
@@ -22,7 +23,7 @@ type FontLoadError = {
   message: string;
 };
 
-export function FontPicker({ tip, value, onChange }: FontPickerProps) {
+export function FontPicker({ tip, value, enabled = true, onChange }: FontPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loadedGoogleFonts, setLoadedGoogleFonts] = useState<string[]>([]);
@@ -38,7 +39,7 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
   const loadedFontSet = useRef(new Set<string>());
   const selected = getElementFontOption(value);
   const selectedFontError = fontLoadError?.family === selected.value ? fontLoadError.message : null;
-  const fontLoading = selected.source === 'google'
+  const fontLoading = enabled && selected.source === 'google'
     && !selectedFontError
     && (pendingFont === selected.value || !loadedGoogleFonts.includes(selected.value));
   const filteredOptions = ELEMENT_FONT_OPTIONS.filter(option => (
@@ -50,6 +51,7 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
   })).filter(group => group.options.length > 0);
 
   const loadFontPreview = useCallback((value: string) => {
+    if (!enabled) return;
     const font = getElementFontOption(value);
     if (font.source !== 'google' || loadedFontSet.current.has(font.value)) return;
     const existing = previewFontLoads.current.get(font.value);
@@ -62,9 +64,10 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
         setLoadedGoogleFonts(fonts => fonts.includes(font.value) ? fonts : [...fonts, font.value]);
       });
     previewFontLoads.current.set(font.value, load);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     const font = getElementFontOption(value);
     if (font.source !== 'google' || typeof document === 'undefined' || !document.fonts) return undefined;
 
@@ -105,7 +108,7 @@ export function FontPicker({ tip, value, onChange }: FontPickerProps) {
       cancelled = true;
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
-  }, [value]);
+  }, [enabled, value]);
 
   useEffect(() => {
     if (!open || !optionsRef.current) return undefined;

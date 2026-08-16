@@ -109,12 +109,12 @@ const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | '
   titleSize: 40,
   titleText: 'Title',
   titleEnabled: false,
-  titleFontFamily: 'clean',
-  titleEntrance: 'none',
+  titleFontFamily: 'Arial',
+  titleEntrance: 'fade',
   chordPosition: 'top-center',
   chordColor: 0x67e8f9,
   chordSize: 40,
-  chordFontFamily: 'mono',
+  chordFontFamily: 'Arial',
   noteThickness: 1,
   noteAnimationAmount: 1,
   vibratoDepth: 1,
@@ -173,7 +173,7 @@ const asCameraFisheyeMode = (v: unknown): CameraFisheyeMode | undefined => (
 );
 const asTitlePosition = (v: unknown): TitlePosition | undefined => (
   v === 'top-left' || v === 'top-center' || v === 'top-right'
-  || v === 'bottom-left' || v === 'bottom-center' || v === 'bottom-right'
+    || v === 'bottom-left' || v === 'bottom-center' || v === 'bottom-right'
     ? v
     : undefined
 );

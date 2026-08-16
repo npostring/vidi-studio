@@ -96,10 +96,11 @@ type InspectorWorkspaceProps = {
   exportQualityLabels: Record<number, string>;
   liveIntroDelay: number;
   liveOffset: number;
-  appVersion: string;
   infoTermsTitle: string;
   currentYear: number;
   onOpenTermsModal: () => void;
+  privacyPolicyTitle: string;
+  onOpenPrivacyPolicy: () => void;
   changelogTitle: string;
   onOpenChangelogModal: () => void;
   onExportVideo: () => void;
@@ -192,9 +193,10 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     exportQualityLabels,
     liveIntroDelay,
     liveOffset,
-    appVersion,
     infoTermsTitle,
     onOpenTermsModal,
+    privacyPolicyTitle,
+    onOpenPrivacyPolicy,
     changelogTitle,
     onOpenChangelogModal,
     currentYear,
@@ -322,9 +324,10 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 liveOffset={liveOffset}
                 previewScrubOption={previewScrubOption}
                 commitScrubOption={commitScrubOption}
-                appVersion={appVersion}
                 infoTermsTitle={infoTermsTitle}
                 onOpenTermsModal={onOpenTermsModal}
+                privacyPolicyTitle={privacyPolicyTitle}
+                onOpenPrivacyPolicy={onOpenPrivacyPolicy}
                 changelogTitle={changelogTitle}
                 onOpenChangelogModal={onOpenChangelogModal}
                 currentYear={currentYear}
