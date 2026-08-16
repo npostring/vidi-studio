@@ -43,7 +43,7 @@ type PreviewWorkspaceProps = {
   playbackControls: {
     playbackSeekRef: MutableRefObject<HTMLDivElement | null>;
     startPlaybackSeekEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
-    startExportRangeEdit: (edge: 'start' | 'end', e: React.PointerEvent<HTMLElement>) => void;
+    startExportRangeEdit: (edge: 'start' | 'end' | 'range', e: React.PointerEvent<HTMLElement>) => void;
     playbackSeekPct: number;
     exportStartTime: number;
     exportEndTime: number;

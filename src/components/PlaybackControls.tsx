@@ -7,7 +7,7 @@ type PlaybackControlsProps = {
   playbackSeekRef: MutableRefObject<HTMLDivElement | null>;
   tip: (en: string, ja: string) => string;
   startPlaybackSeekEdit: (e: React.PointerEvent<HTMLDivElement>) => void;
-  startExportRangeEdit: (edge: 'start' | 'end', e: React.PointerEvent<HTMLElement>) => void;
+  startExportRangeEdit: (edge: 'start' | 'end' | 'range', e: React.PointerEvent<HTMLElement>) => void;
   playbackSeekPct: number;
   exportStartTime: number;
   exportEndTime: number;
@@ -105,6 +105,14 @@ export function PlaybackControls({
               className="playback-locator-range"
               style={{ left: `${exportStartPct}%`, width: `${Math.max(0, exportEndPct - exportStartPct)}%` }}
               aria-hidden="true"
+            />
+            <button
+              type="button"
+              className="playback-locator-range-hit"
+              style={{ left: `${exportStartPct}%`, width: `${Math.max(0, exportEndPct - exportStartPct)}%` }}
+              title={tip('Move export range', '出力範囲を移動')}
+              aria-label={tip('Move export range', '出力範囲を移動')}
+              onPointerDown={e => startExportRangeEdit('range', e)}
             />
             <div className="playback-seekbar-fill" style={{ width: `${playbackSeekPct}%` }}>
               <span className="playback-seekbar-thumb" />

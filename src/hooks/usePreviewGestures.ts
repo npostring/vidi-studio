@@ -1,9 +1,10 @@
 import { useCallback, useRef } from 'react';
 import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import type { PlaybackRange } from '../core/audio/audioFade';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 
 type ResizeMode = 'left' | 'right';
-type ExportRangeEdge = 'start' | 'end';
+type ExportRangeEdge = 'start' | 'end' | 'range';
 
 type UsePreviewGesturesArgs = {
   duration: number;
@@ -12,6 +13,7 @@ type UsePreviewGesturesArgs = {
   setExportRange: (range: { start: number; end: number }) => void;
   currentTime: number;
   videoTimeRef: MutableRefObject<number>;
+  playbackRangeRef: MutableRefObject<PlaybackRange>;
   viewStartTime: number;
   viewDuration: number;
   isPlayingRef: MutableRefObject<boolean>;
@@ -41,6 +43,7 @@ export const usePreviewGestures = ({
   setExportRange,
   currentTime,
   videoTimeRef,
+  playbackRangeRef,
   viewStartTime,
   viewDuration,
   isPlayingRef,
@@ -149,12 +152,26 @@ export const usePreviewGestures = ({
     const currentStart = clamp(exportStartTime, 0, duration);
     const currentEnd = clamp(exportEndTime || duration, currentStart, duration);
     const minimumRange = Math.min(0.1, duration);
+    const rangeDuration = currentEnd - currentStart;
     const snapThreshold = Math.max(0.08, Math.min(0.4, (duration / barWidth) * 10));
-    const snapTargets = edge === 'start' ? [0, currentEnd] : [currentStart, duration];
+    const snapTargets = edge === 'range'
+      ? [0, Math.max(0, duration - rangeDuration)]
+      : edge === 'start' ? [0, currentEnd] : [currentStart, duration];
     const locatorTime = edge === 'start' ? currentStart : currentEnd;
-    const grabOffsetX = rect.left + (locatorTime / duration) * barWidth - e.clientX;
+    const rangeStartX = rect.left + (currentStart / duration) * barWidth;
+    const grabOffsetX = edge === 'range'
+      ? rangeStartX - e.clientX
+      : rect.left + (locatorTime / duration) * barWidth - e.clientX;
 
     const dragStartX = e.clientX;
+    const applyRange = (start: number, end: number) => {
+      playbackRangeRef.current = { ...playbackRangeRef.current, start, end };
+      setExportRange({ start, end });
+      if (!isPlayingRef.current) return;
+      const current = videoTimeRef.current;
+      if (current < start) seekToVideoTime(start);
+      else if (current >= end) seekToVideoTime(end);
+    };
     const applyFromClientX = (clientX: number, allowSnap: boolean) => {
       const rawTime = clamp(((clientX + grabOffsetX - rect.left) / barWidth) * duration, 0, duration);
       const nearestSnap = allowSnap
@@ -166,20 +183,22 @@ export const usePreviewGestures = ({
           ), null)
         : null;
       const nextTime = nearestSnap ?? rawTime;
+      if (edge === 'range') {
+        const nextStart = clamp(nextTime, 0, Math.max(0, duration - rangeDuration));
+        applyRange(nextStart, nextStart + rangeDuration);
+        return;
+      }
       if (edge === 'start') {
         const nextStart = Math.min(nextTime, currentEnd - minimumRange);
-        setExportRange({ start: nextStart, end: currentEnd });
-        if (isPlayingRef.current && videoTimeRef.current < nextStart) {
-          seekToVideoTime(nextStart);
-        }
+        applyRange(nextStart, currentEnd);
       } else {
-        setExportRange({ start: currentStart, end: Math.max(nextTime, currentStart + minimumRange) });
+        applyRange(currentStart, Math.max(nextTime, currentStart + minimumRange));
       }
     };
 
     applyFromClientX(e.clientX, false);
     bindGlobalPointerDrag((ev) => applyFromClientX(ev.clientX, Math.abs(ev.clientX - dragStartX) > 4));
-  }, [bindGlobalPointerDrag, clamp, duration, exportEndTime, exportStartTime, isPlayingRef, playbackSeekRef, seekToVideoTime, setExportRange, videoTimeRef]);
+  }, [bindGlobalPointerDrag, clamp, duration, exportEndTime, exportStartTime, isPlayingRef, playbackRangeRef, playbackSeekRef, seekToVideoTime, setExportRange, videoTimeRef]);
 
   const startVerticalScrollEdit = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (!verticalRangeRef.current) return;

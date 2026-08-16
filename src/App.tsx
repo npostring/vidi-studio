@@ -973,6 +973,7 @@ function App() {
     setExportRange,
     currentTime,
     videoTimeRef,
+    playbackRangeRef,
     viewStartTime,
     viewDuration,
     isPlayingRef,
