@@ -1,3 +1,12 @@
+### [1.5.1] - 2026-08-16
+
+- Added drag-to-move for the entire locator range.
+- Fixed the display scale and note positions to match between preview and video export.
+- Improved Bloom consistency between preview and exported video.
+- Improved chord display to recognize slash chords.
+- Added a privacy policy.
+- Changed the default font for Overlays to Arial and stopped loading unused Google Fonts.
+
 ### [1.5.0] - 2026-08-14
 
 - Added locator range export for exporting only the selected video interval.
