@@ -10,6 +10,11 @@ type ChordPattern = {
   intervals: number[];
 };
 
+type ChordMatch = {
+  root: number;
+  pattern: ChordPattern;
+};
+
 export type DetectedChord = {
   name: string;
   components: string;
@@ -66,6 +71,17 @@ const sortedIntervals = (pitchClasses: number[], root: number) => (
 const matches = (actual: number[], expected: number[]) => (
   actual.length === expected.length && actual.every((interval, index) => interval === expected[index])
 );
+
+const findChordMatch = (pitchClasses: number[], roots: number[]): ChordMatch | undefined => {
+  for (const pattern of CHORD_PATTERNS) {
+    for (const root of roots) {
+      if (matches(sortedIntervals(pitchClasses, root), pattern.intervals)) {
+        return { root, pattern };
+      }
+    }
+  }
+  return undefined;
+};
 
 const getRootLetterIndex = (root: number) => NOTE_LETTERS.indexOf(NOTE_NAMES[root][0]);
 
@@ -128,16 +144,25 @@ export const detectChordAtTime = (
     }
   }
 
-  for (const pattern of CHORD_PATTERNS) {
-    for (const root of roots) {
-      if (matches(sortedIntervals(pitchClasses, root), pattern.intervals)) {
-        return {
-          name: formatChordName(root, pattern.suffix, pitchClass(active[0].pitch)),
-          components: formatComponents(active, root),
-          isChord: true,
-        };
-      }
-    }
+  const match = findChordMatch(pitchClasses, roots);
+  if (match) {
+    return {
+      name: formatChordName(match.root, match.pattern.suffix, pitchClass(active[0].pitch)),
+      components: formatComponents(active, match.root),
+      isChord: true,
+    };
+  }
+
+  // ponytail: treat the lowest note as a slash bass only when the remaining notes form a known chord.
+  const bass = pitchClass(active[0].pitch);
+  const upperPitchClasses = pitchClasses.filter(pitch => pitch !== bass);
+  const slashMatch = findChordMatch(upperPitchClasses, roots.filter(root => root !== bass));
+  if (slashMatch) {
+    return {
+      name: formatChordName(slashMatch.root, slashMatch.pattern.suffix, bass),
+      components: formatComponents(active, slashMatch.root),
+      isChord: true,
+    };
   }
 
   return { name: NO_CHORD_LABEL, components: formatComponents(active), isChord: false };
