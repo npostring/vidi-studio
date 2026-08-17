@@ -26,19 +26,32 @@ export const NO_CHORD_LABEL = 'N.C.';
 // MuseScore's standard spelling uses flats for the common flat pitch classes.
 const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const CHORD_PATTERNS: ChordPattern[] = [
+  { suffix: 'maj13', intervals: [0, 2, 4, 5, 7, 9, 11] },
+  { suffix: '13', intervals: [0, 2, 4, 5, 7, 9, 10] },
+  { suffix: 'm13', intervals: [0, 2, 3, 5, 7, 9, 10] },
+  { suffix: 'maj11', intervals: [0, 2, 4, 5, 7, 11] },
+  { suffix: '11', intervals: [0, 2, 4, 5, 7, 10] },
+  { suffix: 'm11', intervals: [0, 2, 3, 5, 7, 10] },
+  { suffix: '9(♯11)', intervals: [0, 2, 4, 6, 7, 10] },
   { suffix: 'maj9', intervals: [0, 2, 4, 7, 11] },
   { suffix: 'm9', intervals: [0, 2, 3, 7, 10] },
   { suffix: '9', intervals: [0, 2, 4, 7, 10] },
+  { suffix: '7(♯9)', intervals: [0, 3, 4, 7, 10] },
+  { suffix: '7(♭9)', intervals: [0, 1, 4, 7, 10] },
+  { suffix: '7(♯11)', intervals: [0, 4, 6, 7, 10] },
   { suffix: '7(no3)', intervals: [0, 7, 10] },
   { suffix: 'maj7', intervals: [0, 4, 7, 11] },
+  { suffix: 'm(maj7)', intervals: [0, 3, 7, 11] },
   { suffix: 'm7', intervals: [0, 3, 7, 10] },
+  { suffix: 'm7♭5', intervals: [0, 3, 6, 10] },
   { suffix: '7sus4', intervals: [0, 5, 7, 10] },
   { suffix: '7', intervals: [0, 4, 7, 10] },
   { suffix: '6', intervals: [0, 4, 7, 9] },
   { suffix: 'm6', intervals: [0, 3, 7, 9] },
   { suffix: 'add9', intervals: [0, 2, 4, 7] },
-  { suffix: 'madd9', intervals: [0, 2, 3, 7] },
+  { suffix: 'm(add9)', intervals: [0, 2, 3, 7] },
   { suffix: 'aug', intervals: [0, 4, 8] },
+  { suffix: 'dim7', intervals: [0, 3, 6, 9] },
   { suffix: 'sus2', intervals: [0, 2, 7] },
   { suffix: '', intervals: [0, 4, 7] },
   { suffix: 'm', intervals: [0, 3, 7] },
@@ -73,8 +86,8 @@ const matches = (actual: number[], expected: number[]) => (
 );
 
 const findChordMatch = (pitchClasses: number[], roots: number[]): ChordMatch | undefined => {
-  for (const pattern of CHORD_PATTERNS) {
-    for (const root of roots) {
+  for (const root of roots) {
+    for (const pattern of CHORD_PATTERNS) {
       if (matches(sortedIntervals(pitchClasses, root), pattern.intervals)) {
         return { root, pattern };
       }
@@ -85,12 +98,12 @@ const findChordMatch = (pitchClasses: number[], roots: number[]): ChordMatch | u
 
 const getRootLetterIndex = (root: number) => NOTE_LETTERS.indexOf(NOTE_NAMES[root][0]);
 
-const formatChordPitch = (root: number, target: number) => {
+const formatChordPitch = (root: number, target: number, diminishedSeventh = false) => {
   const interval = (target - root + 12) % 12;
   if (interval === 0) return NOTE_NAMES[root];
 
   const rootLetterIndex = getRootLetterIndex(root);
-  const degree = DEGREE_BY_INTERVAL[interval];
+  const degree = diminishedSeventh && interval === 9 ? 6 : DEGREE_BY_INTERVAL[interval];
   const letterIndex = (rootLetterIndex + degree) % NOTE_LETTERS.length;
   const naturalPitch = NATURAL_PITCH_CLASSES[letterIndex];
   const delta = ((target - naturalPitch + 6) % 12) - 6;
@@ -102,14 +115,16 @@ const formatChordPitch = (root: number, target: number) => {
 };
 
 // ponytail: N.C. has no root or key context; use the canonical pitch-class spelling until key metadata exists.
-const formatComponents = (active: ChordNote[], root?: number) => (
+const formatComponents = (active: ChordNote[], root?: number, suffix?: string) => (
   [...new Set(active.map(note => pitchClass(note.pitch)))]
-    .map(pitch => root === undefined ? NOTE_NAMES[pitch] : formatChordPitch(root, pitch))
+    .map(pitch => root === undefined
+      ? NOTE_NAMES[pitch]
+      : formatChordPitch(root, pitch, suffix === 'dim7'))
     .join(',')
 );
 
 const formatChordName = (root: number, suffix: string, bass: number) => (
-  `${NOTE_NAMES[root]}${suffix}${bass === root ? '' : `/${formatChordPitch(root, bass)}`}`
+  `${NOTE_NAMES[root]}${suffix}${bass === root ? '' : `/${formatChordPitch(root, bass, suffix === 'dim7')}`}`
 );
 
 export const detectChordAtTime = (
@@ -148,7 +163,7 @@ export const detectChordAtTime = (
   if (match) {
     return {
       name: formatChordName(match.root, match.pattern.suffix, pitchClass(active[0].pitch)),
-      components: formatComponents(active, match.root),
+      components: formatComponents(active, match.root, match.pattern.suffix),
       isChord: true,
     };
   }
@@ -160,7 +175,7 @@ export const detectChordAtTime = (
   if (slashMatch) {
     return {
       name: formatChordName(slashMatch.root, slashMatch.pattern.suffix, bass),
-      components: formatComponents(active, slashMatch.root),
+      components: formatComponents(active, slashMatch.root, slashMatch.pattern.suffix),
       isChord: true,
     };
   }
