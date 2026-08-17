@@ -39,6 +39,7 @@ const CHORD_PATTERNS: ChordPattern[] = [
   { suffix: '7(♯9)', intervals: [0, 3, 4, 7, 10] },
   { suffix: '7(♭9)', intervals: [0, 1, 4, 7, 10] },
   { suffix: '7(♯11)', intervals: [0, 4, 6, 7, 10] },
+  { suffix: '7♭5', intervals: [0, 4, 6, 10] },
   { suffix: '7(no3)', intervals: [0, 7, 10] },
   { suffix: 'maj7', intervals: [0, 4, 7, 11] },
   { suffix: 'm(maj7)', intervals: [0, 3, 7, 11] },
