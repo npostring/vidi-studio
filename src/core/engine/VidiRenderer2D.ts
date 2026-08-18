@@ -90,6 +90,12 @@ export class VidiRenderer2D {
     private fisheyeW = 0;
     private fisheyeH = 0;
     private fisheyeOutput: ImageData | null = null;
+    private fisheyeMapWidth = 0;
+    private fisheyeMapHeight = 0;
+    private fisheyeMapStrength = -1;
+    private fisheyeMapMode: 'fisheye' | 'barrel' | null = null;
+    private fisheyeSourceX: Float64Array | null = null;
+    private fisheyeSourceY: Float64Array | null = null;
     private rippleEffects: Array<{
         kind: 'ring' | 'spark' | 'flare';
         x: number;
@@ -683,6 +689,43 @@ export class VidiRenderer2D {
         }
         const fctx = this.fisheyeCtx;
         if (!fctx || !this.fisheyeCanvas) return false;
+        const mode = this.options.cameraFisheyeMode ?? 'fisheye';
+        if (
+            !this.fisheyeSourceX
+            || !this.fisheyeSourceY
+            || this.fisheyeMapWidth !== fisheyeW
+            || this.fisheyeMapHeight !== fisheyeH
+            || this.fisheyeMapStrength !== fisheyeStrength
+            || this.fisheyeMapMode !== mode
+        ) {
+            this.fisheyeMapWidth = fisheyeW;
+            this.fisheyeMapHeight = fisheyeH;
+            this.fisheyeMapStrength = fisheyeStrength;
+            this.fisheyeMapMode = mode;
+            this.fisheyeSourceX = new Float64Array(fisheyeW * fisheyeH);
+            this.fisheyeSourceY = new Float64Array(fisheyeW * fisheyeH);
+            const aspect = fisheyeW / Math.max(1, fisheyeH);
+            const radiusScale = aspect * aspect + 1;
+            const direction = mode === 'barrel' ? 1 : -1;
+            const profile = direction > 0 ? 0.75 : 0.45;
+            for (let y = 0; y < fisheyeH; y++) {
+                for (let x = 0; x < fisheyeW; x++) {
+                    const nx = (x / Math.max(1, fisheyeW - 1)) * 2 - 1;
+                    const ny = (y / Math.max(1, fisheyeH - 1)) * 2 - 1;
+                    const centeredX = nx * aspect;
+                    const radius2 = Math.min(1, (centeredX * centeredX + ny * ny) / radiusScale);
+                    const curvature = fisheyeStrength * radius2 * profile;
+                    const distortion = direction > 0
+                        ? (1 + curvature) / (1 + fisheyeStrength * profile)
+                        : 1 - curvature;
+                    const sourceU = centeredX * distortion / aspect * 0.5 + 0.5;
+                    const sourceV = ny * distortion * 0.5 + 0.5;
+                    const index = y * fisheyeW + x;
+                    this.fisheyeSourceX[index] = Math.max(0, Math.min(1, sourceU)) * (fisheyeW - 1);
+                    this.fisheyeSourceY[index] = Math.max(0, Math.min(1, sourceV)) * (fisheyeH - 1);
+                }
+            }
+        }
         fctx.save();
         fctx.globalAlpha = 1;
         fctx.globalCompositeOperation = 'source-over';
@@ -692,25 +735,12 @@ export class VidiRenderer2D {
         const input = fctx.getImageData(0, 0, fisheyeW, fisheyeH);
         const output = this.fisheyeOutput ?? fctx.createImageData(fisheyeW, fisheyeH);
         this.fisheyeOutput = output;
-        const aspect = fisheyeW / Math.max(1, fisheyeH);
-        const radiusScale = aspect * aspect + 1;
-        const direction = this.options.cameraFisheyeMode === 'barrel' ? 1 : -1;
         for (let y = 0; y < fisheyeH; y++) {
             for (let x = 0; x < fisheyeW; x++) {
-                const nx = (x / Math.max(1, fisheyeW - 1)) * 2 - 1;
-                const ny = (y / Math.max(1, fisheyeH - 1)) * 2 - 1;
-                const centeredX = nx * aspect;
-                const radius2 = Math.min(1, (centeredX * centeredX + ny * ny) / radiusScale);
-                const profile = direction > 0 ? 0.75 : 0.45;
-                const curvature = fisheyeStrength * radius2 * profile;
-                const distortion = direction > 0
-                    ? (1 + curvature) / (1 + fisheyeStrength * profile)
-                    : 1 - curvature;
-                const sourceU = centeredX * distortion / aspect * 0.5 + 0.5;
-                const sourceV = ny * distortion * 0.5 + 0.5;
                 const outputIndex = (y * fisheyeW + x) * 4;
-                const sourceX = Math.max(0, Math.min(1, sourceU)) * (fisheyeW - 1);
-                const sourceY = Math.max(0, Math.min(1, sourceV)) * (fisheyeH - 1);
+                const mapIndex = y * fisheyeW + x;
+                const sourceX = this.fisheyeSourceX[mapIndex];
+                const sourceY = this.fisheyeSourceY[mapIndex];
                 const x0 = Math.floor(sourceX);
                 const y0 = Math.floor(sourceY);
                 const x1 = Math.min(fisheyeW - 1, x0 + 1);
