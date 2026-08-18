@@ -245,8 +245,8 @@ export class VidiRenderer2D {
 
     private getAmbientParticleSeed(index: number, resetCount: number, direction: AmbientDirection) {
         return hashSeed(
-            this.options.width | 0,
-            this.options.height | 0,
+            WORLD_WIDTH,
+            WORLD_HEIGHT,
             index,
             resetCount,
             direction === 'right_left' ? 1 : 0,

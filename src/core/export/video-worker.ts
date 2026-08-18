@@ -51,18 +51,10 @@ self.onmessage = async (e: MessageEvent) => {
     try {
         const reportProgress = (progress: number) => self.postMessage({ progress });
         reportProgress(0.03);
-        const worldWidth = options.width || WORLD_WIDTH;
-        const worldHeight = options.height || WORLD_HEIGHT;
-        const outputWidth = options.exportWidth || worldWidth;
-        const outputHeight = options.exportHeight || worldHeight;
-        const worldCanvas = new OffscreenCanvas(worldWidth, worldHeight);
-        const worldCtx = worldCanvas.getContext('2d');
-        if (!worldCtx) throw new Error("Failed to get world 2D context");
-
-        const outputCanvas = (worldWidth === outputWidth && worldHeight === outputHeight)
-            ? worldCanvas
-            : new OffscreenCanvas(outputWidth, outputHeight);
-        const outputCtx = (outputCanvas === worldCanvas) ? worldCtx : outputCanvas.getContext('2d');
+        const outputWidth = options.exportWidth || WORLD_WIDTH;
+        const outputHeight = options.exportHeight || WORLD_HEIGHT;
+        const outputCanvas = new OffscreenCanvas(outputWidth, outputHeight);
+        const outputCtx = outputCanvas.getContext('2d');
         if (!outputCtx) throw new Error("Failed to get output 2D context");
 
         await loadExportFonts([
@@ -72,8 +64,8 @@ self.onmessage = async (e: MessageEvent) => {
         reportProgress(0.04);
         const renderer = new VidiRenderer2D({
             ...options,
-            width: worldWidth,
-            height: worldHeight,
+            width: outputWidth,
+            height: outputHeight,
         });
 
         const target = new BufferTarget();
@@ -197,21 +189,6 @@ self.onmessage = async (e: MessageEvent) => {
             }
         })();
 
-        const worldAspect = worldWidth / worldHeight;
-        const outputAspect = outputWidth / outputHeight;
-        const needsCropResize = worldCanvas !== outputCanvas;
-
-        let cropW = worldWidth, cropH = worldHeight, cropX = 0, cropY = 0;
-        if (needsCropResize) {
-            if (worldAspect > outputAspect) {
-                cropW = worldHeight * outputAspect; cropH = worldHeight;
-            } else {
-                cropW = worldWidth; cropH = worldWidth / outputAspect;
-            }
-            cropX = (worldWidth - cropW) * 0.5;
-            cropY = (worldHeight - cropH) * 0.5;
-        }
-
         for (let i = 0; i < totalFrames; i++) {
             // Wait strictly if the encoder queue grows too large (prevents OOM on varied environments).
             // A threshold of 60 allows maximum encoder utilization (~500MB RAM max) without stalling.
@@ -226,7 +203,7 @@ self.onmessage = async (e: MessageEvent) => {
 
             const videoTime = exportStart + i / fps;
             renderer.renderFrame(
-                worldCtx,
+                outputCtx,
                 videoTime - introDelay + (options.offsetTime || 0),
                 midiData,
                 audioData?.duration,
@@ -237,10 +214,6 @@ self.onmessage = async (e: MessageEvent) => {
 
             const timestamp = Math.round(i * 1_000_000 / fps);
             const duration = Math.round(1_000_000 / fps);
-
-            if (needsCropResize) {
-                outputCtx.drawImage(worldCanvas, cropX, cropY, cropW, cropH, 0, 0, outputWidth, outputHeight);
-            }
 
             const frame = new VideoFrame(outputCanvas, { timestamp, duration });
             videoEncoder.encode(frame);
