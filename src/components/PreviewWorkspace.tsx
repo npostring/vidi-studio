@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import { PlaybackPanel } from './PlaybackPanel';
@@ -7,6 +8,12 @@ type SeekHint = { dir: 'fwd' | 'bwd'; amount: number; key: number } | null;
 type PlayHint = { playing: boolean; key: number } | null;
 type VolumeHint = { percent: number; key: number } | null;
 type UploadToast = { message: string; key: number } | null;
+
+const formatExportEta = (seconds: number) => {
+  const totalSeconds = Math.max(1, Math.ceil(seconds));
+  const minutes = Math.floor(totalSeconds / 60);
+  return `${minutes}:${String(totalSeconds % 60).padStart(2, '0')}`;
+};
 
 type PreviewWorkspaceProps = {
   previewFileDropActive: boolean;
@@ -109,6 +116,23 @@ export function PreviewWorkspace({
   isPreviewMaximized,
   playbackControls,
 }: PreviewWorkspaceProps) {
+  const [exportEtaSeconds, setExportEtaSeconds] = useState<number | null>(null);
+  const exportStartedAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isExporting) {
+      exportStartedAtRef.current = null;
+      setExportEtaSeconds(null);
+      return;
+    }
+    if (progress <= 0.05) return;
+    exportStartedAtRef.current ??= performance.now();
+    const completed = (progress - 0.05) / 0.95;
+    if (completed <= 0.01) return;
+    const elapsed = performance.now() - exportStartedAtRef.current;
+    setExportEtaSeconds((elapsed / completed / 1000) * (1 - completed));
+  }, [isExporting, progress]);
+
   return (
     <div className="preview-stage">
       <div className="preview-main-row">
@@ -178,8 +202,9 @@ export function PreviewWorkspace({
                   </div>
                 </div>
 
-                {/* Status Text */}
-                <p className="export-status-label">Exporting...</p>
+                <p className="export-eta-text">
+                  {exportEtaSeconds === null ? '--:-- Remaining' : `${formatExportEta(exportEtaSeconds)} Remaining`}
+                </p>
 
                 {/* Cancel Button */}
                 <button 

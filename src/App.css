@@ -4307,16 +4307,6 @@ body {
   text-shadow: 0 0 15px rgba(255, 255, 255, 0.15);
 }
 
-.export-status-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.35);
-  /* Subtle grey for subordinate info */
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin: 0;
-}
-
 .export-eta-text {
   font-size: 0.7rem;
   font-weight: 500;
