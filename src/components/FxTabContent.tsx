@@ -356,32 +356,35 @@ export function FxTabContent({
             </button>
           </div>
           {options.cameraFisheyeEnabled && (
-            <div className="inspector-subgroup">
-              <div className="inspector-field inspector-field--row">
-                <span className="inspector-label" title={tip('Chooses the radial distortion shape.', '歪みの形を選択します。')}>Distortion</span>
-                <select
-                  className="inspector-select"
-                  value={options.cameraFisheyeMode ?? 'fisheye'}
-                  onChange={e => setOptions(prev => ({ ...prev, cameraFisheyeMode: e.target.value as CameraFisheyeMode }))}
-                >
-                  <option value="fisheye">Pincushion</option>
-                  <option value="barrel">Barrel</option>
-                </select>
+            <>
+              <span className="inspector-subgroup-note">May slow down export</span>
+              <div className="inspector-subgroup">
+                <div className="inspector-field inspector-field--row">
+                  <span className="inspector-label" title={tip('Chooses the radial distortion shape.', '歪みの形を選択します。')}>Distortion</span>
+                  <select
+                    className="inspector-select"
+                    value={options.cameraFisheyeMode ?? 'fisheye'}
+                    onChange={e => setOptions(prev => ({ ...prev, cameraFisheyeMode: e.target.value as CameraFisheyeMode }))}
+                  >
+                    <option value="fisheye">Pincushion</option>
+                    <option value="barrel">Barrel</option>
+                  </select>
+                </div>
+                <NumberScrubber
+                  label="Strength"
+                  tooltip={tip('Controls the fisheye distortion.', '魚眼の湾曲の強さを調整します。')}
+                  value={options.cameraFisheyeStrength ?? 0.35}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  digits={2}
+                  defaultValue={0.35}
+                  compact
+                  onPreview={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
+                  onCommit={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
+                />
               </div>
-              <NumberScrubber
-                label="Strength"
-                tooltip={tip('Controls the fisheye distortion.', '魚眼の湾曲の強さを調整します。')}
-                value={options.cameraFisheyeStrength ?? 0.35}
-                min={0}
-                max={1}
-                step={0.01}
-                digits={2}
-                defaultValue={0.35}
-                compact
-                onPreview={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
-                onCommit={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
-              />
-            </div>
+            </>
           )}
         </div>
       )}

@@ -105,7 +105,7 @@ export type BrushStrokeSegment = {
   alpha: number;
 };
 
-export const getBrushStrokeVariant = (time: number) => Math.floor(Math.max(0, time) * 6) % 4;
+export const getBrushStrokeVariant = (time: number) => Math.floor(Math.max(0, time) * 6) % 8;
 
 export const getBrushStrokePath = (x: number, y: number, w: number, h: number, variant = 0, brushSeed = 0): BrushPoint[] => {
   const safeW = Math.max(0, w);

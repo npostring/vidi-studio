@@ -3694,6 +3694,11 @@ body {
   border-left: 1px solid rgba(148, 163, 184, 0.28);
 }
 
+.inspector-subgroup-note {
+  color: #f59e0b;
+  font-size: 0.58rem;
+}
+
 .inspector-subgroup--tight {
   margin-top: -2px;
   gap: 5px;
