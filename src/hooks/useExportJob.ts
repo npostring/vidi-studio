@@ -77,7 +77,7 @@ export const useExportJob = ({
     try {
       const arrayBuffer = await audioFile.arrayBuffer();
       if (!isCurrent()) return;
-      const audioCtx = new AudioContext();
+      const audioCtx = new AudioContext({ sampleRate: 48_000 });
       let audioBuffer: AudioBuffer;
       try {
         audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);

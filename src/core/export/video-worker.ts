@@ -1,4 +1,12 @@
-import { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, EncodedVideoPacketSource, EncodedAudioPacketSource, EncodedPacket } from 'mediabunny';
+import {
+    Output,
+    Mp4OutputFormat,
+    WebMOutputFormat,
+    BufferTarget,
+    EncodedVideoPacketSource,
+    EncodedAudioPacketSource,
+    EncodedPacket,
+} from 'mediabunny';
 import { VidiRenderer2D } from '../engine/VidiRenderer2D';
 import type { MidiRenderData } from '../engine/VidiRenderer2D';
 import type { ExportRenderOptions } from '../engine/renderOptions';
@@ -76,8 +84,10 @@ self.onmessage = async (e: MessageEvent) => {
 
         const videoSource = new EncodedVideoPacketSource(type === 'mp4' ? 'avc' : 'vp9');
         output.addVideoTrack(videoSource, { frameRate: options.fps || 30 });
+        let videoPacketWritePromise = Promise.resolve();
 
         let audioSource: EncodedAudioPacketSource | null = null;
+        let audioPacketWritePromise = Promise.resolve();
         if (audioData) {
             audioSource = new EncodedAudioPacketSource(type === 'mp4' ? 'aac' : 'opus');
             // @ts-expect-error mediabunny types
@@ -86,7 +96,7 @@ self.onmessage = async (e: MessageEvent) => {
             audioEncoder = new AudioEncoder({
                 output: (chunk, meta) => {
                     const packet = EncodedPacket.fromEncodedChunk(chunk);
-                    audioSource?.add(packet, meta);
+                    audioPacketWritePromise = audioPacketWritePromise.then(() => audioSource!.add(packet, meta));
                 },
                 error: (e) => self.postMessage({ error: `AudioEncoder Error: ${e.message}` })
             });
@@ -95,7 +105,8 @@ self.onmessage = async (e: MessageEvent) => {
                 codec: type === 'mp4' ? 'mp4a.40.2' : 'opus',
                 sampleRate: audioData.sampleRate,
                 numberOfChannels: audioData.channels.length,
-                bitrate: 192000
+                bitrate: type === 'webm' ? 320000 : 192000,
+                ...(type === 'webm' ? { opus: { complexity: 10 } } : {}),
             });
         }
 
@@ -105,7 +116,7 @@ self.onmessage = async (e: MessageEvent) => {
         videoEncoder = new VideoEncoder({
             output: (chunk, meta) => {
                 const packet = EncodedPacket.fromEncodedChunk(chunk);
-                videoSource.add(packet, meta);
+                videoPacketWritePromise = videoPacketWritePromise.then(() => videoSource.add(packet, meta));
             },
             error: (e) => self.postMessage({ error: `VideoEncoder Error: ${e.message}` })
         });
@@ -140,6 +151,9 @@ self.onmessage = async (e: MessageEvent) => {
                 const numberOfChannels = audioData.channels.length;
                 const originalLength = audioData.channels[0].length;
                 const totalAudioFrames = Math.ceil(totalDuration * sampleRate);
+                // Convert the range origin once. Per-sample float multiplication can
+                // round just below an integer and duplicate/drop samples.
+                const sourceStartFrame = Math.round((exportStart - introDelay) * sampleRate);
                 const framesPerChunk = 16384;
 
                 for (let frameStart = 0; frameStart < totalAudioFrames; frameStart += framesPerChunk) {
@@ -147,8 +161,7 @@ self.onmessage = async (e: MessageEvent) => {
                     const chunk = new Float32Array(chunkFrames * numberOfChannels);
                     for (let i = 0; i < chunkFrames; i++) {
                         const globalFrame = frameStart + i;
-                        const absoluteVideoTime = exportStart + globalFrame / sampleRate;
-                        const srcFrame = Math.floor((absoluteVideoTime - introDelay) * sampleRate);
+                        const srcFrame = sourceStartFrame + globalFrame;
                         if (srcFrame < 0 || srcFrame >= originalLength) continue;
                         for (let ch = 0; ch < numberOfChannels; ch++) {
                             chunk[i * numberOfChannels + ch] = audioData.channels[ch][srcFrame];
@@ -185,7 +198,10 @@ self.onmessage = async (e: MessageEvent) => {
                         await new Promise(r => setTimeout(r, 0));
                     }
                 }
-                await audioEncoder.flush();
+                if (audioEncoder) {
+                    await audioEncoder.flush();
+                    await audioPacketWritePromise;
+                }
             }
         })();
 
@@ -225,6 +241,7 @@ self.onmessage = async (e: MessageEvent) => {
         }
 
         await videoEncoder.flush();
+        await videoPacketWritePromise;
         await audioPromise;
 
         videoSource.close();

@@ -1,3 +1,8 @@
+### [1.5.2] - 2026-08-23
+
+- Fixed an audio export implementation bug that caused noise and standardized the sample rate at 48 kHz.
+- Added an estimated remaining time display during video export.
+
 ### [1.5.1] - 2026-08-16
 
 - Added drag-to-move for the entire locator range.
