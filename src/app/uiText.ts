@@ -47,7 +47,7 @@ export const UI_TEXT = {
     infoTermsTitle: 'Terms of Service',
     infoPrivacyTitle: 'Privacy Policy',
     infoChangelogTitle: 'Changelog',
-    infoTermsBody: `Last updated: August 16, 2026
+    infoTermsBody: `Last updated: August 27, 2026
 
 These Terms of Service define the usage conditions of "VIDI STUDIO" (hereinafter referred to as "the service"). By using the service, users are deemed to have agreed to these terms.
 
@@ -58,6 +58,7 @@ VIDI STUDIO is a browser-based tool that analyzes MIDI, audio, and background im
 1. Users may load MIDI, audio, and background image data into the service to generate video for personal enjoyment.
 2. When publishing or transmitting generated videos to YouTube, social media, or other services for non-commercial purposes, users do so at their own judgment and responsibility.
 3. When using or publishing generated videos for commercial purposes, including monetization on YouTube, users must own or have legitimate permission to use the rights to the music, MIDI data, audio data, and background images contained in the video.
+4. Users may edit, process, convert videos generated using the service.
 
 ### 3. Credit notation
 Credit notation of the service name, URL, or other service information in videos created using the service is optional.
@@ -140,7 +141,7 @@ Enacted: August 16, 2026`,
     infoTermsTitle: '利用規約',
     infoPrivacyTitle: 'プライバシーポリシー',
     infoChangelogTitle: '変更履歴',
-    infoTermsBody: `最終更新日: 2026年8月16日
+    infoTermsBody: `最終更新日: 2026年9月22日
 
 本規約は、本サービス「VIDI STUDIO」（以下「本サービス」）の利用条件を定めるものです。利用者は、本サービスを利用することで、本規約に同意したものとみなされます。
 
@@ -151,6 +152,7 @@ Enacted: August 16, 2026`,
 1. 利用者は、個人的に楽しむ目的で、MIDIデータ・音声データ・背景画像を本サービスに読み込ませて映像を生成できます。
 2. 生成した動画をYouTubeやSNSなどへ**非商用目的**で公開・送信する場合、利用者は自己の判断と責任において行うものとします。
 3. 生成した動画を**商用目的**（YouTube等での収益化を含みます）で利用・公開する場合、利用者は、動画に含まれる音楽、MIDIデータ、音声データ、背景画像の著作権その他の権利を自ら有しているか、権利者から正当な許諾を得ていなければなりません。
+4. 利用者は、本サービスで生成した動画を、必要に応じて編集、加工、変換できます。
 
 ### 3. クレジット表記
 本サービスを利用して作成された動画へのサービス名、URL、その他のサービス情報のクレジット表記は任意です。
