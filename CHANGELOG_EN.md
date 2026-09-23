@@ -1,3 +1,7 @@
+### [1.5.3] - 2026-09-22
+
+- Added an option to speed up video export when Fisheye is enabled.
+
 ### [1.5.2] - 2026-08-23
 
 - Fixed an audio export implementation bug that caused noise and standardized the sample rate at 48 kHz.

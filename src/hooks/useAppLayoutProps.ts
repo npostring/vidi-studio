@@ -196,6 +196,8 @@ type Args = {
   setExportFps: React.Dispatch<React.SetStateAction<ExportFps>>;
   exportFormat: ExportFormat;
   setExportFormat: React.Dispatch<React.SetStateAction<ExportFormat>>;
+  usePreviewRendererForExport: boolean;
+  setUsePreviewRendererForExport: React.Dispatch<React.SetStateAction<boolean>>;
   supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
@@ -447,6 +449,8 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       setExportFps: args.setExportFps,
       exportFormat: args.exportFormat,
       setExportFormat: args.setExportFormat,
+      usePreviewRendererForExport: args.usePreviewRendererForExport,
+      setUsePreviewRendererForExport: args.setUsePreviewRendererForExport,
       supportsMp4Export: args.supportsMp4Export,
       exportBitrateMbps: args.exportBitrateMbps,
       setExportBitrateMbps: args.setExportBitrateMbps,

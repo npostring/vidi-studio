@@ -1,6 +1,6 @@
 import * as PIXI from 'pixi.js';
 import { FisheyeFilter } from './FisheyeFilter';
-import type { MidiData } from '../audio/MidiParser';
+import type { MidiRenderData } from './VidiRenderer2D';
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
@@ -14,7 +14,7 @@ import { getTitlePlacement } from './elementLayout';
 import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName, isGoogleFontFamily } from './elementFonts';
 import { getElementAnimation } from './elementAnimation';
 import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type PreviewRenderOptions } from './renderOptions';
-import { lightenColor, mixColor, drawHeartPath, getInterpolated } from './shared-logic';
+import { lightenColor, mixColor, drawHeartPath, getInterpolated, getTrackAutomation } from './shared-logic';
 import { SCROLL_PIXELS_PER_SECOND } from './renderMath';
 
 type NoteRect = {
@@ -72,8 +72,8 @@ export class VidiRenderer {
   private viewportWidth: number;
   private viewportHeight: number;
   private trackGraphics = new Map<number, PIXI.Graphics>();
-  private noteWindowIndex: NoteWindowIndex<MidiData['notes'][number]> | null = null;
-  private noteWindowSource: MidiData | null = null;
+  private noteWindowIndex: NoteWindowIndex<MidiRenderData['notes'][number]> | null = null;
+  private noteWindowSource: MidiRenderData | null = null;
   private inactiveByTrack = new Map<number, NoteRect[]>();
   private activeByTrack = new Map<number, NoteRect[]>();
   private markersByTrack = new Map<number, MarkerInfo[]>();
@@ -99,7 +99,7 @@ export class VidiRenderer {
   private lastRippleTime: number | null = null;
   private lastChordName: string | null = null;
   private lastChordDetectedTime: number | null = null;
-  private lastChordSource: MidiData | null = null;
+  private lastChordSource: MidiRenderData | null = null;
   private lastChordTrackKey = '';
   private titleDisplayText = '';
   private ambientParticles: Array<{
@@ -480,7 +480,8 @@ export class VidiRenderer {
       if (titleLoaded) this.displayedTitleFontFamily = this.options.titleFontFamily ?? 'Arial';
       if (chordLoaded) this.displayedChordFontFamily = this.options.chordFontFamily ?? 'Arial';
     }
-    this.renderer = await PIXI.autoDetectRenderer({
+    const webglRenderer = new PIXI.WebGLRenderer();
+    await webglRenderer.init({
       view: canvas as PIXI.ICanvas,
       width: this.viewportWidth,
       height: this.viewportHeight,
@@ -488,7 +489,8 @@ export class VidiRenderer {
       resolution: 1,
       antialias: true,
       hello: false,
-    }) as PIXI.Renderer;
+    });
+    this.renderer = webglRenderer;
     this.renderer.background.color = this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor;
 
     this.stage = new PIXI.Container();
@@ -577,7 +579,7 @@ export class VidiRenderer {
 
   public renderFrame(
     time: number,
-    midiData?: MidiData | null,
+    midiData?: MidiRenderData | null,
     audioDuration?: number,
     isPlaying = true,
     transitionStartTime = 0,
@@ -727,7 +729,7 @@ export class VidiRenderer {
 
   private renderElements(
     time: number,
-    midiData?: MidiData | null,
+    midiData?: MidiRenderData | null,
     audioDuration?: number,
     transitionStartTime = 0,
     transitionEndTime?: number,
@@ -841,7 +843,7 @@ export class VidiRenderer {
     return geometry;
   }
 
-  private renderPianoRoll(time: number, midiData: MidiData) {
+  private renderPianoRoll(time: number, midiData: MidiRenderData) {
     if (!this.rippleGraphics || !this.overlayGraphics || !this.notesLayer) return;
     const width = this.options.width;
     const height = this.options.height;
@@ -949,10 +951,10 @@ export class VidiRenderer {
       const modulationKey = buildNoteTriggerKey({ noteIdx, track, time: note.time, pitch: note.pitch });
       const brushSeed = hashSeed(track, noteIdx, note.time, note.pitch);
       const automationTime = Math.max(note.time, Math.min(noteEndTime - 0.0001, time));
-      const rawVibratoNow = getInterpolated(midiData.cc1.get(track), automationTime);
+      const rawVibratoNow = getInterpolated(getTrackAutomation(midiData.cc1, track), automationTime);
       const vibratoNow = Math.max(0, Math.min(1, rawVibratoNow > 1 ? rawVibratoNow / 127 : rawVibratoNow));
       const waveBaseNow = wavePhase * vibratoNow * vibratoDepth * (1.5 + SEMITONE * 0.12);
-      const pitchBendNow = getInterpolated(midiData.pitchBend.get(track), automationTime);
+      const pitchBendNow = getInterpolated(getTrackAutomation(midiData.pitchBend, track), automationTime);
       const pbBaseNow = -pitchBendNow * 2 * SEMITONE * pitchBendDepth;
 
       let sinkOffset = 0;

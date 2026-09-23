@@ -87,6 +87,8 @@ type InspectorWorkspaceProps = {
   setExportFps: React.Dispatch<React.SetStateAction<ExportFps>>;
   exportFormat: ExportFormat;
   setExportFormat: React.Dispatch<React.SetStateAction<ExportFormat>>;
+  usePreviewRendererForExport: boolean;
+  setUsePreviewRendererForExport: React.Dispatch<React.SetStateAction<boolean>>;
   supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
@@ -184,6 +186,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     setExportFps,
     exportFormat,
     setExportFormat,
+    usePreviewRendererForExport,
+    setUsePreviewRendererForExport,
     supportsMp4Export,
     exportBitrateMbps,
     setExportBitrateMbps,
@@ -313,6 +317,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 setExportFps={setExportFps}
                 exportFormat={exportFormat}
                 setExportFormat={setExportFormat}
+                usePreviewRendererForExport={usePreviewRendererForExport}
+                setUsePreviewRendererForExport={setUsePreviewRendererForExport}
                 supportsMp4Export={supportsMp4Export}
                 exportBitrateMbps={exportBitrateMbps}
                 setExportBitrateMbps={setExportBitrateMbps}

@@ -7,7 +7,9 @@ import {
     EncodedAudioPacketSource,
     EncodedPacket,
 } from 'mediabunny';
+import { DOMAdapter, RendererType, WebWorkerAdapter } from 'pixi.js';
 import { VidiRenderer2D } from '../engine/VidiRenderer2D';
+import { VidiRenderer } from '../engine/VidiRenderer';
 import type { MidiRenderData } from '../engine/VidiRenderer2D';
 import type { ExportRenderOptions } from '../engine/renderOptions';
 import { getElementFontName, getGoogleFontCssUrl, isGoogleFontFamily } from '../engine/elementFonts';
@@ -55,26 +57,52 @@ self.onmessage = async (e: MessageEvent) => {
 
     let videoEncoder: VideoEncoder | null = null;
     let audioEncoder: AudioEncoder | null = null;
+    let previewRenderer: VidiRenderer | null = null;
 
     try {
         const reportProgress = (progress: number) => self.postMessage({ progress });
         reportProgress(0.03);
         const outputWidth = options.exportWidth || WORLD_WIDTH;
         const outputHeight = options.exportHeight || WORLD_HEIGHT;
+        const usePreviewRenderer = options.usePreviewRendererForExport === true;
+        if (usePreviewRenderer && typeof OffscreenCanvas === 'undefined') {
+            throw new Error('Preview renderer export requires OffscreenCanvas and a GPU renderer');
+        }
         const outputCanvas = new OffscreenCanvas(outputWidth, outputHeight);
-        const outputCtx = outputCanvas.getContext('2d');
-        if (!outputCtx) throw new Error("Failed to get output 2D context");
+        const outputCtx = usePreviewRenderer ? null : outputCanvas.getContext('2d');
+        if (!usePreviewRenderer && !outputCtx) throw new Error("Failed to get output 2D context");
 
         await loadExportFonts([
             options.titleEnabled && options.titleText?.trim() ? options.titleFontFamily : undefined,
             options.chordEnabled && options.chordTrackIds?.length ? options.chordFontFamily : undefined,
         ]);
         reportProgress(0.04);
-        const renderer = new VidiRenderer2D({
-            ...options,
-            width: outputWidth,
-            height: outputHeight,
+        const renderer2D = usePreviewRenderer ? null : new VidiRenderer2D({
+          ...options,
+          width: outputWidth,
+          height: outputHeight,
         });
+        if (usePreviewRenderer) {
+            try {
+                DOMAdapter.set(WebWorkerAdapter);
+                previewRenderer = new VidiRenderer({
+                    ...options,
+                    width: WORLD_WIDTH,
+                    height: WORLD_HEIGHT,
+                });
+                await previewRenderer.init(outputCanvas);
+                previewRenderer.setViewportSize(outputWidth, outputHeight);
+                if (!previewRenderer.renderer) throw new Error('Pixi renderer initialization returned no renderer');
+                if (previewRenderer.renderer.type !== RendererType.WEBGL) {
+                    throw new Error('Pixi WebGL renderer is unavailable');
+                }
+            } catch (error) {
+                previewRenderer?.destroy();
+                previewRenderer = null;
+                const reason = error instanceof Error ? error.message : String(error);
+                throw new Error(`Preview renderer export is unavailable: ${reason}`);
+            }
+        }
 
         const target = new BufferTarget();
         const output = new Output({
@@ -218,15 +246,12 @@ self.onmessage = async (e: MessageEvent) => {
             }
 
             const videoTime = exportStart + i / fps;
-            renderer.renderFrame(
-                outputCtx,
-                videoTime - introDelay + (options.offsetTime || 0),
-                midiData,
-                audioData?.duration,
-                true,
-                exportStart,
-                exportEnd,
-            );
+            const renderTime = videoTime - introDelay + (options.offsetTime || 0);
+            if (previewRenderer) {
+                previewRenderer.renderFrame(renderTime, midiData, audioData?.duration, true, exportStart, exportEnd);
+            } else {
+                renderer2D!.renderFrame(outputCtx!, renderTime, midiData, audioData?.duration, true, exportStart, exportEnd);
+            }
 
             const timestamp = Math.round(i * 1_000_000 / fps);
             const duration = Math.round(1_000_000 / fps);
@@ -248,6 +273,8 @@ self.onmessage = async (e: MessageEvent) => {
         if (audioSource) audioSource.close();
 
         await output.finalize();
+        previewRenderer?.destroy();
+        previewRenderer = null;
 
         const blob = new Blob([target.buffer || new ArrayBuffer(0)], {
             type: type === 'mp4' ? 'video/mp4' : 'video/webm'
@@ -256,6 +283,8 @@ self.onmessage = async (e: MessageEvent) => {
         self.postMessage({ progress: 1.0, blob, status: 'complete' });
 
     } catch (err: unknown) {
+        previewRenderer?.destroy();
+        previewRenderer = null;
         const message = err instanceof Error ? err.message : String(err);
         self.postMessage({ error: `Export Failed: ${message}` });
     }

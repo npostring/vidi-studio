@@ -34,6 +34,7 @@ type UseSettingsPersistenceArgs = {
   exportBitrateMbps: number;
   exportFps: ExportFps;
   exportFormat: ExportFormat;
+  usePreviewRendererForExport: boolean;
   trackColorSource: TrackColorSource;
   customTrackColors: number[];
   setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
@@ -51,6 +52,7 @@ type UseSettingsPersistenceArgs = {
   setExportBitrateMbps: Dispatch<SetStateAction<number>>;
   setExportFps: Dispatch<SetStateAction<ExportFps>>;
   setExportFormat: Dispatch<SetStateAction<ExportFormat>>;
+  setUsePreviewRendererForExport: Dispatch<SetStateAction<boolean>>;
   setTrackColorSource: Dispatch<SetStateAction<TrackColorSource>>;
   setCustomTrackColors: Dispatch<SetStateAction<number[]>>;
   clamp: (value: number, min: number, max: number) => number;
@@ -71,6 +73,7 @@ export const useSettingsPersistence = ({
   exportBitrateMbps,
   exportFps,
   exportFormat,
+  usePreviewRendererForExport,
   trackColorSource,
   customTrackColors,
   setOptions,
@@ -88,6 +91,7 @@ export const useSettingsPersistence = ({
   setExportBitrateMbps,
   setExportFps,
   setExportFormat,
+  setUsePreviewRendererForExport,
   setTrackColorSource,
   setCustomTrackColors,
   clamp,
@@ -123,6 +127,7 @@ export const useSettingsPersistence = ({
     setExportBitrateMbps(resolvedBitrate);
     setExportFps(persisted.exportFps === 30 ? 30 : 60);
     setExportFormat(persisted.exportFormat === 'webm' ? 'webm' : 'mp4');
+    setUsePreviewRendererForExport(persisted.usePreviewRendererForExport === true);
     setTrackColorSource(persisted.trackColorSource ?? 'preset');
     const restoredTrackColors = persisted.trackColorSet?.length ? persisted.trackColorSet : DEFAULT_TRACK_COLOR_SET;
     setCustomTrackColors(restoredTrackColors);
@@ -136,6 +141,7 @@ export const useSettingsPersistence = ({
     setExportBitrateMbps,
     setExportFps,
     setExportFormat,
+    setUsePreviewRendererForExport,
     setIsMuted,
     setOptions,
     setPitchSlider,
@@ -163,6 +169,7 @@ export const useSettingsPersistence = ({
     exportBitrateMbps,
     exportFps,
     exportFormat,
+    usePreviewRendererForExport,
     trackColorSource,
     trackColorSet: customTrackColors,
   }), [
@@ -180,6 +187,7 @@ export const useSettingsPersistence = ({
     exportBitrateMbps,
     exportFps,
     exportFormat,
+    usePreviewRendererForExport,
     trackColorSource,
     customTrackColors,
   ]);

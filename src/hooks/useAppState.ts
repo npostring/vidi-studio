@@ -81,6 +81,7 @@ export function useAppState() {
   const [exportBitrateMbps, setExportBitrateMbps] = useState<number>(24);
   const [exportFps, setExportFps] = useState<ExportFps>(60);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
+  const [usePreviewRendererForExport, setUsePreviewRendererForExport] = useState(false);
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
   const [initialPaneWidths] = useState(readPaneWidths);
   const [leftPaneWidth, setLeftPaneWidth] = useState(initialPaneWidths.left);
@@ -211,6 +212,8 @@ export function useAppState() {
     setExportFps,
     exportFormat,
     setExportFormat,
+    usePreviewRendererForExport,
+    setUsePreviewRendererForExport,
     isPreviewMaximized,
     setIsPreviewMaximized,
     leftPaneWidth,

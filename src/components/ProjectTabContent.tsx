@@ -16,6 +16,8 @@ type ProjectTabContentProps = {
   setExportFps: (value: ExportFps) => void;
   exportFormat: ExportFormat;
   setExportFormat: (value: ExportFormat) => void;
+  usePreviewRendererForExport: boolean;
+  setUsePreviewRendererForExport: (value: boolean) => void;
   supportsMp4Export: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: (value: number) => void;
@@ -48,6 +50,8 @@ export function ProjectTabContent({
   setExportFps,
   exportFormat,
   setExportFormat,
+  usePreviewRendererForExport,
+  setUsePreviewRendererForExport,
   supportsMp4Export,
   exportBitrateMbps,
   setExportBitrateMbps,
@@ -146,6 +150,20 @@ export function ProjectTabContent({
                   >{exportQualityLabels[value] === 'LOW' ? 'Low' : exportQualityLabels[value] === 'MIDDLE' ? 'Middle' : 'High'}</button>
                 ))}
               </div>
+            </div>
+            <div className="inspector-field inspector-field--row">
+              <span className="inspector-label" title={tip('Speeds up video export when Fisheye is enabled. Export may fail on some devices.', 'Fisheye使用時の動画書き出しを高速化します。一部の環境では書き出しに失敗する可能性があります。')}>Fisheye Acceleration</span>
+              <button
+                className={`ui-switch${usePreviewRendererForExport ? ' on' : ''}`}
+                type="button"
+                title={tip('Toggle Fisheye Acceleration', 'Fisheye Accelerationのオン／オフ')}
+                aria-label={tip('Toggle Fisheye Acceleration', 'Fisheye Accelerationのオン／オフ')}
+                aria-pressed={usePreviewRendererForExport}
+                onClick={() => setUsePreviewRendererForExport(!usePreviewRendererForExport)}
+              >
+                <span className="ui-switch-track" />
+                <span className="ui-switch-thumb" />
+              </button>
             </div>
           </div>
         )}

@@ -29,6 +29,7 @@ export type PersistedSettingsV4 = {
   exportBitrateMbps?: number;
   exportFps?: ExportFps;
   exportFormat?: ExportFormat;
+  usePreviewRendererForExport?: boolean;
   trackColorSource?: TrackColorSource;
   trackColorSet?: number[];
 };
@@ -50,6 +51,7 @@ export type LegacyPersistedSettings = {
   exportBitrateMbps?: number;
   exportFps?: ExportFps;
   exportFormat?: ExportFormat;
+  usePreviewRendererForExport?: boolean;
   trackColorSource?: TrackColorSource;
   trackColorSet?: number[];
 };

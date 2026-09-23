@@ -109,6 +109,7 @@ export interface ExportRenderOptions extends BaseRenderOptions {
   backgroundImageBitmap?: ImageBitmap | null;
   exportWidth?: number;
   exportHeight?: number;
+  usePreviewRendererForExport?: boolean;
   exportBitrateMbps?: number;
   exportStartTime?: number;
   exportEndTime?: number;

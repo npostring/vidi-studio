@@ -31,6 +31,7 @@ type BuildArgs = {
   exportBitrateMbps: number;
   exportFps: ExportFps;
   exportFormat: ExportFormat;
+  usePreviewRendererForExport: boolean;
   trackColorSource: TrackColorSource;
   trackColorSet: number[];
 };
@@ -484,6 +485,7 @@ export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): Persist
     exportBitrateMbps: normalizeExportBitrate(raw.exportBitrateMbps),
     exportFps: normalizeExportFps(raw.exportFps),
     exportFormat: normalizeExportFormat(raw.exportFormat),
+    usePreviewRendererForExport: raw.usePreviewRendererForExport === true,
     trackColorSource: normalizeTrackColorSource(raw.trackColorSource),
     trackColorSet: normalizeTrackColorSet(raw.trackColorSet),
     options,
@@ -514,6 +516,7 @@ export const migratePersistedSettings = (input: unknown): PersistedSettingsV4 =>
     exportBitrateMbps: parsed.exportBitrateMbps,
     exportFps: parsed.exportFps,
     exportFormat: normalizeExportFormat(parsed.exportFormat),
+    usePreviewRendererForExport: parsed.usePreviewRendererForExport,
     trackColorSource: parsed.trackColorSource,
     trackColorSet: parsed.trackColorSet,
   };
@@ -539,6 +542,7 @@ export const buildPersistedSettingsV4 = (args: BuildArgs): PersistedSettingsV4 =
     exportBitrateMbps: args.exportBitrateMbps,
     exportFps: args.exportFps,
     exportFormat: args.exportFormat,
+    usePreviewRendererForExport: args.usePreviewRendererForExport,
     trackColorSource: args.trackColorSource,
     trackColorSet: args.trackColorSet,
   });
