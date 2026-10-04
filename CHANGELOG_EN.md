@@ -1,3 +1,8 @@
+### [1.5.4] - 2026-10-04
+
+- Improved seeking and pausing compatibility in exported videos.
+- Improved MP4 and WebM playback compatibility.
+
 ### [1.5.3] - 2026-09-22
 
 - Added an option to speed up video export when Fisheye is enabled.

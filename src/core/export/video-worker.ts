@@ -47,6 +47,40 @@ const loadExportFonts = async (families: Array<string | undefined>) => {
     }
 };
 
+const getVideoCodec = (
+    type: 'mp4' | 'webm',
+    width: number,
+    height: number,
+    bitrate: number,
+    fps: number,
+) => {
+    if (type === 'mp4') {
+        const macroblocks = Math.ceil(width / 16) * Math.ceil(height / 16);
+        const macroblocksPerSecond = macroblocks * fps;
+        const level = [
+            { id: '29', maxMacroblocks: 8_192, maxMacroblocksPerSecond: 245_760, maxBitrate: 50_000_000 },
+            { id: '2A', maxMacroblocks: 8_704, maxMacroblocksPerSecond: 522_240, maxBitrate: 50_000_000 },
+            { id: '32', maxMacroblocks: 22_080, maxMacroblocksPerSecond: 589_824, maxBitrate: 135_000_000 },
+        ].find(candidate => (
+            macroblocks <= candidate.maxMacroblocks
+            && macroblocksPerSecond <= candidate.maxMacroblocksPerSecond
+            && bitrate <= candidate.maxBitrate
+        ));
+
+        return `avc1.6400${level?.id ?? '32'}`;
+    }
+
+    const pictureSize = width * height;
+    const level = [
+        { id: '40', maxPictureSize: 2_228_224, maxBitrate: 18_000_000 },
+        { id: '41', maxPictureSize: 2_228_224, maxBitrate: 30_000_000 },
+        { id: '50', maxPictureSize: 8_912_896, maxBitrate: 60_000_000 },
+        { id: '51', maxPictureSize: 8_912_896, maxBitrate: 120_000_000 },
+    ].find(candidate => pictureSize <= candidate.maxPictureSize && bitrate <= candidate.maxBitrate);
+
+    return `vp09.00.${level?.id ?? '52'}.08`;
+};
+
 self.onmessage = async (e: MessageEvent) => {
     const { options, midiData, audioData, type } = e.data as {
         options: ExportRenderOptions;
@@ -151,9 +185,10 @@ self.onmessage = async (e: MessageEvent) => {
 
         const fps = options.fps || 30;
         const exportBitrate = Math.round(Math.max(2, Math.min(80, options.exportBitrateMbps ?? 8)) * 1_000_000);
+        const videoCodec = getVideoCodec(type, outputWidth, outputHeight, exportBitrate, fps);
 
         videoEncoder.configure({
-            codec: type === 'mp4' ? 'avc1.640029' : 'vp09.00.10.08',
+            codec: videoCodec,
             width: outputWidth,
             height: outputHeight,
             bitrate: exportBitrate,
@@ -172,6 +207,8 @@ self.onmessage = async (e: MessageEvent) => {
         const fadeIn = Math.max(0, typeof options.exportFadeIn === 'number' && Number.isFinite(options.exportFadeIn) ? options.exportFadeIn : 0);
         const fadeOut = Math.max(0, typeof options.exportFadeOut === 'number' && Number.isFinite(options.exportFadeOut) ? options.exportFadeOut : 0);
         const totalFrames = Math.max(1, Math.ceil(fps * totalDuration));
+        const keyFrameIntervalSeconds = 2;
+        const keyFrameIntervalFrames = Math.max(1, Math.round(fps * keyFrameIntervalSeconds));
 
         const audioPromise = (async () => {
             if (audioEncoder && audioData) {
@@ -257,7 +294,9 @@ self.onmessage = async (e: MessageEvent) => {
             const duration = Math.round(1_000_000 / fps);
 
             const frame = new VideoFrame(outputCanvas, { timestamp, duration });
-            videoEncoder.encode(frame);
+            videoEncoder.encode(frame, {
+                keyFrame: i === 0 || i % keyFrameIntervalFrames === 0,
+            });
             frame.close();
 
             if (i % 30 === 0 || i === totalFrames - 1) {
