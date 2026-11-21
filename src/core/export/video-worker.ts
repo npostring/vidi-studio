@@ -14,6 +14,7 @@ import type { MidiRenderData } from '../engine/VidiRenderer2D';
 import type { ExportRenderOptions } from '../engine/renderOptions';
 import { getElementFontName, getGoogleFontCssUrl, isGoogleFontFamily } from '../engine/elementFonts';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
+import { waitForEncoderQueue } from './encoderQueue';
 
 const loadExportFonts = async (families: Array<string | undefined>) => {
     const requested = [...new Set(families
@@ -255,9 +256,7 @@ self.onmessage = async (e: MessageEvent) => {
                     data.close();
 
                     // Limit audio encoder queue to prevent memory spikes on long songs
-                    while (audioEncoder.encodeQueueSize > 60) {
-                        await new Promise(r => setTimeout(r, 2));
-                    }
+                    await waitForEncoderQueue(audioEncoder, 'Audio encoder');
 
                     if (frameStart % (framesPerChunk * 8) === 0) {
                         await new Promise(r => setTimeout(r, 0));
@@ -271,11 +270,8 @@ self.onmessage = async (e: MessageEvent) => {
         })();
 
         for (let i = 0; i < totalFrames; i++) {
-            // Wait strictly if the encoder queue grows too large (prevents OOM on varied environments).
-            // A threshold of 60 allows maximum encoder utilization (~500MB RAM max) without stalling.
-            while (videoEncoder.encodeQueueSize > 60) {
-                await new Promise(r => setTimeout(r, 2));
-            }
+            // Wait if the encoder queue grows too large (prevents OOM on varied environments).
+            await waitForEncoderQueue(videoEncoder, 'Video encoder');
             
             // Yield occasionally to prevent the worker event loop from starving
             if (i % 30 === 0) {
