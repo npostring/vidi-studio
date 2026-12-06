@@ -3,7 +3,6 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
 
 type UseTrackListInteractionsArgs = {
-  dragTrackId: number | null;
   dropTrackId: number | null;
   mutedTracks: Record<number, boolean>;
   soloTracks: Record<number, boolean>;
@@ -19,7 +18,6 @@ type UseTrackListInteractionsArgs = {
 };
 
 export const useTrackListInteractions = ({
-  dragTrackId,
   dropTrackId,
   mutedTracks,
   soloTracks,
@@ -49,9 +47,9 @@ export const useTrackListInteractions = ({
   const onDragOver = useCallback((trackId: number, e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    if (dragTrackId === null) return;
+    if (dragTrackIdRef.current === null) return;
     if (dropTrackId !== trackId) setDropTrackId(trackId);
-  }, [dragTrackId, dropTrackId, setDropTrackId]);
+  }, [dragTrackIdRef, dropTrackId, setDropTrackId]);
 
   const finalizeDrop = useCallback((targetTrackId: number) => {
     const sourceTrackId = dragTrackIdRef.current;

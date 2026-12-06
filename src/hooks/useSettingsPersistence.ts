@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { DEFAULT_VOLUME, MUTE_STORAGE_KEY, VOLUME_STORAGE_KEY } from '../app/appConstants';
-import { DEFAULT_TRACK_COLOR_SET, EXPORT_BITRATE_PRESETS } from '../app/presets';
+import { createDefaultPreviewOptions, DEFAULT_VOLUME, MUTE_STORAGE_KEY, VOLUME_STORAGE_KEY } from '../app/appConstants';
+import { DEFAULT_TRACK_COLOR_SET, EXPORT_BITRATE_PRESETS, TRACK_COLORS_UI } from '../app/presets';
 import { scrollSpeedFromSlider, sliderFromScrollSpeed } from '../app/previewMath';
 import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
 import { useAppPersistence } from './useAppPersistence';
 import { buildPersistedSettingsV4, migratePersistedSettings } from '../core/settings/migrateSettings';
+import { clamp } from '../utils/number';
 import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
 import {
   SETTINGS_STORAGE_KEY,
@@ -34,7 +35,6 @@ type UseSettingsPersistenceArgs = {
   exportBitrateMbps: number;
   exportFps: ExportFps;
   exportFormat: ExportFormat;
-  usePreviewRendererForExport: boolean;
   trackColorSource: TrackColorSource;
   customTrackColors: number[];
   setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
@@ -52,10 +52,8 @@ type UseSettingsPersistenceArgs = {
   setExportBitrateMbps: Dispatch<SetStateAction<number>>;
   setExportFps: Dispatch<SetStateAction<ExportFps>>;
   setExportFormat: Dispatch<SetStateAction<ExportFormat>>;
-  setUsePreviewRendererForExport: Dispatch<SetStateAction<boolean>>;
   setTrackColorSource: Dispatch<SetStateAction<TrackColorSource>>;
   setCustomTrackColors: Dispatch<SetStateAction<number[]>>;
-  clamp: (value: number, min: number, max: number) => number;
 };
 
 export const useSettingsPersistence = ({
@@ -73,7 +71,6 @@ export const useSettingsPersistence = ({
   exportBitrateMbps,
   exportFps,
   exportFormat,
-  usePreviewRendererForExport,
   trackColorSource,
   customTrackColors,
   setOptions,
@@ -91,10 +88,8 @@ export const useSettingsPersistence = ({
   setExportBitrateMbps,
   setExportFps,
   setExportFormat,
-  setUsePreviewRendererForExport,
   setTrackColorSource,
   setCustomTrackColors,
-  clamp,
 }: UseSettingsPersistenceArgs) => {
   const applyPersistedSettings = useCallback((persisted: PersistedSettingsV4) => {
     const restoredOptions = { ...persisted.options };
@@ -109,7 +104,11 @@ export const useSettingsPersistence = ({
     restoredOptions.width = WORLD_WIDTH;
     restoredOptions.height = WORLD_HEIGHT;
     restoredOptions.backgroundFrameAspect = PREVIEW_BASE_ASPECT;
-    setOptions(prev => ({ ...prev, ...restoredOptions }));
+    setOptions(prev => ({
+      ...createDefaultPreviewOptions(),
+      ...restoredOptions,
+      backgroundImageBitmap: prev.backgroundImageBitmap,
+    }));
     setDefaultMarkerShape(persisted.defaultMarkerShape ?? 'diamond');
     setTrackSettings(persisted.trackSettings ?? {});
     setScrollSlider(resolvedSlider);
@@ -127,13 +126,16 @@ export const useSettingsPersistence = ({
     setExportBitrateMbps(resolvedBitrate);
     setExportFps(persisted.exportFps === 30 ? 30 : 60);
     setExportFormat(persisted.exportFormat === 'webm' ? 'webm' : 'mp4');
-    setUsePreviewRendererForExport(persisted.usePreviewRendererForExport === true);
-    setTrackColorSource(persisted.trackColorSource ?? 'preset');
+    const nextTrackColorSource = persisted.trackColorSource ?? 'preset';
+    setTrackColorSource(nextTrackColorSource);
     const restoredTrackColors = persisted.trackColorSet?.length ? persisted.trackColorSet : DEFAULT_TRACK_COLOR_SET;
     setCustomTrackColors(restoredTrackColors);
-    setDefaultTrackColors(restoredTrackColors);
+    if (nextTrackColorSource === 'custom') {
+      setDefaultTrackColors(restoredTrackColors);
+    } else {
+      setDefaultTrackColors(TRACK_COLORS_UI);
+    }
   }, [
-    clamp,
     setActiveSettingsTab,
     setAspectPreset,
     setDefaultMarkerShape,
@@ -141,7 +143,6 @@ export const useSettingsPersistence = ({
     setExportBitrateMbps,
     setExportFps,
     setExportFormat,
-    setUsePreviewRendererForExport,
     setIsMuted,
     setOptions,
     setPitchSlider,
@@ -169,7 +170,6 @@ export const useSettingsPersistence = ({
     exportBitrateMbps,
     exportFps,
     exportFormat,
-    usePreviewRendererForExport,
     trackColorSource,
     trackColorSet: customTrackColors,
   }), [
@@ -187,12 +187,11 @@ export const useSettingsPersistence = ({
     exportBitrateMbps,
     exportFps,
     exportFormat,
-    usePreviewRendererForExport,
     trackColorSource,
     customTrackColors,
   ]);
 
-  useAppPersistence({
+  const { isHydrated: isSettingsHydrated } = useAppPersistence({
     settingsStorageKey: SETTINGS_STORAGE_KEY,
     volumeStorageKey: VOLUME_STORAGE_KEY,
     muteStorageKey: MUTE_STORAGE_KEY,
@@ -201,11 +200,11 @@ export const useSettingsPersistence = ({
     serializeCurrentSettings,
     setVolume,
     setIsMuted,
-    clamp,
   });
 
   return {
     serializeCurrentSettings,
     applyPersistedSettings,
+    isSettingsHydrated,
   };
 };

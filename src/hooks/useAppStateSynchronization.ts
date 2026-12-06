@@ -103,15 +103,16 @@ export const useAppStateSynchronization = ({
   }, [trackOrder, defaultMarkerShape, buildResolvedTrackVisualOptions, setOptions]);
 
   useEffect(() => {
-    const current = optionsRef.current.cameraReactionSourceTrack;
-    if (trackOrder.length === 0) {
-      if (current === null || current === undefined) return;
-      setOptions(prev => ({ ...prev, cameraReactionSourceTrack: null }));
-      return;
-    }
-    if (typeof current === 'number' && trackOrder.includes(current)) return;
-    setOptions(prev => ({ ...prev, cameraReactionSourceTrack: trackOrder[0] }));
-  }, [optionsRef, setOptions, trackOrder]);
+    setOptions(prev => {
+      const current = prev.cameraReactionSourceTrack;
+      if (trackOrder.length === 0) {
+        if (current === null || current === undefined) return prev;
+        return { ...prev, cameraReactionSourceTrack: null };
+      }
+      if (typeof current === 'number' && trackOrder.includes(current)) return prev;
+      return { ...prev, cameraReactionSourceTrack: trackOrder[0] };
+    });
+  }, [setOptions, trackOrder]);
 
   useEffect(() => {
     midiDataRef.current = midiData;
@@ -138,21 +139,16 @@ export const useAppStateSynchronization = ({
 
   useEffect(() => {
     const anySolo = Object.values(soloTracks).some(v => v);
-    let effective: Record<number, boolean>;
-    if (anySolo) {
-      effective = {};
-      trackList.forEach(t => {
-        if (!soloTracks[t.index]) effective[t.index] = true;
-      });
-    } else {
-      effective = mutedTracks;
+    if (!anySolo) {
+      setOptions(prev => (prev.mutedTracks === mutedTracks ? prev : { ...prev, mutedTracks }));
+      return;
     }
+    const effective: Record<number, boolean> = {};
+    trackOrder.forEach(trackId => {
+      if (!soloTracks[trackId]) effective[trackId] = true;
+    });
     setOptions(prev => ({ ...prev, mutedTracks: effective }));
-  }, [mutedTracks, setOptions, soloTracks, trackList]);
-
-  useEffect(() => {
-    setOptions(prev => ({ ...prev, defaultMarkerShape }));
-  }, [defaultMarkerShape, setOptions]);
+  }, [mutedTracks, setOptions, soloTracks, trackOrder]);
 
   return { trackList };
 };

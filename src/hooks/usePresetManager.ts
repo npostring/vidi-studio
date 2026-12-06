@@ -12,6 +12,7 @@ import {
 import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { PersistedSettingsV4, TrackColorSource, TrackSetting } from '../core/settings/settingsSchema';
 import { migratePersistedSettings } from '../core/settings/migrateSettings';
+import { readStorageJson, readStorageString, writeStorageJson, writeStorageString } from '../utils/storage';
 
 type UsePresetManagerArgs = {
   defaultMarkerShape: MarkerShape;
@@ -45,24 +46,16 @@ export const usePresetManager = ({
   uiLang,
 }: UsePresetManagerArgs) => {
   const [savedCustomPresets, setSavedCustomPresets] = useState<SavedPresetEntry[]>(readSavedCustomPresets);
-  const [activePreset, setActivePresetState] = useState<PresetMenuKey>(readActivePreset);
+  const [activePreset, setActivePresetState] = useState<PresetMenuKey>(() => readActivePreset(savedCustomPresets));
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
 
   const setActivePreset = useCallback((key: PresetMenuKey) => {
     setActivePresetState(key);
-    try {
-      window.localStorage.setItem(ACTIVE_PRESET_STORAGE_KEY, key);
-    } catch {
-      // Storage can be unavailable in private browsing or restricted environments.
-    }
+    writeStorageString(ACTIVE_PRESET_STORAGE_KEY, key);
   }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(CUSTOM_PRESETS_STORAGE_KEY, JSON.stringify(savedCustomPresets));
-    } catch {
-      // Storage can be unavailable in private browsing or restricted environments.
-    }
+    writeStorageJson(CUSTOM_PRESETS_STORAGE_KEY, savedCustomPresets);
   }, [savedCustomPresets]);
 
   const buildCustomPresetDefFromPersisted = useCallback((persisted: PersistedSettingsV4): PresetDef => {
@@ -215,45 +208,38 @@ type SavedPresetEntry = { key: SavedPresetKey; def: PresetDef };
 const CUSTOM_PRESETS_STORAGE_KEY = 'vidi.custom-presets.v1';
 const ACTIVE_PRESET_STORAGE_KEY = 'vidi.active-preset.v1';
 
-const readActivePreset = (): PresetMenuKey => {
-  if (typeof window === 'undefined') return 'default';
-  try {
-    const value = window.localStorage.getItem(ACTIVE_PRESET_STORAGE_KEY);
-    if (PRESET_ORDER.includes(value as PresetKey) || value?.startsWith('saved:')) {
-      return value as PresetMenuKey;
-    }
-  } catch {
-    // Storage can be unavailable in private browsing or restricted environments.
+const readActivePreset = (savedCustomPresets: SavedPresetEntry[]): PresetMenuKey => {
+  const value = readStorageString(ACTIVE_PRESET_STORAGE_KEY);
+  if (PRESET_ORDER.includes(value as PresetKey)) {
+    return value as PresetMenuKey;
+  }
+  if (value?.startsWith('saved:') && savedCustomPresets.some(item => item.key === value)) {
+    return value as PresetMenuKey;
   }
   return 'default';
 };
 
 const readSavedCustomPresets = (): SavedPresetEntry[] => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY) ?? 'null');
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((item) => {
-      if (typeof item !== 'object' || item === null) return [];
-      const raw = item as { key?: unknown; def?: unknown };
-      if (typeof raw.key !== 'string' || !raw.key.startsWith('saved:')) return [];
-      if (typeof raw.def !== 'object' || raw.def === null) return [];
-      const rawDef = raw.def as { label?: unknown; settings?: unknown };
-      if (typeof rawDef.label !== 'string') return [];
-      const def = raw.def as PresetDef;
-      if (rawDef.settings === undefined) {
-        return [{ key: raw.key as SavedPresetKey, def }];
-      }
-      try {
-        return [{
-          key: raw.key as SavedPresetKey,
-          def: { ...def, settings: migratePersistedSettings(rawDef.settings) },
-        }];
-      } catch {
-        return [];
-      }
-    });
-  } catch {
-    return [];
-  }
+  const parsed = readStorageJson(CUSTOM_PRESETS_STORAGE_KEY);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const raw = item as { key?: unknown; def?: unknown };
+    if (typeof raw.key !== 'string' || !raw.key.startsWith('saved:')) return [];
+    if (typeof raw.def !== 'object' || raw.def === null) return [];
+    const rawDef = raw.def as { label?: unknown; settings?: unknown };
+    if (typeof rawDef.label !== 'string') return [];
+    const def = raw.def as PresetDef;
+    if (rawDef.settings === undefined) {
+      return [{ key: raw.key as SavedPresetKey, def }];
+    }
+    try {
+      return [{
+        key: raw.key as SavedPresetKey,
+        def: { ...def, settings: migratePersistedSettings(rawDef.settings) },
+      }];
+    } catch {
+      return [];
+    }
+  });
 };

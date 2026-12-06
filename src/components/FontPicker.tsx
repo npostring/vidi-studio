@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
 import {
   ELEMENT_FONT_CATEGORIES,
   ELEMENT_FONT_OPTIONS,
@@ -36,32 +37,45 @@ export function FontPicker({ tip, value, enabled = true, onChange }: FontPickerP
   const selectedOptionRef = useRef<HTMLButtonElement | null>(null);
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
   const previewFontLoads = useRef(new Map<string, Promise<void>>());
+  const previewLoadedFontSet = useRef(new Set<string>());
   const loadedFontSet = useRef(new Set<string>());
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
   const selected = getElementFontOption(value);
   const selectedFontError = fontLoadError?.family === selected.value ? fontLoadError.message : null;
   const fontLoading = enabled && selected.source === 'google'
     && !selectedFontError
     && (pendingFont === selected.value || !loadedGoogleFonts.includes(selected.value));
-  const filteredOptions = ELEMENT_FONT_OPTIONS.filter(option => (
-    option.label.toLowerCase().includes(query.trim().toLowerCase())
-  ));
-  const groupedOptions = ELEMENT_FONT_CATEGORIES.map(category => ({
-    category,
-    options: filteredOptions.filter(option => option.category === category),
-  })).filter(group => group.options.length > 0);
+  const filteredOptions = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return ELEMENT_FONT_OPTIONS.filter(option => (
+      option.label.toLowerCase().includes(normalizedQuery)
+    ));
+  }, [query]);
+  const groupedOptions = useMemo(() => (
+    ELEMENT_FONT_CATEGORIES.map(category => ({
+      category,
+      options: filteredOptions.filter(option => option.category === category),
+    })).filter(group => group.options.length > 0)
+  ), [filteredOptions]);
 
-  const loadFontPreview = useCallback((value: string) => {
+  const loadFontPreview = useCallback((fontFamily: string) => {
     if (!enabled) return;
-    const font = getElementFontOption(value);
-    if (font.source !== 'google' || loadedFontSet.current.has(font.value)) return;
+    const font = getElementFontOption(fontFamily);
+    if (font.source !== 'google' || previewLoadedFontSet.current.has(font.value) || loadedFontSet.current.has(font.value)) return;
     const existing = previewFontLoads.current.get(font.value);
     if (existing) return;
     const load = ensureGoogleFontStylesheet([font.value])
       .then(() => document.fonts?.load(`400 24px "${getElementFontName(font.value)}"`, 'VIDI あAa'))
-      .catch(() => undefined)
       .then(() => {
-        loadedFontSet.current.add(font.value);
-        setLoadedGoogleFonts(fonts => fonts.includes(font.value) ? fonts : [...fonts, font.value]);
+        previewLoadedFontSet.current.add(font.value);
+      })
+      .catch(() => {
+        // Remove from cache on failure so subsequent attempts can retry
+        previewFontLoads.current.delete(font.value);
       });
     previewFontLoads.current.set(font.value, load);
   }, [enabled]);
@@ -70,20 +84,25 @@ export function FontPicker({ tip, value, enabled = true, onChange }: FontPickerP
     if (!enabled) return undefined;
     const font = getElementFontOption(value);
     if (font.source !== 'google' || typeof document === 'undefined' || !document.fonts) return undefined;
+    if (loadedFontSet.current.has(font.value)) {
+      return undefined;
+    }
 
     let cancelled = false;
     let timeoutId: number | undefined;
+    const abortController = new AbortController();
     const startedAt = performance.now();
-    void fetch(getGoogleFontCssUrl([value]), { cache: 'no-store' })
+    const fontName = getElementFontName(font.value);
+    void fetch(getGoogleFontCssUrl([font.value]), { cache: 'no-store', signal: abortController.signal })
       .then(response => {
         if (!response.ok) throw new Error(`Google Fonts returned HTTP ${response.status}`);
         return response.text();
       })
-      .then(() => ensureGoogleFontStylesheet([value]).then(() => undefined))
-      .then(() => document.fonts.load(`600 32px "${getElementFontName(value)}"`, 'VIDI あAa'))
+      .then(() => ensureGoogleFontStylesheet([font.value]).then(() => undefined))
+      .then(() => document.fonts.load(`600 32px "${fontName}"`, 'VIDI あAa'))
       .then(loadedFaces => {
-        if (loadedFaces.length === 0 && !document.fonts.check(`600 32px "${getElementFontName(value)}"`, 'VIDI あAa')) {
-          throw new Error(`Google Font is unavailable: ${getElementFontName(value)}`);
+        if (loadedFaces.length === 0 && !document.fonts.check(`600 32px "${fontName}"`, 'VIDI あAa')) {
+          throw new Error(`Google Font is unavailable: ${fontName}`);
         }
         if (cancelled) return;
         loadedFontSet.current.add(font.value);
@@ -106,6 +125,7 @@ export function FontPicker({ tip, value, enabled = true, onChange }: FontPickerP
 
     return () => {
       cancelled = true;
+      abortController.abort();
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
   }, [enabled, value]);
@@ -146,27 +166,28 @@ export function FontPicker({ tip, value, enabled = true, onChange }: FontPickerP
     setMenuPosition({ top, left, width });
   }, []);
 
-  useEffect(() => {
-    if (!open) return undefined;
+  useOutsideDismiss({
+    enabled: open && enabled,
+    refs: [triggerRef, menuRef],
+    onDismiss: () => setOpen(false),
+    closeOnEscape: true,
+  });
+
+  useLayoutEffect(() => {
+    if (!open || !enabled) return undefined;
     updateMenuPosition();
-    const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (!triggerRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
-    };
     const reposition = () => updateMenuPosition();
-    document.addEventListener('mousedown', handleOutsideClick);
     window.addEventListener('resize', reposition);
     window.addEventListener('scroll', reposition, true);
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
       window.removeEventListener('resize', reposition);
       window.removeEventListener('scroll', reposition, true);
     };
-  }, [open, updateMenuPosition]);
+  }, [enabled, open, updateMenuPosition]);
 
   const selectFont = (font: typeof ELEMENT_FONT_OPTIONS[number]) => {
-    setPendingFont(font.source === 'google' && font.value !== selected.value ? font.value : null);
+    const needsLoad = font.source === 'google' && font.value !== selected.value && !loadedFontSet.current.has(font.value);
+    setPendingFont(needsLoad ? font.value : null);
     setFontLoadError(null);
     onChange(font.value);
     setQuery('');
@@ -197,7 +218,7 @@ export function FontPicker({ tip, value, enabled = true, onChange }: FontPickerP
           Failed to load Google Font
         </span>
       )}
-      {open && createPortal(
+      {open && enabled && typeof document !== 'undefined' && createPortal(
         <div
           ref={menuRef}
           className="font-picker-menu"

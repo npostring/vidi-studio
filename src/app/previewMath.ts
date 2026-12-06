@@ -1,9 +1,9 @@
+import { SCROLL_SPEED_MAX, SCROLL_SPEED_MIN } from '../core/config/defaults';
 import { clamp } from '../utils/number';
 
+export { SCROLL_SPEED_MAX, SCROLL_SPEED_MIN };
 export const H_ZOOM_BASE_WIDTH_MULTIPLIER = 10;
 export const DEFAULT_HORIZ_RATIO = 1 / H_ZOOM_BASE_WIDTH_MULTIPLIER;
-export const SCROLL_SPEED_MIN = 0.01;
-export const SCROLL_SPEED_MAX = 100;
 export const SCROLL_SPEED_BASE = 100;
 export const PITCH_MIN_SPAN = 36;
 export const PITCH_MAX_SPAN = 127;

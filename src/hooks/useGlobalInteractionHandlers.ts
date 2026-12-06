@@ -86,6 +86,8 @@ export const useGlobalInteractionHandlers = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Do not hijack standard browser shortcuts (Cmd/Ctrl+R, Cmd/Ctrl+F, Alt+ArrowLeft, etc.)
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;

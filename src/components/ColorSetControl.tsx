@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ColorSetOption } from '../hooks/useColorSetManager';
-import { AdvancedColorEditor } from './AdvancedColorEditor';
+import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
 import { AnchoredColorPopup } from './AnchoredColorPopup';
 import { ColorPalette } from './ColorPalette';
 
@@ -99,16 +99,13 @@ export function ColorSetControl({
     setCustomColorAdvancedOpen(false);
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target && (controlRef.current?.contains(target) || target.closest('.color-set-popup'))) return;
-      close();
-    };
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-  }, [close, open]);
+  useOutsideDismiss({
+    enabled: open,
+    refs: [controlRef],
+    ignoreSelectors: ['.color-set-popup'],
+    onDismiss: close,
+    closeOnEscape: true,
+  });
 
   return (
     <div className="header-color-set-control" ref={controlRef}>
@@ -217,26 +214,15 @@ export function ColorSetControl({
             )}
           </div>
           {activeSlot !== null && (
-        <ColorPalette
+            <ColorPalette
               tip={tip}
               palette={palette}
-              currentColor={colorSetOptions.find(option => option.key === editingColorSetKey)?.colors[activeSlot] ?? colors[activeSlot]}
+              currentColor={colorSetOptions.find(option => option.key === editingColorSetKey)?.colors[activeSlot] ?? colors[activeSlot] ?? 0xffffff}
               customColorSlots={customColorSlots}
-              toHexColor={toHexColor}
               onSelectColor={applyColorChange}
               saveCustomColor={saveCustomColor}
               customColorAdvancedOpen={customColorAdvancedOpen}
               setCustomColorAdvancedOpen={setCustomColorAdvancedOpen}
-              renderAdvancedColorEditor={(currentColor, onChange, colorLabel, valueLabel, onClose) => (
-                <AdvancedColorEditor
-                  tip={tip}
-                  currentColor={currentColor}
-                  onChange={onChange}
-                  onClose={onClose}
-                  colorLabel={colorLabel}
-                  valueLabel={valueLabel}
-                />
-              )}
               colorLabel={`Track color set color ${activeSlot + 1}`}
             />
           )}

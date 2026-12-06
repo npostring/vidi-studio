@@ -105,21 +105,23 @@ export const getGoogleFontCssUrl = (families: Array<string | undefined>) => (
 
 export const ensureGoogleFontStylesheet = (families: Array<string | undefined>) => {
   if (typeof document === 'undefined') return Promise.resolve();
-  families.forEach(family => {
-    const name = getElementFontName(family);
-    if (GOOGLE_FONTS.includes(name)) requestedStylesheetFamilies.add(name);
-  });
-  return Promise.all([...requestedStylesheetFamilies].map(name => {
+  const targetNames = googleFontNames(families);
+  if (targetNames.length === 0) return Promise.resolve();
+  targetNames.forEach(name => requestedStylesheetFamilies.add(name));
+  return Promise.all(targetNames.map(name => {
     const loaded = stylesheetLoads.get(name);
     if (loaded) return loaded;
 
     const id = `vidi-google-font-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
     const existing = document.getElementById(id) as HTMLLinkElement | null;
     if (existing?.sheet) return Promise.resolve();
+    // Recreate the <link> element if a previous attempt failed, since reassigning the same href will not re-fire events
+    if (existing) existing.remove();
 
-    const link = existing ?? document.createElement('link');
+    const link = document.createElement('link');
     link.id = id;
     link.rel = 'stylesheet';
+    link.crossOrigin = 'anonymous';
     const load = new Promise<void>((resolve, reject) => {
       const finish = () => {
         link.removeEventListener('load', handleLoad);
@@ -131,13 +133,15 @@ export const ensureGoogleFontStylesheet = (families: Array<string | undefined>) 
       };
       const handleError = () => {
         finish();
+        link.remove();
         stylesheetLoads.delete(name);
+        requestedStylesheetFamilies.delete(name);
         reject(new Error(`Failed to load Google Font stylesheet: ${name}`));
       };
       link.addEventListener('load', handleLoad, { once: true });
       link.addEventListener('error', handleError, { once: true });
       link.href = getGoogleFontCssUrl([name]);
-      if (!existing) document.head.appendChild(link);
+      document.head.appendChild(link);
     });
     stylesheetLoads.set(name, load);
     return load;

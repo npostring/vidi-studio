@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { clamp } from '../utils/number';
+import { readStorageString, writeStorageJson } from '../utils/storage';
 
 type UseAppPersistenceArgs<TSettings> = {
   settingsStorageKey: string;
@@ -9,7 +11,6 @@ type UseAppPersistenceArgs<TSettings> = {
   serializeCurrentSettings: () => TSettings;
   setVolume: (value: number) => void;
   setIsMuted: (value: boolean) => void;
-  clamp: (value: number, min: number, max: number) => number;
 };
 
 export const useAppPersistence = <TSettings>({
@@ -21,15 +22,16 @@ export const useAppPersistence = <TSettings>({
   serializeCurrentSettings,
   setVolume,
   setIsMuted,
-  clamp,
 }: UseAppPersistenceArgs<TSettings>) => {
   const hasLoadedPrefsRef = useRef(false);
-  const hasHydratedSettingsRef = useRef(false);
+  const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
+    if (hasLoadedPrefsRef.current) return;
+    hasLoadedPrefsRef.current = true;
     let restoredSettings = false;
     try {
-      const raw = localStorage.getItem(settingsStorageKey);
+      const raw = readStorageString(settingsStorageKey);
       if (raw) {
         try {
           applyPersistedSettings(migratePersistedSettings(JSON.parse(raw)));
@@ -39,22 +41,18 @@ export const useAppPersistence = <TSettings>({
         }
       }
       if (!restoredSettings) {
-        const savedVolume = Number.parseFloat(localStorage.getItem(volumeStorageKey) ?? '');
+        const savedVolume = Number.parseFloat(readStorageString(volumeStorageKey) ?? '');
         if (Number.isFinite(savedVolume)) setVolume(clamp(savedVolume, 0, 1));
-        const savedMuted = localStorage.getItem(muteStorageKey);
+        const savedMuted = readStorageString(muteStorageKey);
         if (savedMuted === '1' || savedMuted === '0') setIsMuted(savedMuted === '1');
       }
     } catch (err) {
       console.warn('Failed to restore settings from localStorage:', err);
     } finally {
-      queueMicrotask(() => {
-        hasHydratedSettingsRef.current = true;
-        hasLoadedPrefsRef.current = true;
-      });
+      setIsHydrated(true);
     }
   }, [
     applyPersistedSettings,
-    clamp,
     migratePersistedSettings,
     muteStorageKey,
     setIsMuted,
@@ -64,12 +62,9 @@ export const useAppPersistence = <TSettings>({
   ]);
 
   useEffect(() => {
-    if (!hasLoadedPrefsRef.current || !hasHydratedSettingsRef.current) return;
-    try {
-      localStorage.setItem(settingsStorageKey, JSON.stringify(serializeCurrentSettings()));
-    } catch (err) {
-      console.warn('Failed to persist settings:', err);
-    }
-  }, [serializeCurrentSettings, settingsStorageKey]);
+    if (!isHydrated) return;
+    writeStorageJson(settingsStorageKey, serializeCurrentSettings());
+  }, [isHydrated, serializeCurrentSettings, settingsStorageKey]);
 
+  return { isHydrated };
 };

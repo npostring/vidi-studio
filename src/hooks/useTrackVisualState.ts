@@ -72,7 +72,8 @@ export const useTrackVisualState = ({
       if (from < 0 || to < 0 || from === to) return prev;
       const next = [...prev];
       const [moved] = next.splice(from, 1);
-      next.splice(from < to ? to - 1 : to, 0, moved);
+      // Because splice(from, 1) shifts subsequent elements left, inserting at `to` places the item right after target even when moving downward
+      next.splice(to, 0, moved);
       return next;
     });
   }, []);

@@ -72,7 +72,8 @@ export class MidiParser {
       }
     });
 
-    const bpm = midi.header.tempos[0]?.bpm ?? 120;
+    const rawBpm = midi.header.tempos[0]?.bpm;
+    const bpm = typeof rawBpm === 'number' && Number.isFinite(rawBpm) && rawBpm > 0 ? rawBpm : 120;
 
     // Default to a reasonable range if no notes found
     if (notes.length === 0) {

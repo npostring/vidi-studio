@@ -116,22 +116,35 @@ export function PreviewWorkspace({
   isPreviewMaximized,
   playbackControls,
 }: PreviewWorkspaceProps) {
-  const [exportEtaSeconds, setExportEtaSeconds] = useState<number | null>(null);
+  const [exportSession, setExportSession] = useState({ active: isExporting, id: 0 });
+  if (exportSession.active !== isExporting) {
+    setExportSession(prev => ({ active: isExporting, id: isExporting ? prev.id + 1 : prev.id }));
+  }
+  const [etaState, setEtaState] = useState<{ sessionId: number; seconds: number } | null>(null);
   const exportStartedAtRef = useRef<number | null>(null);
+  const exportEtaSeconds = isExporting && progress > 0.05 && etaState !== null && etaState.sessionId === exportSession.id
+    ? etaState.seconds
+    : null;
 
   useEffect(() => {
-    if (!isExporting) {
+    if (!isExporting || progress <= 0.05) {
       exportStartedAtRef.current = null;
-      setExportEtaSeconds(null);
       return;
     }
-    if (progress <= 0.05) return;
-    exportStartedAtRef.current ??= performance.now();
+    const now = performance.now();
+    const startedAt = exportStartedAtRef.current ?? now;
+    exportStartedAtRef.current = startedAt;
     const completed = (progress - 0.05) / 0.95;
-    if (completed <= 0.01) return;
-    const elapsed = performance.now() - exportStartedAtRef.current;
-    setExportEtaSeconds((elapsed / completed / 1000) * (1 - completed));
-  }, [isExporting, progress]);
+    const elapsed = now - startedAt;
+    // Wait at least 500ms before computing ETA to avoid showing a misleading 0:01 right at export start
+    if (completed <= 0.01 || elapsed < 500) return;
+    const nextEta = (elapsed / completed / 1000) * (1 - completed);
+    const sessionId = exportSession.id;
+    const rafId = window.requestAnimationFrame(() => {
+      setEtaState({ sessionId, seconds: nextEta });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [exportSession.id, isExporting, progress]);
 
   return (
     <div className="preview-stage">

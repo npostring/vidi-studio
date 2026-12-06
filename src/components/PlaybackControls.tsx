@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
 import { clamp } from '../utils/number';
@@ -76,16 +76,15 @@ export function PlaybackControls({
   const exportStartPct = duration > 0 ? (exportStartTime / duration) * 100 : 0;
   const exportEndPct = duration > 0 ? (exportEndTime / duration) * 100 : 100;
   const [bpmInputDraft, setBpmInputDraft] = useState<{ midiData: MidiData | null; value: string } | null>(null);
+  const skipNextBlurCommitRef = useRef(false);
   const draftValue = bpmInputDraft?.midiData === midiData ? bpmInputDraft.value : null;
   const bpmInput = bpmOverrideDisabled ? '' : draftValue ?? String(Math.round(liveBpm));
 
   const commitBpmEditor = () => {
-    if (bpmOverrideDisabled) return;
-    const parsed = Number.parseInt(bpmInput, 10);
+    if (bpmOverrideDisabled || draftValue === null) return;
+    const parsed = Number.parseInt(draftValue, 10);
     if (Number.isFinite(parsed)) {
       applyBpmOverride(Math.round(clamp(parsed, 20, 999)));
-      setBpmInputDraft(null);
-      return;
     }
     setBpmInputDraft(null);
   };
@@ -203,10 +202,24 @@ export function PlaybackControls({
               className="bpm-input"
               value={bpmInput}
               onChange={e => setBpmInputDraft({ midiData, value: e.target.value })}
-              onBlur={commitBpmEditor}
+              onBlur={() => {
+                if (skipNextBlurCommitRef.current) {
+                  skipNextBlurCommitRef.current = false;
+                  return;
+                }
+                commitBpmEditor();
+              }}
               onKeyDown={e => {
-                if (e.key === 'Enter') commitBpmEditor();
-                if (e.key === 'Escape') setBpmInputDraft(null);
+                if (e.key === 'Enter') {
+                  skipNextBlurCommitRef.current = true;
+                  commitBpmEditor();
+                  e.currentTarget.blur();
+                }
+                if (e.key === 'Escape') {
+                  skipNextBlurCommitRef.current = true;
+                  setBpmInputDraft(null);
+                  e.currentTarget.blur();
+                }
               }}
               type="text"
               inputMode="numeric"

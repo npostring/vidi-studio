@@ -1,23 +1,17 @@
 import { useState } from 'react';
-import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
+import { toHexColor } from '../app/formatters';
+import { AdvancedColorEditor } from './AdvancedColorEditor';
 
 type ColorPaletteProps = {
   tip: (en: string, ja: string) => string;
   palette: number[];
   currentColor: number;
   customColorSlots: Array<number | null>;
-  toHexColor: (color: number) => string;
   onSelectColor: (color: number) => void;
   saveCustomColor: (slot: number, color: number | null) => void;
   customColorAdvancedOpen: boolean;
   setCustomColorAdvancedOpen: Dispatch<SetStateAction<boolean>>;
-  renderAdvancedColorEditor: (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => ReactNode;
   colorLabel: string;
 };
 
@@ -26,12 +20,10 @@ export function ColorPalette({
   palette,
   currentColor,
   customColorSlots,
-  toHexColor,
   onSelectColor,
   saveCustomColor,
   customColorAdvancedOpen,
   setCustomColorAdvancedOpen,
-  renderAdvancedColorEditor,
   colorLabel,
 }: ColorPaletteProps) {
   const [customColorSlot, setCustomColorSlot] = useState<number | null>(null);
@@ -107,16 +99,17 @@ export function ColorPalette({
         ))}
       </div>
       {customColorAdvancedOpen && customColorSlot !== null && (
-        renderAdvancedColorEditor(
-          customColorSlots[customColorSlot] ?? currentColor,
-          color => {
+        <AdvancedColorEditor
+          tip={tip}
+          currentColor={customColorSlots[customColorSlot] ?? currentColor}
+          onChange={color => {
             saveCustomColor(customColorSlot, color);
             onSelectColor(color);
-          },
-          colorLabel,
-          'Hex color',
-          closeCustomColor,
-        )
+          }}
+          onClose={closeCustomColor}
+          colorLabel={colorLabel}
+          valueLabel="Hex color"
+        />
       )}
     </>
   );

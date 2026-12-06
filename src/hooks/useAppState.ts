@@ -4,31 +4,27 @@ import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { type AspectPreset, type ExportFormat, type ExportFps, type ShortEdgeResolution, type TrackColorSource } from '../core/settings/settingsSchema';
 import { createDefaultPreviewOptions, DEFAULT_AUDIO_FADE_SECONDS, DEFAULT_VOLUME } from '../app/appConstants';
 import { DEFAULT_TRACK_COLOR_SET, TRACK_COLORS_UI } from '../app/presets';
+import { LEFT_PANE_WIDTH_BOUNDS, RIGHT_PANE_WIDTH_BOUNDS } from '../core/config/defaults';
+import { clamp } from '../utils/number';
+import { readStorageJson, writeStorageJson } from '../utils/storage';
 import { UI_TEXT, detectUiLang } from '../app/uiText';
 import { useTrackVisualState } from './useTrackVisualState';
 import { useInspectorState } from './useInspectorState';
 import { useUploadToast } from './useUploadToast';
 
 const PANE_WIDTHS_STORAGE_KEY = 'vidi.pane-widths.v1';
-const DEFAULT_LEFT_PANE_WIDTH = 228;
-const DEFAULT_RIGHT_PANE_WIDTH = 330;
 
 const readPaneWidth = (value: unknown, fallback: number, min: number, max: number) => (
-  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+  typeof value === 'number' && Number.isFinite(value) ? clamp(value, min, max) : fallback
 );
 
 const readPaneWidths = () => {
-  if (typeof window === 'undefined') return { left: DEFAULT_LEFT_PANE_WIDTH, right: DEFAULT_RIGHT_PANE_WIDTH };
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(PANE_WIDTHS_STORAGE_KEY) ?? 'null');
-    const saved = typeof parsed === 'object' && parsed !== null ? parsed as { left?: unknown; right?: unknown } : {};
-    return {
-      left: readPaneWidth(saved.left, DEFAULT_LEFT_PANE_WIDTH, 188, 420),
-      right: readPaneWidth(saved.right, DEFAULT_RIGHT_PANE_WIDTH, 280, 460),
-    };
-  } catch {
-    return { left: DEFAULT_LEFT_PANE_WIDTH, right: DEFAULT_RIGHT_PANE_WIDTH };
-  }
+  const parsed = readStorageJson(PANE_WIDTHS_STORAGE_KEY);
+  const saved = typeof parsed === 'object' && parsed !== null ? parsed as { left?: unknown; right?: unknown } : {};
+  return {
+    left: readPaneWidth(saved.left, LEFT_PANE_WIDTH_BOUNDS.default, LEFT_PANE_WIDTH_BOUNDS.min, LEFT_PANE_WIDTH_BOUNDS.max),
+    right: readPaneWidth(saved.right, RIGHT_PANE_WIDTH_BOUNDS.default, RIGHT_PANE_WIDTH_BOUNDS.min, RIGHT_PANE_WIDTH_BOUNDS.max),
+  };
 };
 
 export function useAppState() {
@@ -81,7 +77,6 @@ export function useAppState() {
   const [exportBitrateMbps, setExportBitrateMbps] = useState<number>(24);
   const [exportFps, setExportFps] = useState<ExportFps>(60);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
-  const [usePreviewRendererForExport, setUsePreviewRendererForExport] = useState(false);
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
   const [initialPaneWidths] = useState(readPaneWidths);
   const [leftPaneWidth, setLeftPaneWidth] = useState(initialPaneWidths.left);
@@ -110,11 +105,7 @@ export function useAppState() {
   const uploadToastState = useUploadToast();
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(PANE_WIDTHS_STORAGE_KEY, JSON.stringify({ left: leftPaneWidth, right: rightPaneWidth }));
-    } catch {
-      // Storage can be unavailable in private browsing or restricted environments.
-    }
+    writeStorageJson(PANE_WIDTHS_STORAGE_KEY, { left: leftPaneWidth, right: rightPaneWidth });
   }, [leftPaneWidth, rightPaneWidth]);
 
   return {
@@ -212,8 +203,6 @@ export function useAppState() {
     setExportFps,
     exportFormat,
     setExportFormat,
-    usePreviewRendererForExport,
-    setUsePreviewRendererForExport,
     isPreviewMaximized,
     setIsPreviewMaximized,
     leftPaneWidth,

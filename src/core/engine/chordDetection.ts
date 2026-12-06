@@ -107,7 +107,7 @@ const formatChordPitch = (root: number, target: number, diminishedSeventh = fals
   const degree = diminishedSeventh && interval === 9 ? 6 : DEGREE_BY_INTERVAL[interval];
   const letterIndex = (rootLetterIndex + degree) % NOTE_LETTERS.length;
   const naturalPitch = NATURAL_PITCH_CLASSES[letterIndex];
-  const delta = ((target - naturalPitch + 6) % 12) - 6;
+  const delta = ((((target - naturalPitch + 6) % 12) + 12) % 12) - 6;
   const accidental = delta === 2 ? '𝄪'
     : delta === 1 ? '♯'
       : delta === -1 ? '♭'
@@ -132,14 +132,23 @@ export const detectChordAtTime = (
   notes: ChordNote[],
   time: number,
   includeTrack?: (track: number) => boolean,
+  rangeStart = 0,
+  rangeEnd = notes.length,
 ): DetectedChord | null => {
-  const active = notes
-    .filter(note => (
+  const active: ChordNote[] = [];
+  const start = Math.max(0, rangeStart);
+  const end = Math.min(notes.length, rangeEnd);
+  for (let i = start; i < end; i++) {
+    const note = notes[i];
+    if (
       note.time <= time
       && time < note.time + note.duration
       && (includeTrack?.(note.track) ?? true)
-    ))
-    .sort((a, b) => a.pitch - b.pitch);
+    ) {
+      active.push(note);
+    }
+  }
+  active.sort((a, b) => a.pitch - b.pitch);
   if (active.length === 0) return null;
 
   const pitchClasses = [...new Set(active.map(note => pitchClass(note.pitch)))];

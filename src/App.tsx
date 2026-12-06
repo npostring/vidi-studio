@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import './App.css'
-import { AdvancedColorEditor } from './components/AdvancedColorEditor'
 import { AppLayout } from './components/AppLayout'
 import {
   APP_VERSION,
@@ -57,6 +56,7 @@ import { useInputGateNode } from './hooks/useInputGateNode'
 import { useShellDismiss } from './hooks/useShellDismiss'
 import { useAppLayoutProps } from './hooks/useAppLayoutProps'
 import { useCustomColorPalette } from './hooks/useCustomColorPalette'
+import { detectExportFormatSupport } from './core/export/exportCapabilities'
 import { clamp } from './utils/number'
 import type { ExportFormat } from './core/settings/settingsSchema'
 import { DEV_AUDIO_FILE, DEV_MIDI_FILE, DEV_MODE_ENABLED } from './app/devMode'
@@ -106,11 +106,24 @@ const detectSupportsMp4Export = () => {
 function App() {
   const [uiLang] = useState<UiLang>(detectUiLang);
   const [isMobileClient, setIsMobileClient] = useState(false);
-  const [supportsMp4Export] = useState(detectSupportsMp4Export);
+  const [supportsMp4Export, setSupportsMp4Export] = useState(detectSupportsMp4Export);
+  const [supportsWebmExport, setSupportsWebmExport] = useState(true);
   const defaultMediaLoadedRef = useRef(false);
   const text = UI_TEXT[uiLang];
   const tip = useCallback((en: string, ja: string) => (uiLang === 'ja' ? ja : en), [uiLang]);
   const { customColorSlots, saveCustomColor } = useCustomColorPalette();
+  useEffect(() => {
+    let active = true;
+    void detectExportFormatSupport().then(({ mp4, webm }) => {
+      if (!active) return;
+      // Apply capability detection results if at least one codec is supported on the device
+      if (mp4 || webm) {
+        setSupportsMp4Export(mp4);
+        setSupportsWebmExport(webm);
+      }
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mobileMedia = window.matchMedia('(max-width: 900px), (pointer: coarse)');
@@ -246,8 +259,6 @@ function App() {
     setExportFps,
     exportFormat,
     setExportFormat,
-    usePreviewRendererForExport,
-    setUsePreviewRendererForExport,
     isPreviewMaximized,
     setIsPreviewMaximized,
     leftPaneWidth,
@@ -283,8 +294,18 @@ function App() {
     setBpmOverride(null);
   }, [midiData, setBpmOverride]);
 
+  const prevDurationRef = useRef(duration);
   useEffect(() => {
-    setExportRange({ start: 0, end: duration });
+    const prevDuration = prevDurationRef.current;
+    prevDurationRef.current = duration;
+    setExportRange(prev => {
+      if (duration <= 0) return { start: 0, end: 0 };
+      const wasFullRange = prev.end <= 0 || (prev.start <= 0.001 && Math.abs(prev.end - prevDuration) <= 0.01);
+      if (wasFullRange) return { start: 0, end: duration };
+      const start = Math.max(0, Math.min(duration, prev.start));
+      const end = Math.max(start, Math.min(duration, prev.end));
+      return { start, end };
+    });
   }, [duration, setExportRange]);
 
   const sourceBpm = midiData?.bpm ?? 120;
@@ -431,7 +452,6 @@ function App() {
     onColorClick,
     finalizeDrop,
   } = useTrackListInteractions({
-    dragTrackId,
     dropTrackId,
     mutedTracks,
     soloTracks,
@@ -445,23 +465,6 @@ function App() {
     reorderTracks,
     openTrackColorPicker,
   });
-
-  const renderAdvancedColorEditor = (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => (
-    <AdvancedColorEditor
-      tip={tip}
-      currentColor={currentColor}
-      onChange={onChange}
-      onClose={onClose}
-      colorLabel={colorLabel}
-      valueLabel={valueLabel}
-    />
-  );
 
   const { applyHorizontalViewport } = useHorizontalViewport({
     duration,
@@ -488,7 +491,7 @@ function App() {
   });
 
   const presetStatusLabel = useCallback((presetName: string) => text.statusPreset(presetName), [text]);
-  const { serializeCurrentSettings, applyPersistedSettings } = useSettingsPersistence({
+  const { serializeCurrentSettings, applyPersistedSettings, isSettingsHydrated } = useSettingsPersistence({
     options,
     aspectPreset,
     shortEdgeResolution,
@@ -503,7 +506,6 @@ function App() {
     exportBitrateMbps,
     exportFps,
     exportFormat,
-    usePreviewRendererForExport,
     trackColorSource,
     customTrackColors,
     setOptions,
@@ -521,10 +523,8 @@ function App() {
     setExportBitrateMbps,
     setExportFps,
     setExportFormat,
-    setUsePreviewRendererForExport,
     setTrackColorSource,
     setCustomTrackColors,
-    clamp,
   });
 
   const {
@@ -555,9 +555,10 @@ function App() {
   });
 
   useEffect(() => {
-    if (!activePreset.startsWith('saved:')) return;
+    // Do not overwrite the saved custom preset with defaults before persisted settings finish hydrating
+    if (!isSettingsHydrated || !activePreset.startsWith('saved:')) return;
     updateCustomPreset(activePreset, buildCustomPresetDefFromPersisted(serializeCurrentSettings()));
-  }, [activePreset, buildCustomPresetDefFromPersisted, serializeCurrentSettings, updateCustomPreset]);
+  }, [activePreset, buildCustomPresetDefFromPersisted, isSettingsHydrated, serializeCurrentSettings, updateCustomPreset]);
 
   const applyCustomTrackColors = useCallback((colors: number[]) => {
     if (colors.length === 0) return;
@@ -625,16 +626,18 @@ function App() {
         trackColorSet: palette,
       };
     }
+    setTrackColorSource('custom');
+    setCustomTrackColors(palette);
+    setDefaultTrackColors(palette);
     addCustomPreset(def);
     setStatusMessage(text.statusPreset(name));
-  }, [activePreset, addCustomPreset, buildCustomPresetDefFromPersisted, customTrackColors, getPresetDef, serializeCurrentSettings, setStatusMessage, text, trackColorSource]);
+  }, [activePreset, addCustomPreset, buildCustomPresetDefFromPersisted, customTrackColors, getPresetDef, serializeCurrentSettings, setCustomTrackColors, setDefaultTrackColors, setStatusMessage, setTrackColorSource, text, trackColorSource]);
 
   const { buildExportOptions } = useBuildExportOptions({
     aspectPreset,
     shortEdgeResolution,
     exportBitrateMbps,
     exportFps,
-    usePreviewRendererForExport,
     optionsRef,
   });
 
@@ -652,10 +655,12 @@ function App() {
     reportError,
   });
   useEffect(() => {
-    if (!supportsMp4Export && exportFormat !== 'webm') {
+    if (!supportsMp4Export && supportsWebmExport && exportFormat !== 'webm') {
       setExportFormat('webm');
+    } else if (!supportsWebmExport && supportsMp4Export && exportFormat !== 'mp4') {
+      setExportFormat('mp4');
     }
-  }, [supportsMp4Export, exportFormat, setExportFormat]);
+  }, [exportFormat, setExportFormat, supportsMp4Export, supportsWebmExport]);
 
   const { applyPreviewViewport } = usePreviewLayout({
     aspectPreset,
@@ -749,12 +754,12 @@ function App() {
     setVolume,
     setIsMuted,
     setVolumeHint,
-    clamp,
   });
 
   usePreviewRendererLifecycle({
     canvasRef,
     previewRef,
+    isExporting,
     isMountedRef,
     rendererRef,
     optionsRef,
@@ -804,6 +809,7 @@ function App() {
     processMidiFile,
   } = useMediaImport({
     audioFile,
+    isPlayingRef,
     setAudioFile,
     setMidiData,
     setMidiFileName,
@@ -881,7 +887,6 @@ function App() {
     seekBy,
     showSeekHint,
   } = usePlaybackTransport({
-    isPlaying,
     isPlayingRef,
     isExporting,
     volume,
@@ -976,7 +981,6 @@ function App() {
     exportStartTime,
     exportEndTime,
     setExportRange,
-    currentTime,
     videoTimeRef,
     playbackRangeRef,
     viewStartTime,
@@ -992,7 +996,6 @@ function App() {
     totalPitchRange: TOTAL_PITCH_RANGE,
     leftPaneWidth,
     rightPaneWidth,
-    clamp,
     horizRatioFromSlider,
     applyHorizontalViewport,
     applyPitchViewport,
@@ -1022,7 +1025,11 @@ function App() {
   });
 
   const isExportReady = !!audioFile && !!midiData;
-  const effectiveExportFormat: ExportFormat = supportsMp4Export ? exportFormat : 'webm';
+  const effectiveExportFormat: ExportFormat = !supportsMp4Export && supportsWebmExport
+    ? 'webm'
+    : !supportsWebmExport && supportsMp4Export
+      ? 'mp4'
+      : exportFormat;
   const hasRequiredInputs = !!audioFile && !!midiData;
   const playbackSeekPct = duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0;
   const {
@@ -1117,6 +1124,12 @@ function App() {
     setBgPickerAdvancedOpen,
     setAllTrackColorPickerOpen,
     setAllTrackColorAdvancedOpen,
+    setPlayheadColorPickerOpen,
+    setPlayheadColorAdvancedOpen,
+    setParticleColorPickerOpen,
+    setParticleColorAdvancedOpen,
+    setMarkerEmojiPickerOpen,
+    setMarkerEmojiPickerPos,
     setPresetMenuOpen,
   });
 
@@ -1247,7 +1260,6 @@ function App() {
     customColorSlots,
     saveCustomColor,
     applyGlobalTrackColor,
-    renderAdvancedColorEditor,
     bgColorControlRef,
     hasBackgroundImage,
     setBgPickerOpen,
@@ -1287,9 +1299,8 @@ function App() {
     setExportFps,
     exportFormat: effectiveExportFormat,
     setExportFormat,
-    usePreviewRendererForExport,
-    setUsePreviewRendererForExport,
     supportsMp4Export,
+    supportsWebmExport,
     exportBitrateMbps,
     setExportBitrateMbps,
     shortEdgePresets: SHORT_EDGE_PRESETS,

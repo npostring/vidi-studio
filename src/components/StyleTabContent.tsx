@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type MutableRefObject, type ReactNode } from 'react';
+import { useState, type ChangeEvent, type MutableRefObject } from 'react';
 import type { MarkerShape, NoteAnimationStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
 import { ColorPalette } from './ColorPalette';
@@ -30,13 +30,6 @@ type StyleTabContentProps = {
   saveCustomColor: (slot: number, color: number | null) => void;
   toHexColor: (n: number) => string;
   applyGlobalTrackColor: (forcedColor?: number) => void;
-  renderAdvancedColorEditor: (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => ReactNode;
   bgColorControlRef: MutableRefObject<HTMLDivElement | null>;
   hasBackgroundImage: boolean;
   setBgPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -79,7 +72,6 @@ export function StyleTabContent({
   saveCustomColor,
   toHexColor,
   applyGlobalTrackColor,
-  renderAdvancedColorEditor,
   bgColorControlRef,
   hasBackgroundImage,
   setBgPickerOpen,
@@ -251,12 +243,10 @@ export function StyleTabContent({
                       palette={colorPickerPalette}
                       currentColor={allTrackColorSwatch}
                       customColorSlots={customColorSlots}
-                      toHexColor={toHexColor}
                       onSelectColor={applyGlobalTrackColor}
                       saveCustomColor={saveCustomColor}
                       customColorAdvancedOpen={allTrackColorAdvancedOpen}
                       setCustomColorAdvancedOpen={setAllTrackColorAdvancedOpen}
-                      renderAdvancedColorEditor={renderAdvancedColorEditor}
                       colorLabel="All track color"
                     />
                   </AnchoredColorPopup>
@@ -386,12 +376,10 @@ export function StyleTabContent({
                       palette={bgPalette}
                       currentColor={options.backgroundColor}
                       customColorSlots={customColorSlots}
-                      toHexColor={toHexColor}
                       onSelectColor={color => setOptions(prev => ({ ...prev, backgroundColor: color }))}
                       saveCustomColor={saveCustomColor}
                       customColorAdvancedOpen={bgPickerAdvancedOpen}
                       setCustomColorAdvancedOpen={setBgPickerAdvancedOpen}
-                      renderAdvancedColorEditor={renderAdvancedColorEditor}
                       colorLabel="Background color"
                     />
                   </AnchoredColorPopup>
@@ -486,12 +474,10 @@ export function StyleTabContent({
                           palette={colorPickerPalette}
                           currentColor={options.playheadColor ?? 0xffffff}
                           customColorSlots={customColorSlots}
-                          toHexColor={toHexColor}
                           onSelectColor={color => setOptions(prev => ({ ...prev, playheadColor: color }))}
                           saveCustomColor={saveCustomColor}
                           customColorAdvancedOpen={playheadColorAdvancedOpen}
                           setCustomColorAdvancedOpen={setPlayheadColorAdvancedOpen}
-                          renderAdvancedColorEditor={renderAdvancedColorEditor}
                           colorLabel="Playhead color"
                         />
                       </AnchoredColorPopup>

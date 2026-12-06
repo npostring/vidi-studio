@@ -64,40 +64,40 @@ export const usePopoverDismiss = ({
 }: UsePopoverDismissArgs) => {
   useEffect(() => {
     const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Element | null;
-      if (!target) return;
+      if (!(ev.target instanceof Element)) return;
+      const target = ev.target;
       const inFixedColorPopup = !!target.closest('.color-popup--fixed-anchor');
 
-      if (bgPickerOpen && bgColorControlRef.current && !bgColorControlRef.current.contains(target) && !inFixedColorPopup) {
+      if (bgPickerOpen && !bgColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setBgPickerOpen(false);
         setBgPickerAdvancedOpen(false);
       }
 
-      if (allTrackColorPickerOpen && allTrackColorControlRef.current && !allTrackColorControlRef.current.contains(target) && !inFixedColorPopup) {
+      if (allTrackColorPickerOpen && !allTrackColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setAllTrackColorPickerOpen(false);
         setAllTrackColorAdvancedOpen(false);
       }
 
-      if (playheadColorPickerOpen && playheadColorControlRef.current && !playheadColorControlRef.current.contains(target) && !inFixedColorPopup) {
+      if (playheadColorPickerOpen && !playheadColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setPlayheadColorPickerOpen(false);
         setPlayheadColorAdvancedOpen(false);
       }
 
-      if (particleColorPickerOpen && particleColorControlRef.current && !particleColorControlRef.current.contains(target) && !inFixedColorPopup) {
+      if (particleColorPickerOpen && !particleColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setParticleColorPickerOpen(false);
         setParticleColorAdvancedOpen(false);
       }
 
       if (markerEmojiPickerOpen) {
-        const inMarkerTrigger = !!(markerControlRef.current && markerControlRef.current.contains(target));
-        const inMarkerPicker = !!(markerEmojiPickerRef.current && markerEmojiPickerRef.current.contains(target));
+        const inMarkerTrigger = !!markerControlRef.current?.contains(target);
+        const inMarkerPicker = !!markerEmojiPickerRef.current?.contains(target);
         if (!inMarkerTrigger && !inMarkerPicker) {
           setMarkerEmojiPickerOpen(false);
           setMarkerEmojiPickerPos(null);
         }
       }
 
-      if (presetMenuOpen && presetControlRef.current && !presetControlRef.current.contains(target)) {
+      if (presetMenuOpen && !presetControlRef.current?.contains(target)) {
         setPresetMenuOpen(false);
       }
 

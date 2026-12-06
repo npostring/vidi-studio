@@ -1,5 +1,12 @@
 import type { AmbientMode, CameraFisheyeMode, ElementEntrance, ElementFontFamily, MarkerShape, NoteLineStyle, NoteRippleStyle, PreviewRenderOptions, TitlePosition } from '../engine/renderOptions';
-import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/defaults';
+import {
+  createDefaultPreviewOptions,
+  normalizeTrackColorSet,
+  SCROLL_SPEED_MAX,
+  SCROLL_SPEED_MIN,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+} from '../config/defaults';
 import type {
   AnyPersistedSettings,
   AspectPreset,
@@ -11,9 +18,7 @@ import type {
   TrackColorSource,
   TrackSetting,
 } from './settingsSchema';
-import { DEFAULT_TRACK_COLOR_SET, TRACK_COLOR_SET_SIZE } from '../../app/presets';
 import { clamp } from '../../utils/number';
-import { SCROLL_SPEED_MAX, SCROLL_SPEED_MIN } from '../../app/previewMath';
 import { isElementFontFamily } from '../engine/elementFonts';
 
 type BuildArgs = {
@@ -31,7 +36,6 @@ type BuildArgs = {
   exportBitrateMbps: number;
   exportFps: ExportFps;
   exportFormat: ExportFormat;
-  usePreviewRendererForExport: boolean;
   trackColorSource: TrackColorSource;
   trackColorSet: number[];
 };
@@ -42,13 +46,23 @@ const normalizeRoundness = (v: number | undefined) => {
   return clamp(v, 0, 1);
 };
 
-const normalizeAmbientSize = (v: number | undefined) => {
+const clampAmbientSize = (v: number | undefined) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 1.5;
+  return clamp(v, 0.5, 3);
+};
+
+const clampAmbientDrift = (v: number | undefined) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0.6;
+  return clamp(v, 0, 2);
+};
+
+const normalizeLegacyAmbientSize = (v: number | undefined) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return 1.5;
   if (v <= 1) return clamp(v * 3, 0.5, 3);
   return clamp(v, 0.5, 3);
 };
 
-const normalizeAmbientDrift = (v: number | undefined) => {
+const normalizeLegacyAmbientDrift = (v: number | undefined) => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return 0.6;
   if (v <= 1) return clamp(v * 2, 0, 2);
   return clamp(v, 0, 2);
@@ -80,12 +94,6 @@ const normalizeExportFormat = (value: unknown): ExportFormat => {
 const normalizeTrackColorSource = (value: unknown): TrackColorSource => (
   value === 'custom' ? 'custom' : 'preset'
 );
-const normalizeTrackColorSet = (value: unknown) => {
-  const colors = (Array.isArray(value) ? value : [])
-    .filter((color): color is number => typeof color === 'number' && Number.isInteger(color) && color >= 0 && color <= 0xffffff)
-    .slice(0, TRACK_COLOR_SET_SIZE);
-  return DEFAULT_TRACK_COLOR_SET.map((fallback, index) => colors[index] ?? fallback);
-};
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -95,45 +103,7 @@ const normalizeTrackKey = (key: string) => {
   return Number.isInteger(num) && num >= 0 ? num : null;
 };
 
-const DEFAULT_OPTIONS: Pick<PreviewRenderOptions, 'width' | 'height' | 'fps' | 'backgroundColor' | 'scrollSpeed' | 'noteReactionPosition' | 'introDelay' | 'chordTrackIds' | 'chordEnabled' | 'titlePosition' | 'titleColor' | 'titleSize' | 'titleText' | 'titleEnabled' | 'titleFontFamily' | 'titleEntrance' | 'chordPosition' | 'chordColor' | 'chordSize' | 'chordFontFamily' | 'noteThickness' | 'noteAnimationAmount' | 'vibratoDepth' | 'pitchBendDepth' | 'colorGradeEnabled' | 'colorGradeBrightness' | 'colorGradeSaturation' | 'screenEntrance' | 'screenFadeEnabled' | 'screenFadeDuration' | 'ambientMode' | 'ambientSparklesEnabled' | 'ambientSparkleAmount' | 'ambientSparkleOpacity' | 'ambientSparkleTwinkle' | 'ambientCometsEnabled' | 'cameraFisheyeMode'> = {
-  width: WORLD_WIDTH,
-  height: WORLD_HEIGHT,
-  fps: 60,
-  backgroundColor: 0x0c111d,
-  scrollSpeed: 1,
-  noteReactionPosition: 0.5,
-  introDelay: 0,
-  chordTrackIds: [0],
-  chordEnabled: false,
-  titlePosition: 'bottom-center',
-  titleColor: 0xffffff,
-  titleSize: 40,
-  titleText: 'Title',
-  titleEnabled: false,
-  titleFontFamily: 'Arial',
-  titleEntrance: 'fade',
-  chordPosition: 'top-center',
-  chordColor: 0x67e8f9,
-  chordSize: 40,
-  chordFontFamily: 'Arial',
-  noteThickness: 1,
-  noteAnimationAmount: 1,
-  vibratoDepth: 1,
-  pitchBendDepth: 1,
-  colorGradeEnabled: false,
-  colorGradeBrightness: 1,
-  colorGradeSaturation: 1,
-  screenEntrance: 'none',
-  screenFadeEnabled: false,
-  screenFadeDuration: 1,
-  ambientMode: 'dust',
-  ambientSparklesEnabled: false,
-  ambientSparkleAmount: 36,
-  ambientSparkleOpacity: 0.5,
-  ambientSparkleTwinkle: 1,
-  ambientCometsEnabled: false,
-  cameraFisheyeMode: 'fisheye',
-};
+const DEFAULT_OPTIONS = createDefaultPreviewOptions();
 
 const asFiniteNumber = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const normalizeColor = (v: unknown, fallback?: number) => {
@@ -449,16 +419,18 @@ const buildTrackSettings = (
   };
 
   apply(colors, (slot, value) => {
-    if (typeof value === 'number' && Number.isFinite(value)) slot.color = value;
+    if (slot.color === undefined && typeof value === 'number' && Number.isFinite(value)) slot.color = value;
   });
   apply(markers, (slot, value) => {
-    if (value === 'rect' || value === 'diamond' || value === 'heart' || value === 'none' || value === 'emoji') {
+    if (slot.markerShape === undefined && (value === 'rect' || value === 'diamond' || value === 'heart' || value === 'none' || value === 'emoji')) {
       slot.markerShape = normalizeMarkerShape(value);
     }
   });
   apply(lines, (slot, value) => {
-    const lineStyle = asLineStyle(value);
-    if (lineStyle) slot.lineStyle = lineStyle;
+    if (slot.lineStyle === undefined) {
+      const lineStyle = asLineStyle(value);
+      if (lineStyle) slot.lineStyle = lineStyle;
+    }
   });
   return next;
 };
@@ -468,8 +440,8 @@ export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): Persist
   const options = sanitizeOptions(raw.options);
   options.noteRoundness = normalizeRoundness(options.noteRoundness);
   options.noteRippleStyle = normalizeRippleStyle(options.noteRippleStyle);
-  options.ambientParticleSize = normalizeAmbientSize(options.ambientParticleSize);
-  options.ambientDriftSpeed = normalizeAmbientDrift(options.ambientDriftSpeed);
+  options.ambientParticleSize = clampAmbientSize(options.ambientParticleSize);
+  options.ambientDriftSpeed = clampAmbientDrift(options.ambientDriftSpeed);
   return {
     version: 4,
     aspectPreset: normalizeAspectPreset(raw.aspectPreset),
@@ -485,7 +457,6 @@ export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): Persist
     exportBitrateMbps: normalizeExportBitrate(raw.exportBitrateMbps),
     exportFps: normalizeExportFps(raw.exportFps),
     exportFormat: normalizeExportFormat(raw.exportFormat),
-    usePreviewRendererForExport: raw.usePreviewRendererForExport === true,
     trackColorSource: normalizeTrackColorSource(raw.trackColorSource),
     trackColorSet: normalizeTrackColorSet(raw.trackColorSet),
     options,
@@ -495,14 +466,18 @@ export const sanitizePersistedSettingsV4 = (input: PersistedSettingsV4): Persist
 export const migratePersistedSettings = (input: unknown): PersistedSettingsV4 => {
   if (!isObject(input)) throw new Error('Invalid settings payload');
   const parsed = input as AnyPersistedSettings;
-  if (parsed.version === 4 && parsed.options) {
+  if (parsed.version === 4 && isObject(parsed.options)) {
     return sanitizePersistedSettingsV4(parsed as PersistedSettingsV4);
   }
   if (!parsed.options || !isObject(parsed.options)) throw new Error('Settings payload is missing options');
   const defaultMarkerShape = parsed.defaultMarkerShape ?? parsed.markerShape ?? 'diamond';
+  const legacyOptions = sanitizeOptions(parsed.options);
+  // Convert normalized 0..1 values from legacy v3 payloads to the v4 scale once
+  legacyOptions.ambientParticleSize = normalizeLegacyAmbientSize(legacyOptions.ambientParticleSize);
+  legacyOptions.ambientDriftSpeed = normalizeLegacyAmbientDrift(legacyOptions.ambientDriftSpeed);
   const migrated: PersistedSettingsV4 = {
     version: 4,
-    options: sanitizeOptions(parsed.options),
+    options: legacyOptions,
     aspectPreset: parsed.aspectPreset,
     shortEdgeResolution: parsed.shortEdgeResolution,
     defaultMarkerShape,
@@ -516,7 +491,6 @@ export const migratePersistedSettings = (input: unknown): PersistedSettingsV4 =>
     exportBitrateMbps: parsed.exportBitrateMbps,
     exportFps: parsed.exportFps,
     exportFormat: normalizeExportFormat(parsed.exportFormat),
-    usePreviewRendererForExport: parsed.usePreviewRendererForExport,
     trackColorSource: parsed.trackColorSource,
     trackColorSet: parsed.trackColorSet,
   };
@@ -542,7 +516,6 @@ export const buildPersistedSettingsV4 = (args: BuildArgs): PersistedSettingsV4 =
     exportBitrateMbps: args.exportBitrateMbps,
     exportFps: args.exportFps,
     exportFormat: args.exportFormat,
-    usePreviewRendererForExport: args.usePreviewRendererForExport,
     trackColorSource: args.trackColorSource,
     trackColorSet: args.trackColorSet,
   });

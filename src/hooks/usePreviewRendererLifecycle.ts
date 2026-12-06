@@ -9,6 +9,7 @@ import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRender
 type UsePreviewRendererLifecycleArgs = {
   canvasRef: MutableRefObject<HTMLCanvasElement | null>;
   previewRef: MutableRefObject<HTMLDivElement | null>;
+  isExporting: boolean;
   isMountedRef: MutableRefObject<boolean>;
   rendererRef: MutableRefObject<VidiRendererType | null>;
   optionsRef: MutableRefObject<PreviewRenderOptions>;
@@ -66,6 +67,7 @@ const cleanupAudioElementRef = (audioRef: MutableRefObject<HTMLAudioElement | nu
 export const usePreviewRendererLifecycle = ({
   canvasRef,
   previewRef,
+  isExporting,
   isMountedRef,
   rendererRef,
   optionsRef,
@@ -104,8 +106,15 @@ export const usePreviewRendererLifecycle = ({
   const isInitializingRef = useRef(false);
   const isRecoveringRef = useRef(false);
   const loopRunningRef = useRef(false);
+  const loopGenerationRef = useRef(0);
   const renderErrorStreakRef = useRef(0);
+  const isExportingRef = useRef(isExporting);
   const applyPreviewViewportRef = useRef(applyPreviewViewport);
+  const startPreviewLoopRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    isExportingRef.current = isExporting;
+  }, [isExporting]);
 
   useEffect(() => {
     applyPreviewViewportRef.current = applyPreviewViewport;
@@ -113,6 +122,7 @@ export const usePreviewRendererLifecycle = ({
 
   const stopPreviewLoop = useCallback(() => {
     loopRunningRef.current = false;
+    loopGenerationRef.current += 1;
     cancelAnimationFrame(rafIdRef.current);
     if (previewRafRef.current !== null) {
       window.cancelAnimationFrame(previewRafRef.current);
@@ -127,10 +137,12 @@ export const usePreviewRendererLifecycle = ({
   const startPreviewLoop = useCallback(() => {
     if (loopRunningRef.current) return;
     loopRunningRef.current = true;
+    const generation = ++loopGenerationRef.current;
     const tick = () => {
-      if (!loopRunningRef.current || !isMountedRef.current) return;
+      if (!loopRunningRef.current || !isMountedRef.current || loopGenerationRef.current !== generation) return;
       try {
-        if (rendererRef.current) {
+        // Pause preview rendering during export to avoid GPU contention and WebGL context limit conflicts with the export worker
+        if (rendererRef.current && !isExportingRef.current) {
           const delay = introDelayRef.current;
           let videoTime = videoTimeRef.current;
           if (isPlayingRef.current) {
@@ -245,7 +257,7 @@ export const usePreviewRendererLifecycle = ({
               viewportSizeRef.current = { width: 0, height: 0 };
               renderErrorStreakRef.current = 0;
               applyPreviewViewportRef.current();
-              startPreviewLoop();
+              startPreviewLoopRef.current();
             } catch (recoveryErr) {
               if (!isMountedRef.current) return;
               console.error('[recovery end] failed to reinitialize renderer', recoveryErr);
@@ -256,7 +268,9 @@ export const usePreviewRendererLifecycle = ({
           })();
         }
       }
-      rafIdRef.current = requestAnimationFrame(tick);
+      if (loopRunningRef.current && isMountedRef.current && loopGenerationRef.current === generation) {
+        rafIdRef.current = requestAnimationFrame(tick);
+      }
     };
     rafIdRef.current = requestAnimationFrame(tick);
   }, [
@@ -286,6 +300,10 @@ export const usePreviewRendererLifecycle = ({
   ]);
 
   useEffect(() => {
+    startPreviewLoopRef.current = startPreviewLoop;
+  }, [startPreviewLoop]);
+
+  useEffect(() => {
     const host = previewRef.current;
     if (!host) return;
     const scheduleViewportApply = () => {
@@ -296,11 +314,11 @@ export const usePreviewRendererLifecycle = ({
       });
     };
     scheduleViewportApply();
-    const ro = new ResizeObserver(scheduleViewportApply);
-    ro.observe(host);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleViewportApply) : null;
+    ro?.observe(host);
     window.addEventListener('resize', scheduleViewportApply);
     return () => {
-      ro.disconnect();
+      ro?.disconnect();
       window.removeEventListener('resize', scheduleViewportApply);
       if (previewResizeRafRef.current !== null) {
         window.cancelAnimationFrame(previewResizeRafRef.current);
@@ -353,6 +371,7 @@ export const usePreviewRendererLifecycle = ({
         void safeCloseAudioContext(audioCtxRef.current);
         audioCtxRef.current = null;
       }
+      audioGainRef.current = null;
       if (audioUrlRef.current) {
         URL.revokeObjectURL(audioUrlRef.current);
         audioUrlRef.current = null;

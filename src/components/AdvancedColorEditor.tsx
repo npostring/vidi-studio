@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { clamp } from '../utils/number';
+import { safeReleasePointerCapture, safeSetPointerCapture } from '../utils/pointer';
 
 type AdvancedColorEditorProps = {
   tip: (en: string, ja: string) => string;
@@ -11,8 +13,6 @@ type AdvancedColorEditorProps = {
 
 type RgbColor = { r: number; g: number; b: number };
 type HsvColor = { h: number; s: number; v: number };
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const toHexValue = (color: number) => color.toString(16).padStart(6, '0').slice(-6).toUpperCase();
 
@@ -85,44 +85,59 @@ export function AdvancedColorEditor({
 }: AdvancedColorEditorProps) {
   const svRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
-  const [draftColor, setDraftColor] = useState(currentColor);
-  const [hexValue, setHexValue] = useState(() => toHexValue(currentColor));
-  const [hsv, setHsv] = useState<HsvColor>(() => rgbToHsv(colorToRgb(currentColor)));
+  const isDraggingSvRef = useRef(false);
+  const isDraggingHueRef = useRef(false);
+  const [editorState, setEditorState] = useState(() => ({
+    sourceColor: currentColor,
+    draftColor: currentColor,
+    hexValue: toHexValue(currentColor),
+    hsv: rgbToHsv(colorToRgb(currentColor)),
+  }));
+  if (!Object.is(editorState.sourceColor, currentColor)) {
+    setEditorState({
+      sourceColor: currentColor,
+      draftColor: currentColor,
+      hexValue: toHexValue(currentColor),
+      hsv: rgbToHsv(colorToRgb(currentColor)),
+    });
+  }
+  const { draftColor, hexValue, hsv } = editorState;
   const rgb = colorToRgb(draftColor);
-
-  useEffect(() => {
-    setDraftColor(currentColor);
-    setHexValue(toHexValue(currentColor));
-    setHsv(rgbToHsv(colorToRgb(currentColor)));
-  }, [currentColor]);
 
   const applyHsv = (next: HsvColor) => {
     const normalized = {
-      h: clamp(next.h, 0, 360),
-      s: clamp(next.s, 0, 1),
-      v: clamp(next.v, 0, 1),
+      h: clamp(Number.isFinite(next.h) ? next.h : hsv.h, 0, 360),
+      s: clamp(Number.isFinite(next.s) ? next.s : hsv.s, 0, 1),
+      v: clamp(Number.isFinite(next.v) ? next.v : hsv.v, 0, 1),
     };
     const color = rgbToColor(hsvToRgb(normalized));
-    setDraftColor(color);
-    setHsv(normalized);
-    setHexValue(toHexValue(color));
+    setEditorState({
+      sourceColor: currentColor,
+      draftColor: color,
+      hsv: normalized,
+      hexValue: toHexValue(color),
+    });
   };
 
   const applyRgb = (next: RgbColor) => {
+    if (!Number.isFinite(next.r) || !Number.isFinite(next.g) || !Number.isFinite(next.b)) return;
     const normalized = {
       r: clamp(Math.round(next.r), 0, 255),
       g: clamp(Math.round(next.g), 0, 255),
       b: clamp(Math.round(next.b), 0, 255),
     };
     const color = rgbToColor(normalized);
-    setDraftColor(color);
-    setHsv(rgbToHsv(normalized));
-    setHexValue(toHexValue(color));
+    setEditorState({
+      sourceColor: currentColor,
+      draftColor: color,
+      hsv: rgbToHsv(normalized),
+      hexValue: toHexValue(color),
+    });
   };
 
   const updateSaturationValue = (clientX: number, clientY: number) => {
     const rect = svRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
     applyHsv({
       h: hsv.h,
       s: clamp((clientX - rect.left) / rect.width, 0, 1),
@@ -132,7 +147,7 @@ export function AdvancedColorEditor({
 
   const updateHue = (clientY: number) => {
     const rect = hueRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect || rect.height <= 0) return;
     applyHsv({
       ...hsv,
       h: clamp(((clientY - rect.top) / rect.height) * 360, 0, 360),
@@ -142,18 +157,24 @@ export function AdvancedColorEditor({
   const commitHexValue = (value: string) => {
     const color = parseHexColor(value);
     if (color === null) {
-      setHexValue(toHexValue(currentColor));
+      setEditorState(prev => ({ ...prev, hexValue: toHexValue(prev.draftColor) }));
       return;
     }
-    setDraftColor(color);
-    setHexValue(toHexValue(color));
-    setHsv(rgbToHsv(colorToRgb(color)));
+    setEditorState({
+      sourceColor: currentColor,
+      draftColor: color,
+      hexValue: toHexValue(color),
+      hsv: rgbToHsv(colorToRgb(color)),
+    });
   };
 
   const handleCancel = () => {
-    setDraftColor(currentColor);
-    setHexValue(toHexValue(currentColor));
-    setHsv(rgbToHsv(colorToRgb(currentColor)));
+    setEditorState({
+      sourceColor: currentColor,
+      draftColor: currentColor,
+      hexValue: toHexValue(currentColor),
+      hsv: rgbToHsv(colorToRgb(currentColor)),
+    });
     onClose?.();
   };
 
@@ -184,11 +205,25 @@ export function AdvancedColorEditor({
             aria-valuenow={Math.round(hsv.s * 100)}
             tabIndex={0}
             onPointerDown={event => {
-              event.currentTarget.setPointerCapture(event.pointerId);
+              isDraggingSvRef.current = true;
+              safeSetPointerCapture(event.currentTarget, event.pointerId);
               updateSaturationValue(event.clientX, event.clientY);
             }}
             onPointerMove={event => {
-              if (event.buttons > 0) updateSaturationValue(event.clientX, event.clientY);
+              if (isDraggingSvRef.current || event.buttons > 0) {
+                updateSaturationValue(event.clientX, event.clientY);
+              }
+            }}
+            onPointerUp={event => {
+              isDraggingSvRef.current = false;
+              safeReleasePointerCapture(event.currentTarget, event.pointerId);
+            }}
+            onPointerCancel={event => {
+              isDraggingSvRef.current = false;
+              safeReleasePointerCapture(event.currentTarget, event.pointerId);
+            }}
+            onLostPointerCapture={() => {
+              isDraggingSvRef.current = false;
             }}
           >
             <span
@@ -207,11 +242,25 @@ export function AdvancedColorEditor({
             tabIndex={0}
             onKeyDown={handleHueKeyDown}
             onPointerDown={event => {
-              event.currentTarget.setPointerCapture(event.pointerId);
+              isDraggingHueRef.current = true;
+              safeSetPointerCapture(event.currentTarget, event.pointerId);
               updateHue(event.clientY);
             }}
             onPointerMove={event => {
-              if (event.buttons > 0) updateHue(event.clientY);
+              if (isDraggingHueRef.current || event.buttons > 0) {
+                updateHue(event.clientY);
+              }
+            }}
+            onPointerUp={event => {
+              isDraggingHueRef.current = false;
+              safeReleasePointerCapture(event.currentTarget, event.pointerId);
+            }}
+            onPointerCancel={event => {
+              isDraggingHueRef.current = false;
+              safeReleasePointerCapture(event.currentTarget, event.pointerId);
+            }}
+            onLostPointerCapture={() => {
+              isDraggingHueRef.current = false;
             }}
           >
             <span className="color-editor-hue-thumb" style={{ top: `${(hsv.h / 360) * 100}%` }} />
@@ -228,7 +277,7 @@ export function AdvancedColorEditor({
               value={`#${hexValue}`}
               onChange={event => {
                 const next = event.currentTarget.value.replace(/[^#0-9a-f]/gi, '').slice(0, 7).toUpperCase();
-                setHexValue(next.replace(/^#/, ''));
+                setEditorState(prev => ({ ...prev, hexValue: next.replace(/^#/, '') }));
                 if (next.replace(/^#/, '').length === 6) commitHexValue(next);
               }}
               onBlur={event => commitHexValue(event.currentTarget.value)}

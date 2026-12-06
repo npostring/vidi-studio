@@ -1,4 +1,4 @@
-import type { MutableRefObject, ReactNode } from 'react';
+import type { MutableRefObject } from 'react';
 import { isAmbientEnabled, resolveAmbientMode, type AmbientMode, type CameraFisheyeMode, type PreviewRenderOptions } from '../core/engine/renderOptions';
 import type { InspectorSectionId, ScrubPreview } from '../hooks/useInspectorState';
 import { ColorPalette } from './ColorPalette';
@@ -44,13 +44,6 @@ type FxTabContentProps = {
   customColorSlots: Array<number | null>;
   saveCustomColor: (slot: number, color: number | null) => void;
   toHexColor: (n: number) => string;
-  renderAdvancedColorEditor: (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => ReactNode;
 };
 
 export function FxTabContent({
@@ -86,7 +79,6 @@ export function FxTabContent({
   customColorSlots,
   saveCustomColor,
   toHexColor,
-  renderAdvancedColorEditor,
 }: FxTabContentProps) {
   const particleMode = resolveAmbientMode(options);
   const particlesEnabled = isAmbientEnabled(options);
@@ -150,11 +142,14 @@ export function FxTabContent({
             <span className="inspector-label" title={tip('Animates the beginning and end of the locator range.', 'ロケーター範囲の始まりと終わりを演出します。')}>Transition</span>
             <button
               className={`ui-switch${transitionEnabled ? ' on' : ''}`}
-              onClick={() => setOptions(prev => ({
-                ...prev,
-                screenEntrance: prev.screenEntrance === 'none' || !prev.screenEntrance ? 'fade' : prev.screenEntrance,
-                screenFadeEnabled: !transitionEnabled,
-              }))}
+              onClick={() => setOptions(prev => {
+                const currentlyEnabled = Boolean(prev.screenFadeEnabled ?? (prev.screenEntrance && prev.screenEntrance !== 'none'));
+                return {
+                  ...prev,
+                  screenEntrance: prev.screenEntrance === 'none' || !prev.screenEntrance ? 'fade' : prev.screenEntrance,
+                  screenFadeEnabled: !currentlyEnabled,
+                };
+              })}
               aria-label={tip('Toggle transition', 'トランジションのオン／オフ')}
               aria-pressed={transitionEnabled}
             >
@@ -168,7 +163,11 @@ export function FxTabContent({
                 <span className="inspector-label" title={tip('Selects the transition style.', 'トランジションの種類を選択します。')}>Mode</span>
                 <select
                   className="inspector-select"
-                  defaultValue="fade"
+                  value={options.screenEntrance && options.screenEntrance !== 'none' ? options.screenEntrance : 'fade'}
+                  onChange={e => setOptions(prev => ({
+                    ...prev,
+                    screenEntrance: e.target.value as PreviewRenderOptions['screenEntrance'],
+                  }))}
                 >
                   <option value="fade">Fade</option>
                 </select>
@@ -356,35 +355,32 @@ export function FxTabContent({
             </button>
           </div>
           {options.cameraFisheyeEnabled && (
-            <>
-              <span className="inspector-subgroup-note">May slow down export</span>
-              <div className="inspector-subgroup">
-                <div className="inspector-field inspector-field--row">
-                  <span className="inspector-label" title={tip('Chooses the radial distortion shape.', '歪みの形を選択します。')}>Distortion</span>
-                  <select
-                    className="inspector-select"
-                    value={options.cameraFisheyeMode ?? 'fisheye'}
-                    onChange={e => setOptions(prev => ({ ...prev, cameraFisheyeMode: e.target.value as CameraFisheyeMode }))}
-                  >
-                    <option value="fisheye">Pincushion</option>
-                    <option value="barrel">Barrel</option>
-                  </select>
-                </div>
-                <NumberScrubber
-                  label="Strength"
-                  tooltip={tip('Controls the fisheye distortion.', '魚眼の湾曲の強さを調整します。')}
-                  value={options.cameraFisheyeStrength ?? 0.35}
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  digits={2}
-                  defaultValue={0.35}
-                  compact
-                  onPreview={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
-                  onCommit={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
-                />
+            <div className="inspector-subgroup">
+              <div className="inspector-field inspector-field--row">
+                <span className="inspector-label" title={tip('Chooses the radial distortion shape.', '歪みの形を選択します。')}>Distortion</span>
+                <select
+                  className="inspector-select"
+                  value={options.cameraFisheyeMode ?? 'fisheye'}
+                  onChange={e => setOptions(prev => ({ ...prev, cameraFisheyeMode: e.target.value as CameraFisheyeMode }))}
+                >
+                  <option value="fisheye">Pincushion</option>
+                  <option value="barrel">Barrel</option>
+                </select>
               </div>
-            </>
+              <NumberScrubber
+                label="Strength"
+                tooltip={tip('Controls the fisheye distortion.', '魚眼の湾曲の強さを調整します。')}
+                value={options.cameraFisheyeStrength ?? 0.35}
+                min={0}
+                max={1}
+                step={0.01}
+                digits={2}
+                defaultValue={0.35}
+                compact
+                onPreview={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
+                onCommit={next => setOptions(prev => ({ ...prev, cameraFisheyeStrength: next }))}
+              />
+            </div>
           )}
         </div>
       )}
@@ -400,12 +396,15 @@ export function FxTabContent({
             <span className="inspector-label inspector-label--nowrap" title={tip('Turns particles on.', 'パーティクルをオンにします。')}>On</span>
             <button
               className={`ui-switch${particlesEnabled ? ' on' : ''}`}
-              onClick={() => setOptions(prev => ({
-                ...prev,
-                ambientEnabled: !particlesEnabled,
-                ambientSparklesEnabled: false,
-                ambientCometsEnabled: false,
-              }))}
+              onClick={() => setOptions(prev => {
+                const currentlyEnabled = Boolean(prev.ambientEnabled || prev.ambientSparklesEnabled || prev.ambientCometsEnabled);
+                return {
+                  ...prev,
+                  ambientEnabled: !currentlyEnabled,
+                  ambientSparklesEnabled: false,
+                  ambientCometsEnabled: false,
+                };
+              })}
               aria-label={tip('Toggle particles', 'パーティクルのオン／オフ')}
               aria-pressed={particlesEnabled}
             >
@@ -535,12 +534,10 @@ export function FxTabContent({
                       palette={colorPickerPalette}
                       currentColor={options.ambientParticleColor ?? 0xffffff}
                       customColorSlots={customColorSlots}
-                      toHexColor={toHexColor}
                       onSelectColor={color => setOptions(prev => ({ ...prev, ambientParticleColor: color }))}
                       saveCustomColor={saveCustomColor}
                       customColorAdvancedOpen={particleColorAdvancedOpen}
                       setCustomColorAdvancedOpen={setParticleColorAdvancedOpen}
-                      renderAdvancedColorEditor={renderAdvancedColorEditor}
                       colorLabel="Particle color"
                     />
                   </AnchoredColorPopup>

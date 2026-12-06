@@ -1,4 +1,4 @@
-type QueuedEncoder = Pick<VideoEncoder | AudioEncoder, 'encodeQueueSize' | 'flush'>;
+type QueuedEncoder = Pick<VideoEncoder | AudioEncoder, 'encodeQueueSize' | 'flush' | 'state'>;
 
 // Upper bound of pending encode requests (~500MB RAM max for video) to prevent OOM.
 export const ENCODER_QUEUE_LIMIT = 60;
@@ -20,7 +20,11 @@ const withTimeout = async <T>(promise: Promise<T>, ms: number, message: string):
         return await Promise.race([
             promise,
             new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(new Error(message)), ms);
+                timer = setTimeout(() => {
+                    // Prevent unhandled rejection if the original Promise rejects after timeout
+                    promise.catch(() => {});
+                    reject(new Error(message));
+                }, ms);
             }),
         ]);
     } finally {
@@ -32,12 +36,29 @@ const withTimeout = async <T>(promise: Promise<T>, ms: number, message: string):
  * Waits until the encoder queue drops to the limit.
  * Forces a flush when the queue stalls, and throws if the encoder never recovers.
  */
-export const waitForEncoderQueue = async (encoder: QueuedEncoder, label: string) => {
+export const waitForEncoderQueue = async (
+    encoder: QueuedEncoder,
+    label: string,
+    getAbortError?: () => Error | null,
+) => {
     let lastSize = encoder.encodeQueueSize;
     let lastProgressAt = performance.now();
 
     while (encoder.encodeQueueSize > ENCODER_QUEUE_LIMIT) {
+        const abortError = getAbortError?.();
+        if (abortError) throw abortError;
+        if (encoder.state !== 'configured') {
+            throw new Error(`${label} stopped unexpectedly (state: ${encoder.state}).`);
+        }
+
         await sleep(2);
+
+        const afterSleepAbort = getAbortError?.();
+        if (afterSleepAbort) throw afterSleepAbort;
+        if (encoder.state !== 'configured') {
+            throw new Error(`${label} stopped unexpectedly (state: ${encoder.state}).`);
+        }
+
         const size = encoder.encodeQueueSize;
         if (size < lastSize) {
             lastSize = size;

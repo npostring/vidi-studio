@@ -45,10 +45,12 @@ export const useTrackBulkActions = ({
     const sourceIndex = Math.max(0, trackOrder.indexOf(sourceTrack));
     const sourceColor = forcedColor ?? getResolvedTrackSetting(sourceTrack, sourceIndex).color ?? getDefaultTrackColor(sourceTrack, sourceIndex);
     const nextTrackColors: Record<number, number> = {};
+    trackOrder.forEach((id) => {
+      nextTrackColors[id] = sourceColor;
+    });
     setTrackSettings(prev => {
       const next: Record<number, TrackSetting> = { ...prev };
       trackOrder.forEach((id) => {
-        nextTrackColors[id] = sourceColor;
         next[id] = {
           color: sourceColor,
           markerShape: prev[id]?.markerShape ?? defaultMarkerShape,

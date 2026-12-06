@@ -13,6 +13,8 @@ export function AnchoredColorPopup({ anchorRef, className, children, placement =
   const [style, setStyle] = useState<CSSProperties | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
 
+  const isReady = style !== null;
+
   useLayoutEffect(() => {
     const updatePosition = () => {
       const anchor = anchorRef.current;
@@ -43,7 +45,7 @@ export function AnchoredColorPopup({ anchorRef, className, children, placement =
       top = Math.max(viewportPadding, Math.min(top, window.innerHeight - popupHeight - viewportPadding));
 
       setStyle(previous => {
-        const maxHeight = `calc(100vh - ${top + viewportPadding}px)`;
+        const maxHeight = `calc(100dvh - ${top + viewportPadding}px)`;
         if (previous?.left === left && previous.top === top && previous.maxHeight === maxHeight) return previous;
         return {
           left,
@@ -67,7 +69,7 @@ export function AnchoredColorPopup({ anchorRef, className, children, placement =
       window.removeEventListener('scroll', updatePosition, true);
       resizeObserver?.disconnect();
     };
-  }, [anchorRef, placement, style]);
+  }, [anchorRef, isReady, placement]);
 
   if (!style || typeof document === 'undefined') return null;
 

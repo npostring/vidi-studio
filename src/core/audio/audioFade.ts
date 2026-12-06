@@ -14,7 +14,7 @@ export const clampToPlaybackRange = (videoTime: number, range: PlaybackRange) =>
 );
 
 export const getRangeGain = (videoTime: number, range: PlaybackRange, baseGain: number) => {
-  if (range.end <= range.start || videoTime < range.start || videoTime > range.end) return baseGain;
+  if (range.end <= range.start) return baseGain;
   const fadeInGain = range.fadeIn > 0 ? clamp01((videoTime - range.start) / range.fadeIn) : 1;
   const fadeOutGain = range.fadeOut > 0 ? clamp01((range.end - videoTime) / range.fadeOut) : 1;
   return baseGain * Math.min(fadeInGain, fadeOutGain);

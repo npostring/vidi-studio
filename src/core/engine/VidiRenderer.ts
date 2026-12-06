@@ -1,19 +1,18 @@
 import * as PIXI from 'pixi.js';
 import { FisheyeFilter } from './FisheyeFilter';
-import type { MidiRenderData } from './VidiRenderer2D';
 import { computeBackgroundPlacement } from './backgroundPlacement';
 import { DEFAULT_TRACK_COLORS } from './colorConstants';
 import { createDeterministicRng, hashSeed, sampleRange } from './deterministicRng';
 import { CHORD_COMPONENT_SCALE, computeCameraReactionStep, computeScreenEntrance, resolveScreenEntrance, resolveTrackLineStyle, resolveTrackMarkerShape } from './renderMath';
 import { buildNoteTriggerKey, didCrossNoteTime } from './noteEventKeys';
 import { computeGlowAlpha, computeMarkerHorizontalScale, computeMarkerState, computeMarkerVerticalScale, computeSinkAmount, computeStretchScale, getBrushStrokePath, getBrushStrokeSegments, getBrushStrokeVariant } from './noteRenderMath';
-import { buildNoteIndex, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
+import { buildNoteIndex, getActiveRange, getVisibleRange, type NoteWindowIndex } from './noteWindowIndex';
 import { easeOutExpo, hash01 } from './mathUtils';
 import { detectChordAtTime, NO_CHORD_LABEL } from './chordDetection';
 import { getTitlePlacement } from './elementLayout';
 import { ensureGoogleFontStylesheet, getElementFontFamily, getElementFontName, isGoogleFontFamily } from './elementFonts';
 import { getElementAnimation } from './elementAnimation';
-import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type PreviewRenderOptions } from './renderOptions';
+import { isAmbientEnabled, resolveAmbientMode, type AmbientDirection, type MidiRenderData, type PreviewRenderOptions } from './renderOptions';
 import { lightenColor, mixColor, drawHeartPath, getInterpolated, getTrackAutomation } from './shared-logic';
 import { SCROLL_PIXELS_PER_SECOND } from './renderMath';
 
@@ -93,9 +92,13 @@ export class VidiRenderer {
     radius?: number;
     sparks?: Array<{ angle: number; length: number; speed: number; phase: number }>;
   }> = [];
+  private destroyed = false;
+  private postFilterArea = new PIXI.Rectangle(0, 0, 1, 1);
+  private lastPostFilterKey = '';
+  private lastBloomFisheyeEnabled: boolean | null = null;
   private triggeredRippleIds = new Map<string, number>();
   private releasedModulationByNote = new Map<string, { value: number; expiresAt: number }>();
-  private lastActiveModulationByNote = new Map<string, number>();
+  private lastActiveModulationByNote = new Map<string, { value: number; expiresAt: number }>();
   private lastRippleTime: number | null = null;
   private lastChordName: string | null = null;
   private lastChordDetectedTime: number | null = null;
@@ -174,13 +177,15 @@ export class VidiRenderer {
     this.renderer.resize(vw, vh);
     const logicalW = Math.max(1, this.options.width);
     const logicalH = Math.max(1, this.options.height);
+    // Use the same 1:1 cover-crop and center alignment as preview safe-area to prevent aspect distortion in 4:3 / 1:1 / 9:16 exports
+    const scale = Math.max(vw / logicalW, vh / logicalH);
     this.stage.pivot.set(logicalW / 2, logicalH / 2);
     this.stage.position.set(vw / 2, vh / 2);
-    this.stage.scale.set(vw / logicalW, vh / logicalH);
+    this.stage.scale.set(scale, scale);
   }
 
   private fitBackgroundImage() {
-    if (!this.bgSprite || !this.bgBitmap) return;
+    if (!this.bgSprite || !this.bgBitmap || this.bgBitmap.width <= 0 || this.bgBitmap.height <= 0) return;
     const placement = computeBackgroundPlacement({
       worldWidth: this.options.width,
       worldHeight: this.options.height,
@@ -272,7 +277,8 @@ export class VidiRenderer {
     const rightLeft = this.options.ambientDirection === 'right_left';
     for (let index = 0; index < amount; index++) {
       const seed = hash01(index, width, height, 163);
-      const progress = (time * (0.07 + hash01(index, 167) * 0.08) * (0.4 + speed) + seed) % 1;
+      const rawProgress = time * (0.07 + hash01(index, 167) * 0.08) * (0.4 + speed) + seed;
+      const progress = ((rawProgress % 1) + 1) % 1;
       const x = rightLeft ? width + 36 - progress * (width + 90) : hash01(index, 169) * width + Math.sin(time * 0.3 + seed) * 18;
       const y = rightLeft ? hash01(index, 173) * height + Math.sin(time * 0.3 + seed) * 18 : -36 + progress * (height + 90);
       const tailLength = (12 + hash01(index, 179) * 30) * sizeScale;
@@ -448,28 +454,53 @@ export class VidiRenderer {
   private updatePostFilters() {
     if (!this.postLayer || !this.colorGradeFilter || !this.fisheyeFilter) return;
     const filters: PIXI.Filter[] = [];
-    if (this.options.colorGradeEnabled) {
+    const colorGradeEnabled = Boolean(this.options.colorGradeEnabled);
+    const fisheyeEnabled = Boolean(this.options.cameraFisheyeEnabled);
+    if (colorGradeEnabled) {
       this.colorGradeFilter.reset();
       this.colorGradeFilter.brightness(Math.max(0, Math.min(2, this.options.colorGradeBrightness ?? 1)), false);
       this.colorGradeFilter.saturate(Math.max(-1, Math.min(1, (this.options.colorGradeSaturation ?? 1) - 1)), true);
       filters.push(this.colorGradeFilter);
     }
-    if (this.options.cameraFisheyeEnabled) {
+    if (fisheyeEnabled) {
       const strength = Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35));
       this.fisheyeFilter.setStrength(strength, this.options.width / Math.max(1, this.options.height), this.options.cameraFisheyeMode ?? 'fisheye');
       filters.push(this.fisheyeFilter);
     }
-    const bloomFisheyeStrength = this.options.cameraFisheyeEnabled
+    const bloomFisheyeStrength = fisheyeEnabled
       ? Math.max(0, Math.min(1, this.options.cameraFisheyeStrength ?? 0.35))
       : 0;
     this.bloomFisheyeFilter?.setStrength(bloomFisheyeStrength, this.options.width / Math.max(1, this.options.height), this.options.cameraFisheyeMode ?? 'fisheye');
-    this.postLayer.filterArea = new PIXI.Rectangle(0, 0, this.options.width, this.options.height);
-    this.postLayer.filters = filters.length > 0 ? filters : null;
 
+    if (this.bloomFilter && this.bloomSprite && this.bloomSpriteSecondary && this.lastBloomFisheyeEnabled !== fisheyeEnabled) {
+      const bloomFilters = fisheyeEnabled && this.bloomFisheyeFilter
+        ? [this.bloomFilter, this.bloomFisheyeFilter]
+        : [this.bloomFilter];
+      this.bloomSprite.filters = bloomFilters;
+      this.bloomSpriteSecondary.filters = bloomFilters;
+      this.lastBloomFisheyeEnabled = fisheyeEnabled;
+    }
+
+    this.postFilterArea.width = this.options.width;
+    this.postFilterArea.height = this.options.height;
+    this.postLayer.filterArea = this.postFilterArea;
+
+    const filterKey = `${colorGradeEnabled ? '1' : '0'}:${fisheyeEnabled ? '1' : '0'}`;
+    if (this.lastPostFilterKey !== filterKey) {
+      this.postLayer.filters = filters.length > 0 ? filters : null;
+      this.lastPostFilterKey = filterKey;
+    }
   }
 
 
-    async init(canvas?: HTMLCanvasElement | OffscreenCanvas) {
+  async init(
+    canvas?: HTMLCanvasElement | OffscreenCanvas,
+    initOptions?: {
+      preserveDrawingBuffer?: boolean;
+      powerPreference?: 'high-performance' | 'low-power';
+    },
+  ) {
+    if (this.destroyed) return;
     if (typeof document !== 'undefined') {
       const titleEnabled = this.options.titleEnabled ?? Boolean(this.options.titleText?.trim());
       const chordEnabled = this.options.chordEnabled ?? (this.options.chordTrackIds?.length ?? 0) > 0;
@@ -477,11 +508,11 @@ export class VidiRenderer {
         titleEnabled ? this.loadElementFont(this.options.titleFontFamily) : Promise.resolve(false),
         chordEnabled ? this.loadElementFont(this.options.chordFontFamily) : Promise.resolve(false),
       ]);
+      if (this.destroyed) return;
       if (titleLoaded) this.displayedTitleFontFamily = this.options.titleFontFamily ?? 'Arial';
       if (chordLoaded) this.displayedChordFontFamily = this.options.chordFontFamily ?? 'Arial';
     }
-    const webglRenderer = new PIXI.WebGLRenderer();
-    await webglRenderer.init({
+    const baseInitConfig = {
       view: canvas as PIXI.ICanvas,
       width: this.viewportWidth,
       height: this.viewportHeight,
@@ -489,7 +520,23 @@ export class VidiRenderer {
       resolution: 1,
       antialias: true,
       hello: false,
-    });
+      preserveDrawingBuffer: initOptions?.preserveDrawingBuffer ?? false,
+      ...(initOptions?.powerPreference ? { powerPreference: initOptions.powerPreference } : {}),
+    };
+    let webglRenderer = new PIXI.WebGLRenderer();
+    try {
+      await webglRenderer.init({ ...baseInitConfig, preferWebGLVersion: 2 });
+    } catch {
+      try { webglRenderer.destroy(true); } catch { /* ignore */ }
+      if (this.destroyed) return;
+      // Fall back to WebGL1 on mobile devices or older GPUs that do not support WebGL2
+      webglRenderer = new PIXI.WebGLRenderer();
+      await webglRenderer.init({ ...baseInitConfig, preferWebGLVersion: 1 });
+    }
+    if (this.destroyed) {
+      webglRenderer.destroy(true);
+      return;
+    }
     this.renderer = webglRenderer;
     this.renderer.background.color = this.options.backgroundImageBitmap ? 0x000000 : this.options.backgroundColor;
 
@@ -517,8 +564,12 @@ export class VidiRenderer {
     this.bloomSpriteSecondary.blendMode = 'add';
     this.bloomFilter = new PIXI.BlurFilter({ strength: 4, quality: 2 });
     this.bloomFisheyeFilter = new FisheyeFilter();
-    this.bloomSprite.filters = [this.bloomFilter, this.bloomFisheyeFilter];
-    this.bloomSpriteSecondary.filters = [this.bloomFilter, this.bloomFisheyeFilter];
+    const initialBloomFilters = this.options.cameraFisheyeEnabled
+      ? [this.bloomFilter, this.bloomFisheyeFilter]
+      : [this.bloomFilter];
+    this.bloomSprite.filters = initialBloomFilters;
+    this.bloomSpriteSecondary.filters = initialBloomFilters;
+    this.lastBloomFisheyeEnabled = Boolean(this.options.cameraFisheyeEnabled);
 
     this.stage.addChild(this.contentLayer);
     this.stage.addChild(this.elementTextLayer);
@@ -535,6 +586,11 @@ export class VidiRenderer {
     this.contentLayer.addChild(this.bloomSpriteSecondary);
     this.stage.addChild(this.screenFadeGraphics);
     this.applyViewportTransform();
+  }
+
+  public flushGpu() {
+    const gl = (this.renderer as PIXI.WebGLRenderer | null)?.gl;
+    gl?.flush();
   }
 
   public setViewportSize(width: number, height: number) {
@@ -595,8 +651,10 @@ export class VidiRenderer {
         this.bgSprite = null;
       }
       this.bgBitmap = this.options.backgroundImageBitmap ?? null;
-      if (this.bgBitmap) {
-        const texture = PIXI.Texture.from(this.bgBitmap);
+      if (this.bgBitmap && this.bgBitmap.width > 0 && this.bgBitmap.height > 0) {
+        const texture = new PIXI.Texture({
+          source: new PIXI.ImageSource({ resource: this.bgBitmap }),
+        });
         this.bgSprite = new PIXI.Sprite(texture);
         this.bgSprite.anchor.set(0, 0);
         this.bgSprite.alpha = Math.max(0, Math.min(1, this.options.backgroundImageOpacity ?? 1));
@@ -604,6 +662,7 @@ export class VidiRenderer {
         this.fitBackgroundImage();
         this.renderer.background.color = 0x000000;
       } else {
+        this.bgBitmap = null;
         this.renderer.background.color = this.options.backgroundColor;
       }
     }
@@ -654,10 +713,6 @@ export class VidiRenderer {
       this.bloomSprite.alpha = Math.min(1, bloomIntensity) * 0.8;
       this.bloomSpriteSecondary.visible = bloomIntensity > 1.001;
       this.bloomSpriteSecondary.alpha = Math.max(0, bloomIntensity - 1) * 0.8;
-      this.bloomSprite.width = this.options.width;
-      this.bloomSprite.height = this.options.height;
-      this.bloomSpriteSecondary.width = this.options.width;
-      this.bloomSpriteSecondary.height = this.options.height;
       const blurStrength = Math.max(0.2, bloomRadius * 0.18);
       this.bloomFilter.strengthX = blurStrength;
       this.bloomFilter.strengthY = blurStrength;
@@ -745,10 +800,13 @@ export class VidiRenderer {
     const titleActive = titleEnabled && titleText.trim().length > 0;
     const titleAnimation = getElementAnimation(titleActive, titleTime, titleEndTime, this.options.titleEntrance, transitionStartTime);
     this.titleDisplayText = titleActive ? titleText : '';
-    title.text = this.titleDisplayText;
-    title.style.fontSize = this.options.titleSize ?? 40;
-    title.style.fill = this.options.titleColor ?? 0xffffff;
-    title.style.fontFamily = getElementFontFamily(this.displayedTitleFontFamily);
+    if (title.text !== this.titleDisplayText) title.text = this.titleDisplayText;
+    const titleFontSize = this.options.titleSize ?? 40;
+    const titleFill = this.options.titleColor ?? 0xffffff;
+    const titleFontFamily = getElementFontFamily(this.displayedTitleFontFamily);
+    if (title.style.fontSize !== titleFontSize) title.style.fontSize = titleFontSize;
+    if (title.style.fill !== titleFill) title.style.fill = titleFill;
+    if (title.style.fontFamily !== titleFontFamily) title.style.fontFamily = titleFontFamily;
     title.anchor.set(titlePlacement.anchorX, titlePlacement.anchorY);
     title.position.set(titlePlacement.x, titlePlacement.y + titleAnimation.offsetY);
     title.scale.set(titleAnimation.scale);
@@ -764,11 +822,20 @@ export class VidiRenderer {
     }
     this.lastChordSource = midiData ?? null;
     this.lastChordTrackKey = chordTrackKey;
+    if (midiData && (this.noteWindowSource !== midiData || !this.noteWindowIndex)) {
+      this.noteWindowSource = midiData;
+      this.noteWindowIndex = buildNoteIndex(midiData.notes);
+    }
+    const activeChordRange = midiData && this.noteWindowIndex
+      ? getActiveRange(this.noteWindowIndex, time)
+      : { start: 0, end: midiData?.notes.length ?? 0 };
     const detectedChord = chordEnabled && chordTrackIds.size > 0 && midiData
       ? detectChordAtTime(
         midiData.notes,
         time,
         track => chordTrackIds.has(track),
+        activeChordRange.start,
+        activeChordRange.end,
       )
       : null;
     if (this.lastChordDetectedTime !== null && time < this.lastChordDetectedTime) {
@@ -793,29 +860,33 @@ export class VidiRenderer {
     const chordComponents = detectedChord?.components ?? '';
     const titlePosition = this.options.titlePosition ?? 'bottom-center';
     const chordPosition = this.options.chordPosition ?? 'top-center';
-    const chordOffsetY = titleText.trim().length > 0 && titlePosition === chordPosition
+    const chordOffsetY = titleActive && titlePosition === chordPosition
       ? titlePosition.startsWith('bottom') ? -(this.options.titleSize ?? 40) - 12 : (this.options.titleSize ?? 40) + 12
       : 0;
     const chordPlacement = getTitlePlacement(chordPosition, width, height, 32, chordOffsetY);
-    chordSprite.text = chord ?? '';
-    chordSprite.style.fontSize = this.options.chordSize ?? 40;
-    chordSprite.style.fill = this.options.chordColor ?? 0x67e8f9;
-    chordSprite.style.fontFamily = getElementFontFamily(this.displayedChordFontFamily);
-    const componentSize = (this.options.chordSize ?? 40) * CHORD_COMPONENT_SCALE;
+    const nextChordText = chord ?? '';
+    const chordFontSize = this.options.chordSize ?? 40;
+    const chordFill = this.options.chordColor ?? 0x67e8f9;
+    const chordFontFamily = getElementFontFamily(this.displayedChordFontFamily);
+    if (chordSprite.text !== nextChordText) chordSprite.text = nextChordText;
+    if (chordSprite.style.fontSize !== chordFontSize) chordSprite.style.fontSize = chordFontSize;
+    if (chordSprite.style.fill !== chordFill) chordSprite.style.fill = chordFill;
+    if (chordSprite.style.fontFamily !== chordFontFamily) chordSprite.style.fontFamily = chordFontFamily;
+    const componentSize = chordFontSize * CHORD_COMPONENT_SCALE;
     const chordCodeY = chordPosition.startsWith('bottom')
       ? chordPlacement.y - componentSize - 8
       : chordPlacement.y;
     const chordComponentsY = chordPosition.startsWith('bottom')
       ? chordPlacement.y
-      : chordPlacement.y + (this.options.chordSize ?? 40) + 8;
+      : chordPlacement.y + chordFontSize + 8;
     chordSprite.anchor.set(chordPlacement.anchorX, chordPlacement.anchorY);
     chordSprite.position.set(chordPlacement.x, chordCodeY);
     chordSprite.alpha = 1;
     chordSprite.visible = chord !== null;
-    chordComponentsSprite.text = chordComponents;
-    chordComponentsSprite.style.fontSize = componentSize;
-    chordComponentsSprite.style.fill = this.options.chordColor ?? 0x67e8f9;
-    chordComponentsSprite.style.fontFamily = getElementFontFamily(this.displayedChordFontFamily);
+    if (chordComponentsSprite.text !== chordComponents) chordComponentsSprite.text = chordComponents;
+    if (chordComponentsSprite.style.fontSize !== componentSize) chordComponentsSprite.style.fontSize = componentSize;
+    if (chordComponentsSprite.style.fill !== chordFill) chordComponentsSprite.style.fill = chordFill;
+    if (chordComponentsSprite.style.fontFamily !== chordFontFamily) chordComponentsSprite.style.fontFamily = chordFontFamily;
     chordComponentsSprite.anchor.set(chordPlacement.anchorX, chordPosition.startsWith('bottom') ? 1 : 0);
     chordComponentsSprite.position.set(chordPlacement.x, chordComponentsY);
     chordComponentsSprite.alpha = 0.78;
@@ -893,6 +964,11 @@ export class VidiRenderer {
     if (this.releasedModulationByNote.size > 0) {
       for (const [id, entry] of this.releasedModulationByNote.entries()) {
         if (time > entry.expiresAt) this.releasedModulationByNote.delete(id);
+      }
+    }
+    if (this.lastActiveModulationByNote.size > 0) {
+      for (const [id, entry] of this.lastActiveModulationByNote.entries()) {
+        if (time > entry.expiresAt) this.lastActiveModulationByNote.delete(id);
       }
     }
     const rippleIdKeepWindowSec = 2;
@@ -979,10 +1055,13 @@ export class VidiRenderer {
       if (isActive) {
         this.releasedModulationByNote.delete(modulationKey);
         modulationOffset = (waveBaseNow + pbBaseNow);
-        this.lastActiveModulationByNote.set(modulationKey, modulationOffset);
+        this.lastActiveModulationByNote.set(modulationKey, {
+          value: modulationOffset,
+          expiresAt: noteEndTime + RELEASE_TIME + 0.5,
+        });
       } else if (isJustReleased) {
         if (!this.releasedModulationByNote.has(modulationKey)) {
-          const seedValue = this.lastActiveModulationByNote.get(modulationKey) ?? 0;
+          const seedValue = this.lastActiveModulationByNote.get(modulationKey)?.value ?? 0;
           this.releasedModulationByNote.set(modulationKey, {
             value: seedValue,
             expiresAt: noteEndTime + RELEASE_TIME + 0.5,
@@ -1011,47 +1090,48 @@ export class VidiRenderer {
             this.triggeredRippleIds.set(triggerId, note.time);
             const noteSeed = brushSeed;
             this.triggerCameraReaction(track, noteSeed);
-            if (rippleStyle === 'none') continue;
-            if (rippleStyle === 'spark') {
-              const sparkCount = 6 + Math.floor(hash01(track, noteIdx, note.time, note.pitch) * 3);
-              const sparks = Array.from({ length: sparkCount }, (_, i) => ({
-                angle: (Math.PI * 2 * i) / sparkCount + (hash01(track, noteIdx, i, 1) - 0.5) * 0.34,
-                length: 20 + hash01(track, noteIdx, i, 2) * 22,
-                speed: 24 + hash01(track, noteIdx, i, 3) * 38,
-                phase: hash01(track, noteIdx, i, 4) * Math.PI * 2,
-              }));
-              this.rippleEffects.push({
-                kind: 'spark',
-                x: reactionX,
-                y: compressedMid,
-                color: triggerColor,
-                scale: Math.max(0.55, Math.min(1, sizeScale)),
-                createdAt: time,
-                duration: 0.34,
-                sparks,
-              });
-            } else if (rippleStyle === 'flare') {
-              this.rippleEffects.push({
-                kind: 'flare',
-                x: reactionX,
-                y: compressedMid,
-                color: triggerColor,
-                scale: Math.max(0.55, Math.min(1, sizeScale)),
-                createdAt: time,
-                duration: 0.42,
-                radius: 10 + Math.min(24, noteH * 1.5),
-              });
-            } else {
-              this.rippleEffects.push({
-                kind: 'ring',
-                x: reactionX,
-                y: compressedMid,
-                color: triggerColor,
-                scale: Math.max(0.55, Math.min(1, sizeScale)),
-                createdAt: time,
-                duration: 0.3,
-                radius: 22 + Math.min(20, noteH * 1.8),
-              });
+            if (rippleStyle !== 'none') {
+              if (rippleStyle === 'spark') {
+                const sparkCount = 6 + Math.floor(hash01(track, noteIdx, note.time, note.pitch) * 3);
+                const sparks = Array.from({ length: sparkCount }, (_, i) => ({
+                  angle: (Math.PI * 2 * i) / sparkCount + (hash01(track, noteIdx, i, 1) - 0.5) * 0.34,
+                  length: 20 + hash01(track, noteIdx, i, 2) * 22,
+                  speed: 24 + hash01(track, noteIdx, i, 3) * 38,
+                  phase: hash01(track, noteIdx, i, 4) * Math.PI * 2,
+                }));
+                this.rippleEffects.push({
+                  kind: 'spark',
+                  x: reactionX,
+                  y: compressedMid,
+                  color: triggerColor,
+                  scale: Math.max(0.55, Math.min(1, sizeScale)),
+                  createdAt: time,
+                  duration: 0.34,
+                  sparks,
+                });
+              } else if (rippleStyle === 'flare') {
+                this.rippleEffects.push({
+                  kind: 'flare',
+                  x: reactionX,
+                  y: compressedMid,
+                  color: triggerColor,
+                  scale: Math.max(0.55, Math.min(1, sizeScale)),
+                  createdAt: time,
+                  duration: 0.42,
+                  radius: 10 + Math.min(24, noteH * 1.5),
+                });
+              } else {
+                this.rippleEffects.push({
+                  kind: 'ring',
+                  x: reactionX,
+                  y: compressedMid,
+                  color: triggerColor,
+                  scale: Math.max(0.55, Math.min(1, sizeScale)),
+                  createdAt: time,
+                  duration: 0.3,
+                  radius: 22 + Math.min(20, noteH * 1.8),
+                });
+              }
             }
           }
         }
@@ -1224,13 +1304,11 @@ export class VidiRenderer {
           if (shape === 'emoji') {
             const emojiSprite = this.getMarkerEmojiSprite(markerEmojiIndex++);
             if (emojiSprite.text !== markerEmoji) emojiSprite.text = markerEmoji;
-            const emojiSize = Math.max(10, Math.round(sz * 1.37));
-            if (emojiSprite.style.fontSize !== emojiSize) {
-              emojiSprite.style.fontSize = emojiSize;
-            }
+            // Keep fontSize fixed (64) and resize via scale to avoid re-rasterizing text textures every frame
+            const emojiSize = Math.max(10, sz * 1.37);
             emojiSprite.alpha = alpha;
             emojiSprite.position.set(reactionX, cy);
-            emojiSprite.scale.set(1);
+            emojiSprite.scale.set(emojiSize / 64);
             emojiSprite.visible = true;
             continue;
           }
@@ -1313,7 +1391,7 @@ export class VidiRenderer {
           this.rippleGraphics.beginPath();
           this.rippleGraphics.moveTo(startX, startY);
           this.rippleGraphics.lineTo(midX, midY);
-          this.rippleGraphics.stroke({ color: ripple.color, alpha: sparkAlpha * 1.45, width: 1.8 * scale });
+          this.rippleGraphics.stroke({ color: ripple.color, alpha: Math.min(1, sparkAlpha * 1.45), width: 1.8 * scale });
           this.rippleGraphics.beginPath();
           this.rippleGraphics.moveTo(midX, midY);
           this.rippleGraphics.lineTo(endX, endY);
@@ -1347,11 +1425,32 @@ export class VidiRenderer {
   }
 
   public destroy() {
+    this.destroyed = true;
+    if (this.bgSprite) {
+      this.contentLayer?.removeChild(this.bgSprite);
+      this.bgSprite.destroy(true);
+      this.bgSprite = null;
+    }
+    if (this.bloomTexture) {
+      this.bloomTexture.destroy(true);
+      this.bloomTexture = null;
+    }
+    this.colorGradeFilter?.destroy();
+    this.colorGradeFilter = null;
+    this.fisheyeFilter?.destroy();
+    this.fisheyeFilter = null;
+    this.bloomFilter?.destroy();
+    this.bloomFilter = null;
+    this.bloomFisheyeFilter?.destroy();
+    this.bloomFisheyeFilter = null;
+    if (this.stage) {
+      this.stage.destroy({ children: true });
+      this.stage = null;
+    }
     if (this.renderer) {
       this.renderer.destroy(true);
       this.renderer = null;
     }
-    this.stage = null;
     this.contentLayer = null;
     this.postLayer = null;
     this.container = null;
@@ -1362,27 +1461,28 @@ export class VidiRenderer {
     this.overlayLayer = null;
     this.overlayGraphics = null;
     this.screenFadeGraphics = null;
-    this.colorGradeFilter = null;
-    this.fisheyeFilter = null;
     this.rippleGraphics = null;
     this.trackGraphics.clear();
     this.brushGeometryCache.clear();
-    this.markerEmojiPool.forEach((sprite) => sprite.destroy());
     this.markerEmojiPool = [];
-    this.elementTextPool.forEach((sprite) => sprite.destroy());
     this.elementTextPool.clear();
-    if (this.bloomTexture) {
-      this.bloomTexture.destroy(true);
-      this.bloomTexture = null;
-    }
-    this.bloomFilter = null;
-    this.bloomFisheyeFilter = null;
     this.bloomSprite = null;
     this.bloomSpriteSecondary = null;
-    this.bgSprite = null;
     this.bgBitmap = null;
     this.rippleEffects = [];
     this.triggeredRippleIds.clear();
+    this.releasedModulationByNote.clear();
+    this.lastActiveModulationByNote.clear();
+    this.noteWindowIndex = null;
+    this.noteWindowSource = null;
+    this.inactiveByTrack.clear();
+    this.activeByTrack.clear();
+    this.markersByTrack.clear();
+    this.trackPresence.clear();
+    this.sortedTracksScratch.length = 0;
+    this.fontLoadPromises.clear();
+    this.lastPostFilterKey = '';
+    this.lastBloomFisheyeEnabled = null;
     this.lastRippleTime = null;
     this.lastChordName = null;
     this.lastChordDetectedTime = null;

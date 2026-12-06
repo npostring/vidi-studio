@@ -12,6 +12,7 @@ export const getMaxBackgroundTextureSize = () => {
     || canvas.getContext('experimental-webgl')
   ) as WebGL2RenderingContext | WebGLRenderingContext | null;
   const maxTextureSize = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
   cachedMaxTextureSize = (
     typeof maxTextureSize === 'number'
     && Number.isFinite(maxTextureSize)
@@ -36,8 +37,11 @@ export const resizeBitmapForPreview = async (bitmap: ImageBitmap, maxTextureSize
     bitmap.close();
     throw new Error('Failed to create a 2D canvas for background resize');
   }
-  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-  bitmap.close();
+  try {
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+  } finally {
+    bitmap.close();
+  }
   return createImageBitmap(canvas);
 };
 

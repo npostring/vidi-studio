@@ -57,29 +57,3 @@ test('opens the editor and exposes the final controls', async ({ page }) => {
   expect(errors).toHaveLength(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
-
-test('toggles and persists the preview export renderer', async ({ page }) => {
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('vidi.e2e.initialized')) return;
-    localStorage.clear();
-    sessionStorage.setItem('vidi.e2e.initialized', 'true');
-  });
-  await page.goto('/');
-
-  await expect(page.getByRole('heading', { name: 'VIDI STUDIO' })).toBeVisible();
-  await clickButton(page.getByRole('button', { name: 'Export', exact: true }));
-  await expect(page.getByText('Fisheye Acceleration', { exact: true })).toBeVisible();
-
-  const fisheyeAccelerationToggle = page.locator('.inspector-field--row', { hasText: 'Fisheye Acceleration' }).locator('button.ui-switch');
-  await expect.poll(() => fisheyeAccelerationToggle.getAttribute('aria-pressed')).toBe('false');
-  await fisheyeAccelerationToggle.evaluate((element) => (element as HTMLButtonElement).click());
-  await expect.poll(() => fisheyeAccelerationToggle.getAttribute('aria-pressed')).toBe('true');
-  await expect.poll(() => page.evaluate(() => {
-    const raw = localStorage.getItem('vidi.settings.v4');
-    return raw ? JSON.parse(raw).usePreviewRendererForExport : false;
-  })).toBe(true);
-
-  await page.reload();
-  await clickButton(page.getByRole('button', { name: 'Export', exact: true }));
-  await expect.poll(() => page.locator('.inspector-field--row', { hasText: 'Fisheye Acceleration' }).locator('button.ui-switch').getAttribute('aria-pressed')).toBe('true');
-});

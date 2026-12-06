@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../utils/number';
+import { safeSetPointerCapture } from '../utils/pointer';
 
 export type NumberScrubberProps = {
   label: string;
@@ -42,6 +43,12 @@ export function NumberScrubber({
     range: number;
   } | null>(null);
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    dragCleanupRef.current?.();
+  }, []);
+
   const snap = (raw: number) => {
     const clamped = clamp(raw, min, max);
     const snapped = Math.round(clamped / step) * step;
@@ -61,8 +68,9 @@ export function NumberScrubber({
       onCommit(resetValue);
       return;
     }
+    dragCleanupRef.current?.();
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     const dragWidth = Math.max(e.currentTarget.getBoundingClientRect().width, 1);
     dragRef.current = {
       startX: e.clientX,
@@ -82,13 +90,20 @@ export function NumberScrubber({
       onPreview(next);
     };
 
-    const onUp = () => {
-      const latest = dragRef.current?.latest ?? value;
+    const removeListeners = () => {
       dragRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('blur', onBlur);
+      if (dragCleanupRef.current === removeListeners) {
+        dragCleanupRef.current = null;
+      }
+    };
+
+    const onUp = () => {
+      const latest = dragRef.current?.latest ?? value;
+      removeListeners();
       onCommit(latest);
     };
     const onCancel = () => {
@@ -98,6 +113,7 @@ export function NumberScrubber({
       onUp();
     };
 
+    dragCleanupRef.current = removeListeners;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp, { once: true });
     window.addEventListener('pointercancel', onCancel, { once: true });

@@ -25,10 +25,10 @@ export function computeBackgroundPlacement({
   sourceWidth,
   sourceHeight,
 }: BackgroundPlacementInput): BackgroundPlacement {
-  const safeWorldWidth = Math.max(1, worldWidth);
-  const safeWorldHeight = Math.max(1, worldHeight);
-  const safeSourceWidth = Math.max(1, sourceWidth);
-  const safeSourceHeight = Math.max(1, sourceHeight);
+  const safeWorldWidth = Number.isFinite(worldWidth) ? Math.max(1, worldWidth) : 1;
+  const safeWorldHeight = Number.isFinite(worldHeight) ? Math.max(1, worldHeight) : 1;
+  const safeSourceWidth = Number.isFinite(sourceWidth) ? Math.max(1, sourceWidth) : 1;
+  const safeSourceHeight = Number.isFinite(sourceHeight) ? Math.max(1, sourceHeight) : 1;
   const fallbackAspect = safeWorldWidth / safeWorldHeight;
   const resolvedFrameAspect = (
     typeof frameAspect === 'number'

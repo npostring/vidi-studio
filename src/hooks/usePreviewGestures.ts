@@ -1,7 +1,10 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { PlaybackRange } from '../core/audio/audioFade';
+import { LEFT_PANE_WIDTH_BOUNDS, RIGHT_PANE_WIDTH_BOUNDS } from '../core/config/defaults';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
+import { clamp } from '../utils/number';
+import { safeSetPointerCapture } from '../utils/pointer';
 
 type ResizeMode = 'left' | 'right';
 type ExportRangeEdge = 'start' | 'end' | 'range';
@@ -11,7 +14,6 @@ type UsePreviewGesturesArgs = {
   exportStartTime: number;
   exportEndTime: number;
   setExportRange: (range: { start: number; end: number }) => void;
-  currentTime: number;
   videoTimeRef: MutableRefObject<number>;
   playbackRangeRef: MutableRefObject<PlaybackRange>;
   viewStartTime: number;
@@ -27,7 +29,6 @@ type UsePreviewGesturesArgs = {
   totalPitchRange: number;
   leftPaneWidth: number;
   rightPaneWidth: number;
-  clamp: (value: number, min: number, max: number) => number;
   horizRatioFromSlider: (slider: number) => number;
   applyHorizontalViewport: (start: number, viewDuration: number, totalDuration?: number) => void;
   applyPitchViewport: (start: number, span: number) => void;
@@ -41,7 +42,6 @@ export const usePreviewGestures = ({
   exportStartTime,
   exportEndTime,
   setExportRange,
-  currentTime,
   videoTimeRef,
   playbackRangeRef,
   viewStartTime,
@@ -57,7 +57,6 @@ export const usePreviewGestures = ({
   totalPitchRange,
   leftPaneWidth,
   rightPaneWidth,
-  clamp,
   horizRatioFromSlider,
   applyHorizontalViewport,
   applyPitchViewport,
@@ -66,33 +65,43 @@ export const usePreviewGestures = ({
   setRightPaneWidth,
 }: UsePreviewGesturesArgs) => {
   const verticalZoomAnchorCenterRef = useRef<number | null>(null);
+  const activeDragCleanupRef = useRef<(() => void) | null>(null);
   const bindGlobalPointerDrag = useCallback((
     onMove: (ev: PointerEvent) => void,
   ) => {
+    activeDragCleanupRef.current?.();
     const finalize = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('blur', onBlur);
+      if (activeDragCleanupRef.current === finalize) {
+        activeDragCleanupRef.current = null;
+      }
     };
     const onPointerUp = () => finalize();
     const onPointerCancel = () => finalize();
     const onBlur = () => finalize();
 
+    activeDragCleanupRef.current = finalize;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onPointerUp, { once: true });
     window.addEventListener('pointercancel', onPointerCancel, { once: true });
     window.addEventListener('blur', onBlur, { once: true });
   }, []);
 
+  useEffect(() => () => {
+    activeDragCleanupRef.current?.();
+  }, []);
+
   const handleHorizZoom = useCallback((v: number) => {
     const clamped = Math.max(-1, Math.min(1, +v.toFixed(2)));
     if (duration > 0) {
-      const centerTime = isPlayingRef.current ? currentTime : (viewStartTime + viewDuration / 2);
+      const centerTime = isPlayingRef.current ? videoTimeRef.current : (viewStartTime + viewDuration / 2);
       const nextDuration = duration * horizRatioFromSlider(clamped);
       applyHorizontalViewport(centerTime - nextDuration / 2, nextDuration);
     }
-  }, [applyHorizontalViewport, currentTime, duration, horizRatioFromSlider, isPlayingRef, viewDuration, viewStartTime]);
+  }, [applyHorizontalViewport, duration, horizRatioFromSlider, isPlayingRef, videoTimeRef, viewDuration, viewStartTime]);
 
   const handleVerticalZoom = useCallback((v: number) => {
     const slider = clamp(v, 0, 1);
@@ -109,7 +118,7 @@ export const usePreviewGestures = ({
       ? (anchoredCenter as number)
       : liveCenter;
     applyPitchViewport(currentCenter - nextSpan / 2, nextSpan);
-  }, [applyPitchViewport, clamp, midiPitchCenterRef, optionsPitchMax, optionsPitchMin, optionsRef, pitchMinSpan, totalPitchRange]);
+  }, [applyPitchViewport, midiPitchCenterRef, optionsPitchMax, optionsPitchMin, optionsRef, pitchMinSpan, totalPitchRange]);
 
   const startVerticalZoomSliderEdit = useCallback(() => {
     const currentMin = optionsRef.current.pitchMin ?? optionsPitchMin;
@@ -119,7 +128,7 @@ export const usePreviewGestures = ({
     verticalZoomAnchorCenterRef.current = Number.isFinite(centerRef)
       ? clamp(centerRef, 0, totalPitchRange)
       : fallbackCenter;
-  }, [clamp, midiPitchCenterRef, optionsPitchMax, optionsPitchMin, optionsRef, totalPitchRange]);
+  }, [midiPitchCenterRef, optionsPitchMax, optionsPitchMin, optionsRef, totalPitchRange]);
 
   const endVerticalZoomSliderEdit = useCallback(() => {
     verticalZoomAnchorCenterRef.current = null;
@@ -129,7 +138,7 @@ export const usePreviewGestures = ({
     if (!playbackSeekRef.current || !duration) return;
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     const rect = playbackSeekRef.current.getBoundingClientRect();
     const barWidth = Math.max(1, rect.width);
 
@@ -140,13 +149,13 @@ export const usePreviewGestures = ({
 
     applyFromClientX(e.clientX);
     bindGlobalPointerDrag((ev) => applyFromClientX(ev.clientX));
-  }, [bindGlobalPointerDrag, clamp, duration, playbackSeekRef, seekToVideoTime]);
+  }, [bindGlobalPointerDrag, duration, playbackSeekRef, seekToVideoTime]);
 
   const startExportRangeEdit = useCallback((edge: ExportRangeEdge, e: ReactPointerEvent<HTMLElement>) => {
     if (!playbackSeekRef.current || !duration) return;
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     const rect = playbackSeekRef.current.getBoundingClientRect();
     const barWidth = Math.max(1, rect.width);
     const currentStart = clamp(exportStartTime, 0, duration);
@@ -198,13 +207,13 @@ export const usePreviewGestures = ({
 
     applyFromClientX(e.clientX, false);
     bindGlobalPointerDrag((ev) => applyFromClientX(ev.clientX, Math.abs(ev.clientX - dragStartX) > 4));
-  }, [bindGlobalPointerDrag, clamp, duration, exportEndTime, exportStartTime, isPlayingRef, playbackRangeRef, playbackSeekRef, seekToVideoTime, setExportRange, videoTimeRef]);
+  }, [bindGlobalPointerDrag, duration, exportEndTime, exportStartTime, isPlayingRef, playbackRangeRef, playbackSeekRef, seekToVideoTime, setExportRange, videoTimeRef]);
 
   const startVerticalScrollEdit = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (!verticalRangeRef.current) return;
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     const rect = verticalRangeRef.current.getBoundingClientRect();
     const barHeight = Math.max(1, rect.height);
     const currentMin = optionsRef.current.pitchMin ?? optionsPitchMin;
@@ -231,7 +240,6 @@ export const usePreviewGestures = ({
   }, [
     applyPitchViewport,
     bindGlobalPointerDrag,
-    clamp,
     optionsPitchMax,
     optionsPitchMin,
     optionsRef,
@@ -250,12 +258,12 @@ export const usePreviewGestures = ({
     bindGlobalPointerDrag((ev) => {
       const dx = ev.clientX - startX;
       if (mode === 'left') {
-        setLeftPaneWidth(clamp(startLeft + dx, 188, 420));
+        setLeftPaneWidth(clamp(startLeft + dx, LEFT_PANE_WIDTH_BOUNDS.min, LEFT_PANE_WIDTH_BOUNDS.max));
         return;
       }
-      setRightPaneWidth(clamp(startRight - dx, 280, 460));
+      setRightPaneWidth(clamp(startRight - dx, RIGHT_PANE_WIDTH_BOUNDS.min, RIGHT_PANE_WIDTH_BOUNDS.max));
     });
-  }, [bindGlobalPointerDrag, clamp, leftPaneWidth, rightPaneWidth, setLeftPaneWidth, setRightPaneWidth]);
+  }, [bindGlobalPointerDrag, leftPaneWidth, rightPaneWidth, setLeftPaneWidth, setRightPaneWidth]);
 
   return {
     handleHorizZoom,

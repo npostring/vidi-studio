@@ -1,3 +1,4 @@
+import { clamp01 } from '../../utils/number';
 import type { ElementEntrance } from './renderOptions';
 
 export const ELEMENT_ENTRANCE_OPTIONS: Array<{ value: ElementEntrance; label: string }> = [
@@ -7,7 +8,6 @@ export const ELEMENT_ENTRANCE_OPTIONS: Array<{ value: ElementEntrance; label: st
   { value: 'scale', label: 'Scale' },
 ];
 
-const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const easeInOutCubic = (value: number) => (
   value < 0.5
     ? 4 * value * value * value
@@ -23,9 +23,13 @@ export const getElementAnimation = (
   entrance: ElementEntrance = 'none',
   startTime = 0,
 ) => {
-  const relativeTime = time - startTime;
-  const relativeEndTime = typeof endTime === 'number' ? endTime - startTime : undefined;
-  if (!active || (typeof relativeEndTime === 'number' && relativeTime >= relativeEndTime)) {
+  const safeStart = Number.isFinite(startTime) ? startTime : 0;
+  const safeTime = Number.isFinite(time) ? time : safeStart;
+  const relativeTime = safeTime - safeStart;
+  const relativeEndTime = typeof endTime === 'number' && Number.isFinite(endTime)
+    ? endTime - safeStart
+    : undefined;
+  if (!active || relativeTime < 0 || (typeof relativeEndTime === 'number' && relativeTime >= relativeEndTime)) {
     return { opacity: 0, offsetY: 0, scale: 1 };
   }
   if (entrance === 'none') return { opacity: 1, offsetY: 0, scale: 1 };

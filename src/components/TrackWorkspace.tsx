@@ -24,13 +24,6 @@ type TrackWorkspaceProps = {
   colorPickerPalette: number[];
   customColorSlots: Array<number | null>;
   saveCustomColor: (slot: number, color: number | null) => void;
-  renderAdvancedColorEditor: (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => React.ReactNode;
   onPanelDropFinalize: (targetTrackId: number) => void;
   onTrackClick: (trackId: number) => void;
   onDragStart: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
@@ -60,7 +53,6 @@ export function TrackWorkspace({
   colorPickerPalette,
   customColorSlots,
   saveCustomColor,
-  renderAdvancedColorEditor,
   onPanelDropFinalize,
   onTrackClick,
   onDragStart,
@@ -97,7 +89,6 @@ export function TrackWorkspace({
         colorPickerPalette={colorPickerPalette}
         customColorSlots={customColorSlots}
         saveCustomColor={saveCustomColor}
-        renderAdvancedColorEditor={renderAdvancedColorEditor}
         options={options}
         setOptions={setOptions}
       >

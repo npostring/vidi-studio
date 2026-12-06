@@ -19,7 +19,7 @@ void main() {
   vTextureCoord = aPosition * (uOutputFrame.zw * uInputSize.zw);
   vOutputCoord = aPosition;
   vOutputScale = uOutputFrame.zw * uInputSize.zw;
-  vAspect = uOutputFrame.z / max(1.0, uOutputFrame.w);
+  vAspect = max(1.0, uOutputFrame.z) / max(1.0, uOutputFrame.w);
 }
 `;
 
@@ -31,6 +31,7 @@ in vec2 vOutputScale;
 in float vAspect;
 out vec4 finalColor;
 uniform sampler2D uTexture;
+uniform vec4 uInputClamp;
 uniform vec2 uFisheye;
 
 void main() {
@@ -48,7 +49,7 @@ void main() {
   centered.x /= aspect;
   vec2 mappedCoord = centered * 0.5 + 0.5;
   vec2 sourceUv = vTextureCoord + (mappedCoord - vOutputCoord) * vOutputScale;
-  finalColor = texture(uTexture, clamp(sourceUv, vec2(0.0), vec2(1.0)));
+  finalColor = texture(uTexture, clamp(sourceUv, uInputClamp.xy, uInputClamp.zw));
 }
 `;
 
@@ -95,7 +96,7 @@ fn mainVertex(@location(0) aPosition: vec2<f32>) -> VSOutput {
 
 @fragment
 fn mainFragment(@location(0) uv: vec2<f32>, @location(1) outputUv: vec2<f32>) -> @location(0) vec4<f32> {
-  let aspect = gfu.uOutputFrame.z / max(1.0, gfu.uOutputFrame.w);
+  let aspect = max(1.0, gfu.uOutputFrame.z) / max(1.0, gfu.uOutputFrame.w);
   var centered = outputUv * 2.0 - 1.0;
   centered.x *= aspect;
   let radius2 = min(1.0, dot(centered, centered) / (aspect * aspect + 1.0));
@@ -108,7 +109,7 @@ fn mainFragment(@location(0) uv: vec2<f32>, @location(1) outputUv: vec2<f32>) ->
   centered.x /= aspect;
   let mappedCoord = centered * 0.5 + 0.5;
   let sourceUv = uv + (mappedCoord - outputUv) * (gfu.uOutputFrame.zw * gfu.uInputSize.zw);
-  return textureSample(uTexture, uSampler, clamp(sourceUv, vec2(0.0), vec2(1.0)));
+  return textureSample(uTexture, uSampler, clamp(sourceUv, gfu.uInputClamp.xy, gfu.uInputClamp.zw));
 }
 `;
 
@@ -130,7 +131,8 @@ export class FisheyeFilter extends Filter {
   }
 
   public setStrength(strength: number, _aspect: number, mode: 'fisheye' | 'barrel' = 'fisheye') {
-    this.resources.fisheyeUniforms.uniforms.uFisheye[0] = strength;
+    const clamped = Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 0;
+    this.resources.fisheyeUniforms.uniforms.uFisheye[0] = clamped;
     this.resources.fisheyeUniforms.uniforms.uFisheye[1] = mode === 'barrel' ? 1 : 0;
   }
 }

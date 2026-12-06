@@ -35,13 +35,6 @@ type InspectorWorkspaceProps = {
   saveCustomColor: (slot: number, color: number | null) => void;
   toHexColor: (n: number) => string;
   applyGlobalTrackColor: (forcedColor?: number) => void;
-  renderAdvancedColorEditor: (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => React.ReactNode;
   bgColorControlRef: MutableRefObject<HTMLDivElement | null>;
   hasBackgroundImage: boolean;
   setBgPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -87,9 +80,8 @@ type InspectorWorkspaceProps = {
   setExportFps: React.Dispatch<React.SetStateAction<ExportFps>>;
   exportFormat: ExportFormat;
   setExportFormat: React.Dispatch<React.SetStateAction<ExportFormat>>;
-  usePreviewRendererForExport: boolean;
-  setUsePreviewRendererForExport: React.Dispatch<React.SetStateAction<boolean>>;
   supportsMp4Export: boolean;
+  supportsWebmExport: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
   shortEdgePresets: ShortEdgeResolution[];
@@ -140,7 +132,6 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     saveCustomColor,
     toHexColor,
     applyGlobalTrackColor,
-    renderAdvancedColorEditor,
     bgColorControlRef,
     hasBackgroundImage,
     setBgPickerOpen,
@@ -186,9 +177,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
     setExportFps,
     exportFormat,
     setExportFormat,
-    usePreviewRendererForExport,
-    setUsePreviewRendererForExport,
     supportsMp4Export,
+    supportsWebmExport,
     exportBitrateMbps,
     setExportBitrateMbps,
     shortEdgePresets,
@@ -248,7 +238,6 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 saveCustomColor={saveCustomColor}
                 toHexColor={toHexColor}
                 applyGlobalTrackColor={applyGlobalTrackColor}
-                renderAdvancedColorEditor={renderAdvancedColorEditor}
                 bgColorControlRef={bgColorControlRef}
                 hasBackgroundImage={hasBackgroundImage}
                 setBgPickerOpen={setBgPickerOpen}
@@ -301,7 +290,6 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 customColorSlots={customColorSlots}
                 saveCustomColor={saveCustomColor}
                 toHexColor={toHexColor}
-                renderAdvancedColorEditor={renderAdvancedColorEditor}
               />
             )}
             {activeSettingsTab === 'project' && (
@@ -317,9 +305,8 @@ export function InspectorWorkspace(props: InspectorWorkspaceProps) {
                 setExportFps={setExportFps}
                 exportFormat={exportFormat}
                 setExportFormat={setExportFormat}
-                usePreviewRendererForExport={usePreviewRendererForExport}
-                setUsePreviewRendererForExport={setUsePreviewRendererForExport}
                 supportsMp4Export={supportsMp4Export}
+                supportsWebmExport={supportsWebmExport}
                 exportBitrateMbps={exportBitrateMbps}
                 setExportBitrateMbps={setExportBitrateMbps}
                 shortEdgePresets={shortEdgePresets}

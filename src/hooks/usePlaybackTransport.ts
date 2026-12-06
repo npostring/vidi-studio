@@ -7,7 +7,6 @@ type PlayHint = { playing: boolean; key: number } | null;
 type SeekHint = { dir: 'fwd' | 'bwd'; amount: number; key: number } | null;
 
 type UsePlaybackTransportArgs = {
-  isPlaying: boolean;
   isPlayingRef: MutableRefObject<boolean>;
   isExporting: boolean;
   volume: number;
@@ -38,7 +37,6 @@ type UsePlaybackTransportArgs = {
 };
 
 export const usePlaybackTransport = ({
-  isPlaying,
   isPlayingRef,
   isExporting,
   volume,
@@ -82,15 +80,17 @@ export const usePlaybackTransport = ({
   const togglePlayInternal = useCallback((suppressHint = false) => {
     if (!audioRef.current) return;
     const audio = audioRef.current;
-    if (isPlaying) {
+    if (isPlayingRef.current) {
       audio.pause();
       isIntroPhaseRef.current = false;
+      isPlayingRef.current = false;
       setIsPlaying(false);
       if (!suppressHint) showPlayHint(false);
       return;
     }
 
-    if (audioCtxRef.current?.state === 'suspended') {
+    // Resume whenever state is not 'running', including iOS Safari's 'interrupted' state
+    if (audioCtxRef.current && audioCtxRef.current.state !== 'running') {
       audioCtxRef.current.resume().catch(err => {
         console.error('AudioContext resume failed:', err);
         reportError('AudioContext resume', err);
@@ -113,25 +113,46 @@ export const usePlaybackTransport = ({
       introStartWallRef.current = performance.now() - vt * 1000;
       audio.pause();
       audio.currentTime = 0;
+      // Unlock audio silently within the user gesture so audio.play() in rAF after the intro is not blocked by Safari autoplay policy
+      audio.muted = true;
+      audio.play()
+        .then(() => {
+          if (isIntroPhaseRef.current) {
+            audio.pause();
+            audio.currentTime = 0;
+          }
+          audio.muted = false;
+        })
+        .catch(() => {
+          audio.muted = false;
+        });
     } else {
       isIntroPhaseRef.current = false;
-      audio.currentTime = Math.min(audio.duration || 0, vt - delay);
+      const liveAudioDur = Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : audioDurationRef.current;
+      const maxAudioTime = liveAudioDur > 0 ? Math.max(0, liveAudioDur - 0.01) : 0;
+      audio.currentTime = Math.max(0, Math.min(maxAudioTime, vt - delay));
       audio.play().catch(err => {
         if (isPlaybackAbortError(err)) return;
         console.error('Playback error:', err);
+        isPlayingRef.current = false;
+        setIsPlaying(false);
         setStatusMessage(playbackBlockedText);
         reportError('Playback start', err);
       });
     }
+    isPlayingRef.current = true;
     setIsPlaying(true);
     if (!suppressHint) showPlayHint(true);
   }, [
     audioCtxRef,
+    audioDurationRef,
     audioRef,
     introDelayRef,
     introStartWallRef,
     isIntroPhaseRef,
-    isPlaying,
+    isPlayingRef,
     playbackRangeRef,
     playbackBlockedText,
     setIsPlaying,
@@ -154,12 +175,17 @@ export const usePlaybackTransport = ({
   const handlePreviewClick = useCallback(() => {
     if (isExporting) return;
     clearPreviewClickTimer();
+    // Wake AudioContext synchronously before user activation expires during the 300ms double-click delay
+    if (audioCtxRef.current && audioCtxRef.current.state !== 'running') {
+      void audioCtxRef.current.resume().catch(() => {});
+    }
     showPlayHint(!isPlayingRef.current);
     previewClickTimerRef.current = window.setTimeout(() => {
       previewClickTimerRef.current = null;
       togglePlayInternal(true);
     }, previewClickDelayMs);
   }, [
+    audioCtxRef,
     clearPreviewClickTimer,
     isExporting,
     isPlayingRef,
@@ -213,12 +239,20 @@ export const usePlaybackTransport = ({
     const audioTarget = Math.max(0, Math.min(liveAudioDur - 0.01, t - delay));
     audio.currentTime = audioTarget;
     if (isPlayingRef.current) {
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'running') {
+        audioCtxRef.current.resume().catch(err => {
+          reportError('AudioContext resume', err);
+        });
+      }
       audio.play().catch(err => {
         if (isPlaybackAbortError(err)) return;
+        isPlayingRef.current = false;
+        setIsPlaying(false);
         reportError('Playback seek-resume', err);
       });
     }
   }, [
+    audioCtxRef,
     audioDurationRef,
     audioRef,
     introDelayRef,
@@ -228,6 +262,7 @@ export const usePlaybackTransport = ({
     playbackRangeRef,
     reportError,
     setCurrentTime,
+    setIsPlaying,
     updateAudioGain,
     videoTimeRef,
   ]);

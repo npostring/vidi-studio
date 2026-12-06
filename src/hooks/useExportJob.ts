@@ -77,19 +77,30 @@ export const useExportJob = ({
     try {
       const arrayBuffer = await audioFile.arrayBuffer();
       if (!isCurrent()) return;
-      const audioCtx = new AudioContext({ sampleRate: 48_000 });
       let audioBuffer: AudioBuffer;
-      try {
-        audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      } finally {
-        await safeCloseAudioContext(audioCtx);
+      if (typeof OfflineAudioContext !== 'undefined') {
+        const offlineCtx = new OfflineAudioContext(1, 1, 48_000);
+        audioBuffer = await offlineCtx.decodeAudioData(arrayBuffer);
+      } else {
+        let audioCtx: AudioContext;
+        try {
+          audioCtx = new AudioContext({ sampleRate: 48_000 });
+        } catch {
+          audioCtx = new AudioContext();
+        }
+        try {
+          audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+        } finally {
+          await safeCloseAudioContext(audioCtx);
+        }
       }
       if (!isCurrent()) return;
       setProgress(0.02);
 
+      // Make independent copies to avoid DataCloneError even when multiple channels share the same underlying ArrayBuffer
       const channels: Float32Array[] = [];
       for (let i = 0; i < audioBuffer.numberOfChannels; i += 1) {
-        channels.push(audioBuffer.getChannelData(i));
+        channels.push(new Float32Array(audioBuffer.getChannelData(i)));
       }
       const audioSamples = { sampleRate: audioBuffer.sampleRate, channels, duration: audioBuffer.duration };
 
@@ -143,6 +154,14 @@ export const useExportJob = ({
         if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
       };
 
+      worker.onmessageerror = () => {
+        if (!isCurrent()) return;
+        reportError('Worker message', 'Failed to deserialize worker response');
+        setIsExporting(false);
+        worker.terminate();
+        if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+      };
+
       worker.onmessage = (e) => {
         if (!isCurrent()) return;
         if (e.data.error) {
@@ -157,8 +176,12 @@ export const useExportJob = ({
           const a = document.createElement('a');
           a.href = url;
           a.download = `vidi-export-${Date.now()}.${type}`;
+          a.style.display = 'none';
+          // Temporarily attach <a> to the DOM since Firefox/Safari may ignore click() on detached elements
+          document.body.appendChild(a);
           a.click();
-          window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+          a.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
           setIsExporting(false);
           setStatusMessage(text.statusExportComplete);
           worker.terminate();

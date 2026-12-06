@@ -150,13 +150,6 @@ type Args = {
   customColorSlots: Array<number | null>;
   saveCustomColor: (slot: number, color: number | null) => void;
   applyGlobalTrackColor: (forcedColor?: number) => void;
-  renderAdvancedColorEditor: (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => React.ReactNode;
   bgColorControlRef: React.MutableRefObject<HTMLDivElement | null>;
   hasBackgroundImage: boolean;
   setBgPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -196,9 +189,8 @@ type Args = {
   setExportFps: React.Dispatch<React.SetStateAction<ExportFps>>;
   exportFormat: ExportFormat;
   setExportFormat: React.Dispatch<React.SetStateAction<ExportFormat>>;
-  usePreviewRendererForExport: boolean;
-  setUsePreviewRendererForExport: React.Dispatch<React.SetStateAction<boolean>>;
   supportsMp4Export: boolean;
+  supportsWebmExport: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: React.Dispatch<React.SetStateAction<number>>;
   shortEdgePresets: ShortEdgeResolution[];
@@ -301,7 +293,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       colorPickerPalette: args.colorPickerPalette,
       customColorSlots: args.customColorSlots,
       saveCustomColor: args.saveCustomColor,
-      renderAdvancedColorEditor: args.renderAdvancedColorEditor,
       onPanelDropFinalize: args.finalizeDrop,
       onTrackClick: args.onTrackClick,
       onDragStart: args.onDragStart,
@@ -403,7 +394,6 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       saveCustomColor: args.saveCustomColor,
       toHexColor: args.toHexColor,
       applyGlobalTrackColor: args.applyGlobalTrackColor,
-      renderAdvancedColorEditor: args.renderAdvancedColorEditor,
       bgColorControlRef: args.bgColorControlRef,
       hasBackgroundImage: args.hasBackgroundImage,
       setBgPickerOpen: args.setBgPickerOpen,
@@ -449,9 +439,8 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       setExportFps: args.setExportFps,
       exportFormat: args.exportFormat,
       setExportFormat: args.setExportFormat,
-      usePreviewRendererForExport: args.usePreviewRendererForExport,
-      setUsePreviewRendererForExport: args.setUsePreviewRendererForExport,
       supportsMp4Export: args.supportsMp4Export,
+      supportsWebmExport: args.supportsWebmExport,
       exportBitrateMbps: args.exportBitrateMbps,
       setExportBitrateMbps: args.setExportBitrateMbps,
       shortEdgePresets: args.shortEdgePresets,
@@ -478,14 +467,12 @@ export function useAppLayoutProps(args: Args): AppLayoutProps {
       colorPickerPalette: args.colorPickerPalette,
       customColorSlots: args.customColorSlots,
       saveCustomColor: args.saveCustomColor,
-      toHexColor: args.toHexColor,
       setTrackColor: args.setTrackColor,
       setColorPickerTrack: args.setColorPickerTrack,
       setColorPickerPos: args.setColorPickerPos,
       trackColorAdvancedOpen: args.trackColorAdvancedOpen,
       setTrackColorAdvancedOpen: args.setTrackColorAdvancedOpen,
       getResolvedTrackSetting: args.getResolvedTrackSetting,
-      renderAdvancedColorEditor: args.renderAdvancedColorEditor,
       markerEmojiPickerOpen: args.markerEmojiPickerOpen,
       markerEmojiPickerPos: args.markerEmojiPickerPos,
       markerEmojiPickerRef: args.markerEmojiPickerRef,

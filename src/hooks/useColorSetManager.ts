@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  DEFAULT_TRACK_COLOR_SET,
   PRESET_DEFS,
   PRESET_ORDER,
-  TRACK_COLOR_SET_SIZE,
   TRACK_COLORS_UI,
   type PresetKey,
 } from '../app/presets';
+import { normalizeTrackColorSet } from '../core/config/defaults';
+import { readStorageJson, readStorageString, writeStorageJson, writeStorageString } from '../utils/storage';
 
 export type SavedColorSetKey = `saved-color-set:${string}`;
 export type ColorSetMenuKey = PresetKey | SavedColorSetKey;
@@ -29,23 +29,15 @@ const ACTIVE_COLOR_SET_STORAGE_KEY = 'vidi.active-color-set.v1';
 
 export function useColorSetManager({ colors, enabled, onSelectColorSet }: UseColorSetManagerArgs) {
   const [savedColorSets, setSavedColorSets] = useState<SavedColorSet[]>(readSavedColorSets);
-  const [activeColorSetKey, setActiveColorSetKeyState] = useState<ColorSetMenuKey>(readActiveColorSetKey);
+  const [activeColorSetKey, setActiveColorSetKeyState] = useState<ColorSetMenuKey>(() => readActiveColorSetKey(savedColorSets));
 
   const setActiveColorSetKey = useCallback((key: ColorSetMenuKey) => {
     setActiveColorSetKeyState(key);
-    try {
-      window.localStorage.setItem(ACTIVE_COLOR_SET_STORAGE_KEY, key);
-    } catch {
-      // Storage can be unavailable in private browsing or restricted environments.
-    }
+    writeStorageString(ACTIVE_COLOR_SET_STORAGE_KEY, key);
   }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(COLOR_SETS_STORAGE_KEY, JSON.stringify(savedColorSets));
-    } catch {
-      // Storage can be unavailable in private browsing or restricted environments.
-    }
+    writeStorageJson(COLOR_SETS_STORAGE_KEY, savedColorSets);
   }, [savedColorSets]);
 
   const colorSetOptions = useMemo<ColorSetOption[]>(() => [
@@ -95,7 +87,8 @@ export function useColorSetManager({ colors, enabled, onSelectColorSet }: UseCol
     if (defaultColorSet) onSelectColorSet([...defaultColorSet.colors]);
   }, [activeColorSetKey, colorSetOptions, onSelectColorSet, setActiveColorSetKey]);
 
-  const matchingColorSet = colorSetOptions.find(option => colorsMatch(option.colors, colors));
+  const normalizedColors = normalizeColorSet(colors);
+  const matchingColorSet = colorSetOptions.find(option => colorsMatch(option.colors, normalizedColors));
   const resolvedActiveColorSetKey = enabled
     ? activeColorSetKey
     : matchingColorSet?.key ?? 'default';
@@ -114,38 +107,29 @@ export function useColorSetManager({ colors, enabled, onSelectColorSet }: UseCol
   };
 }
 
-const normalizeColorSet = (value: number[]) => (
-  [...value, ...DEFAULT_TRACK_COLOR_SET].slice(0, TRACK_COLOR_SET_SIZE)
-);
+const normalizeColorSet = (value: number[]) => normalizeTrackColorSet(value);
 
 const colorsMatch = (left: number[], right: number[]) => (
   left.length === right.length && left.every((color, index) => color === right[index])
 );
 
 const readSavedColorSets = (): SavedColorSet[] => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(COLOR_SETS_STORAGE_KEY) ?? 'null');
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isSavedColorSet).map(({ key, label, colors }) => ({
-      key,
-      label,
-      colors: normalizeColorSet(colors),
-    }));
-  } catch {
-    return [];
-  }
+  const parsed = readStorageJson(COLOR_SETS_STORAGE_KEY);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter(isSavedColorSet).map(({ key, label, colors }) => ({
+    key,
+    label,
+    colors: normalizeColorSet(colors),
+  }));
 };
 
-const readActiveColorSetKey = (): ColorSetMenuKey => {
-  if (typeof window === 'undefined') return 'default';
-  try {
-    const value = window.localStorage.getItem(ACTIVE_COLOR_SET_STORAGE_KEY);
-    if (value === 'default' || PRESET_ORDER.includes(value as PresetKey) || value?.startsWith('saved-color-set:')) {
-      return value as ColorSetMenuKey;
-    }
-  } catch {
-    // Storage can be unavailable in private browsing or restricted environments.
+const readActiveColorSetKey = (savedColorSets: SavedColorSet[]): ColorSetMenuKey => {
+  const value = readStorageString(ACTIVE_COLOR_SET_STORAGE_KEY);
+  if (value === 'default' || PRESET_ORDER.includes(value as PresetKey)) {
+    return value as ColorSetMenuKey;
+  }
+  if (value?.startsWith('saved-color-set:') && savedColorSets.some(item => item.key === value)) {
+    return value as ColorSetMenuKey;
   }
   return 'default';
 };

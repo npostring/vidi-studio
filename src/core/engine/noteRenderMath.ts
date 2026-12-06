@@ -56,18 +56,23 @@ export const computeGlowAlpha = (dt: number, duration: number) => {
 
 export const computeMarkerState = (dt: number, duration: number, attack = 0.18, release = 0.22) => {
   if (dt < 0) return { visible: false, scale: 0, alpha: 0 };
-  let scale: number;
-  if (dt < duration) {
-    if (dt < attack) {
-      const t = Math.min(1, dt / attack);
-      scale = 0.08 + 0.92 * easeOutExpo(t);
-    } else {
-      const settleT = Math.min(1, (dt - attack) / 0.16);
-      scale = 1 - 0.18 * easeOutCubic(settleT);
+  const safeAttack = Math.max(0.001, attack);
+  const safeRelease = Math.max(0.001, release);
+  const safeDuration = Math.max(0, duration);
+  const activeScaleAt = (t: number) => {
+    if (t < safeAttack) {
+      return 0.08 + 0.92 * easeOutExpo(Math.min(1, t / safeAttack));
     }
+    const settleT = Math.min(1, (t - safeAttack) / 0.16);
+    return 1 - 0.18 * easeOutCubic(settleT);
+  };
+  let scale: number;
+  if (dt < safeDuration) {
+    scale = activeScaleAt(dt);
   } else {
-    const relT = Math.min(1, (dt - duration) / release);
-    scale = 1 - easeInOutExpo(relT);
+    const releaseStartScale = activeScaleAt(safeDuration);
+    const relT = Math.min(1, (dt - safeDuration) / safeRelease);
+    scale = releaseStartScale * (1 - easeInOutExpo(relT));
   }
   return { visible: scale > 0.08, scale, alpha: 1 };
 };
@@ -112,7 +117,7 @@ export const getBrushStrokePath = (x: number, y: number, w: number, h: number, v
   const safeH = Math.max(0, h);
   const seed = Math.round(brushSeed + safeW * 17 + safeH * 7 + variant * 97);
   const random = (...parts: number[]) => hash01(seed, ...parts);
-  const steps = Math.max(3, Math.ceil(safeW / Math.max(5, safeH * 0.9)));
+  const steps = Math.min(120, Math.max(3, Math.ceil(safeW / Math.max(5, safeH * 0.9))));
   const roughness = Math.max(0.5, Math.min(2.2, safeH * 0.24));
   const jitter = (index: number, edge: number) => (random(index, edge) - 0.5) * roughness;
   const waveAmplitude = Math.max(0.7, Math.min(2.8, safeH * 0.38));

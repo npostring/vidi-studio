@@ -1,3 +1,22 @@
+import type { AutomationEvent } from './shared-logic';
+
+export interface NoteRenderData {
+  time: number;
+  duration: number;
+  pitch: number;
+  track: number;
+}
+
+export interface MidiRenderData {
+  notes: NoteRenderData[];
+  duration?: number;
+  cc1?: Map<number, AutomationEvent[]> | Record<number, AutomationEvent[]>;
+  pitchBend?: Map<number, AutomationEvent[]> | Record<number, AutomationEvent[]>;
+  bpm?: number;
+  pitchMin?: number;
+  pitchMax?: number;
+}
+
 export type MarkerShape = 'rect' | 'diamond' | 'heart' | 'none' | 'emoji';
 export type NoteLineStyle = 'solid' | 'outline' | 'gradient' | 'brush';
 export type NoteRippleStyle = 'none' | 'ring' | 'spark' | 'flare';
@@ -109,7 +128,6 @@ export interface ExportRenderOptions extends BaseRenderOptions {
   backgroundImageBitmap?: ImageBitmap | null;
   exportWidth?: number;
   exportHeight?: number;
-  usePreviewRendererForExport?: boolean;
   exportBitrateMbps?: number;
   exportStartTime?: number;
   exportEndTime?: number;

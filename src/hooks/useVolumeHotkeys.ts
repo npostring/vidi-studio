@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { clamp } from '../utils/number';
 
 type UseVolumeHotkeysArgs = {
   isMutedRef: MutableRefObject<boolean>;
@@ -8,7 +9,6 @@ type UseVolumeHotkeysArgs = {
   setVolume: Dispatch<SetStateAction<number>>;
   setIsMuted: Dispatch<SetStateAction<boolean>>;
   setVolumeHint: Dispatch<SetStateAction<{ percent: number; key: number } | null>>;
-  clamp: (value: number, min: number, max: number) => number;
 };
 
 export const useVolumeHotkeys = ({
@@ -18,10 +18,10 @@ export const useVolumeHotkeys = ({
   setVolume,
   setIsMuted,
   setVolumeHint,
-  clamp,
 }: UseVolumeHotkeysArgs) => {
   useEffect(() => {
     const onVolumeKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       const target = e.target as HTMLElement | null;
       if (target && (
@@ -48,5 +48,5 @@ export const useVolumeHotkeys = ({
         volumeHintTimerRef.current = null;
       }
     };
-  }, [clamp, isMutedRef, setIsMuted, setVolume, setVolumeHint, volumeHintTimerRef, volumeRef]);
+  }, [isMutedRef, setIsMuted, setVolume, setVolumeHint, volumeHintTimerRef, volumeRef]);
 };

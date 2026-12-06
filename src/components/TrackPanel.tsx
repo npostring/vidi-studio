@@ -1,5 +1,7 @@
 import { flushSync } from 'react-dom';
 import { useRef, useState, type ReactNode, type DragEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
+import { safeReleasePointerCapture, safeSetPointerCapture } from '../utils/pointer';
 import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { ELEMENT_ENTRANCE_OPTIONS } from '../core/engine/elementAnimation';
 import { FontPicker } from './FontPicker';
@@ -39,13 +41,6 @@ type TrackPanelProps = {
   colorPickerPalette: number[];
   customColorSlots: Array<number | null>;
   saveCustomColor: (slot: number, color: number | null) => void;
-  renderAdvancedColorEditor: (
-    currentColor: number,
-    onChange: (next: number) => void,
-    colorLabel: string,
-    valueLabel: string,
-    onClose?: () => void,
-  ) => ReactNode;
   options: PreviewRenderOptions;
   setOptions: React.Dispatch<React.SetStateAction<PreviewRenderOptions>>;
   children: ReactNode;
@@ -66,7 +61,6 @@ export function TrackPanel({
   colorPickerPalette,
   customColorSlots,
   saveCustomColor,
-  renderAdvancedColorEditor,
   options,
   setOptions,
   children,
@@ -84,21 +78,43 @@ export function TrackPanel({
   const selectedChordTracks = options.chordTrackIds ?? [];
   const titleEnabled = options.titleEnabled ?? false;
   const chordEnabled = options.chordEnabled ?? false;
-  const visibleChordSlots: Array<number | null> = selectedChordTracks.length + pendingChordSlots > 0
-    ? [...selectedChordTracks, ...Array.from({ length: pendingChordSlots }, () => null)]
+  const effectivePendingChordSlots = selectedChordTracks.length > 0 ? Math.min(1, pendingChordSlots) : 0;
+  const visibleChordSlots: Array<number | null> = selectedChordTracks.length + effectivePendingChordSlots > 0
+    ? [...selectedChordTracks, ...Array.from({ length: effectivePendingChordSlots }, () => null)]
     : [null];
+
+  const closeElementColorPicker = () => {
+    setElementColorPicker(null);
+    setElementColorAdvancedOpen(false);
+  };
+
+  useOutsideDismiss({
+    enabled: elementColorPicker !== null,
+    refs: [elementColorControlRef],
+    ignoreSelectors: ['.color-popup--fixed-anchor'],
+    onDismiss: closeElementColorPicker,
+    closeOnEscape: true,
+  });
+
+  const selectElement = (element: ElementKey) => {
+    if (selectedElement !== element) closeElementColorPicker();
+    setSelectedElement(element);
+  };
+
   const toggleElement = (element: ElementKey) => {
     if (element === 'title') {
       const nextEnabled = !titleEnabled;
+      if (!nextEnabled) closeElementColorPicker();
       setOptions(prev => ({
         ...prev,
         titleEnabled: nextEnabled,
         titleText: nextEnabled && !(prev.titleText ?? '').trim() ? 'Title' : prev.titleText,
       }));
-      setSelectedElement('title');
+      selectElement('title');
       return;
     }
     const nextEnabled = !chordEnabled;
+    if (!nextEnabled) closeElementColorPicker();
     setOptions(prev => ({
       ...prev,
       chordEnabled: nextEnabled,
@@ -106,13 +122,13 @@ export function TrackPanel({
         ? (trackList[0] ? [trackList[0].index] : [])
         : prev.chordTrackIds,
     }));
-    setSelectedElement('chord');
+    selectElement('chord');
   };
   const startTracksResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     const list = tracksListRef.current;
     if (!list) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     resizeStartRef.current = { y: e.clientY, height: list.getBoundingClientRect().height };
   };
   const moveTracksResize = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -129,7 +145,7 @@ export function TrackPanel({
     setTracksListHeight(nextHeight);
   };
   const endTracksResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
     resizeStartRef.current = null;
   };
   const renderElementColor = (element: ElementKey, color: number, label: string) => (
@@ -147,14 +163,13 @@ export function TrackPanel({
           setElementColorAdvancedOpen(false);
         }}
       />
-      {elementColorPicker === element && (
+      {elementColorPicker === element && (element === 'title' ? titleEnabled : chordEnabled) && (
         <AnchoredColorPopup anchorRef={elementColorControlRef} className="color-popup" placement="right">
           <ColorPalette
             tip={tip}
             palette={colorPickerPalette}
             currentColor={color}
             customColorSlots={customColorSlots}
-            toHexColor={toHexColor}
             onSelectColor={next => {
               setOptions(prev => ({ ...prev, [element === 'title' ? 'titleColor' : 'chordColor']: next }));
               setElementColorPicker(null);
@@ -163,7 +178,6 @@ export function TrackPanel({
             saveCustomColor={saveCustomColor}
             customColorAdvancedOpen={elementColorAdvancedOpen}
             setCustomColorAdvancedOpen={setElementColorAdvancedOpen}
-            renderAdvancedColorEditor={renderAdvancedColorEditor}
             colorLabel={`${label} color`}
           />
         </AnchoredColorPopup>
@@ -208,11 +222,11 @@ export function TrackPanel({
               className={`element-row${selectedElement === element.key ? ' active' : ''}`}
               role="button"
               tabIndex={0}
-              onClick={() => setSelectedElement(element.key)}
+              onClick={() => selectElement(element.key)}
               onKeyDown={event => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
-                  setSelectedElement(element.key);
+                  selectElement(element.key);
                 }
               }}
               aria-pressed={selectedElement === element.key}
@@ -266,9 +280,10 @@ export function TrackPanel({
                       if (nextId !== null) next[slotIndex] = nextId;
                       else next.splice(slotIndex, 1);
                       setOptions(prev => ({ ...prev, chordTrackIds: next }));
+                      if (next.length === 0) setPendingChordSlots(0);
                     } else if (nextId !== null) {
                       setOptions(prev => ({ ...prev, chordTrackIds: [...selectedChordTracks, nextId] }));
-                      setPendingChordSlots(prev => Math.max(0, prev - 1));
+                      setPendingChordSlots(0);
                     }
                   }}
                 >
@@ -293,7 +308,9 @@ export function TrackPanel({
                 title={tip('Add track', 'トラックを追加')}
                 onMouseDown={e => {
                   e.preventDefault();
-                  flushSync(() => setPendingChordSlots(prev => prev + 1));
+                  if (effectivePendingChordSlots === 0) {
+                    flushSync(() => setPendingChordSlots(1));
+                  }
                   const select = pendingChordSelectRef.current as (HTMLSelectElement & { showPicker?: () => void }) | null;
                   select?.focus();
                   try {

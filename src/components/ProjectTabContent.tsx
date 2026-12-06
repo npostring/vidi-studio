@@ -16,9 +16,8 @@ type ProjectTabContentProps = {
   setExportFps: (value: ExportFps) => void;
   exportFormat: ExportFormat;
   setExportFormat: (value: ExportFormat) => void;
-  usePreviewRendererForExport: boolean;
-  setUsePreviewRendererForExport: (value: boolean) => void;
   supportsMp4Export: boolean;
+  supportsWebmExport: boolean;
   exportBitrateMbps: number;
   setExportBitrateMbps: (value: number) => void;
   shortEdgePresets: readonly ShortEdgeResolution[];
@@ -50,9 +49,8 @@ export function ProjectTabContent({
   setExportFps,
   exportFormat,
   setExportFormat,
-  usePreviewRendererForExport,
-  setUsePreviewRendererForExport,
   supportsMp4Export,
+  supportsWebmExport,
   exportBitrateMbps,
   setExportBitrateMbps,
   shortEdgePresets,
@@ -131,11 +129,13 @@ export function ProjectTabContent({
                   className={`settings-pill-btn${exportFormat === 'mp4' ? ' active' : ''}`}
                   onClick={() => setExportFormat('mp4')}
                   disabled={!supportsMp4Export}
-                  title={supportsMp4Export ? undefined : tip('MP4 export is unavailable in Firefox. Use WebM.', 'FirefoxではMP4書き出しは利用できません。WebMをご利用ください。')}
+                  title={supportsMp4Export ? undefined : tip('MP4 export is unavailable in this browser. Use WebM.', 'このブラウザではMP4書き出しは利用できません。WebMをご利用ください。')}
                 >MP4</button>
                 <button
                   className={`settings-pill-btn${exportFormat === 'webm' ? ' active' : ''}`}
                   onClick={() => setExportFormat('webm')}
+                  disabled={!supportsWebmExport}
+                  title={supportsWebmExport ? undefined : tip('WebM export is unavailable in this browser. Use MP4.', 'このブラウザではWebM書き出しは利用できません。MP4をご利用ください。')}
                 >WebM</button>
               </div>
             </div>
@@ -150,20 +150,6 @@ export function ProjectTabContent({
                   >{exportQualityLabels[value] === 'LOW' ? 'Low' : exportQualityLabels[value] === 'MIDDLE' ? 'Middle' : 'High'}</button>
                 ))}
               </div>
-            </div>
-            <div className="inspector-field inspector-field--row">
-              <span className="inspector-label" title={tip('Speeds up video export when Fisheye is enabled. Export may fail on some devices.', 'Fisheye使用時の動画書き出しを高速化します。一部の環境では書き出しに失敗する可能性があります。')}>Fisheye Acceleration</span>
-              <button
-                className={`ui-switch${usePreviewRendererForExport ? ' on' : ''}`}
-                type="button"
-                title={tip('Toggle Fisheye Acceleration', 'Fisheye Accelerationのオン／オフ')}
-                aria-label={tip('Toggle Fisheye Acceleration', 'Fisheye Accelerationのオン／オフ')}
-                aria-pressed={usePreviewRendererForExport}
-                onClick={() => setUsePreviewRendererForExport(!usePreviewRendererForExport)}
-              >
-                <span className="ui-switch-track" />
-                <span className="ui-switch-thumb" />
-              </button>
             </div>
           </div>
         )}
