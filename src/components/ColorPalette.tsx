@@ -27,6 +27,7 @@ export function ColorPalette({
   colorLabel,
 }: ColorPaletteProps) {
   const [customColorSlot, setCustomColorSlot] = useState<number | null>(null);
+  const resolvedSlot = customColorAdvancedOpen ? (customColorSlot ?? 0) : null;
 
   const openCustomColor = (slot: number) => {
     setCustomColorSlot(slot);
@@ -71,12 +72,15 @@ export function ColorPalette({
                 closeCustomColor();
                 onSelectColor(color);
               }}
+              onDoubleClick={() => {
+                if (color !== null) openCustomColor(slot);
+              }}
               aria-label={color === null
                 ? tip(`Add custom ${colorLabel}`, 'カスタムカラーを追加')
-                : tip(`Apply saved ${colorLabel}`, '保存したカラーを適用')}
+                : tip(`Apply saved ${colorLabel} (double-click to edit)`, '保存したカラーを適用（ダブルクリックで編集）')}
               title={color === null
                 ? tip(`Add custom ${colorLabel}`, 'カスタムカラーを追加')
-                : tip(`Apply saved ${colorLabel}`, '保存したカラーを適用')}
+                : tip('Click to apply, double-click to edit', 'クリックで適用、ダブルクリックで再編集')}
             >
               {color === null && <span aria-hidden="true">+</span>}
             </button>
@@ -87,7 +91,7 @@ export function ColorPalette({
                 onClick={event => {
                   event.stopPropagation();
                   saveCustomColor(slot, null);
-                  if (customColorSlot === slot) closeCustomColor();
+                  if (resolvedSlot === slot) closeCustomColor();
                 }}
                 aria-label={tip(`Clear saved ${colorLabel}`, '保存したカラーを削除')}
                 title={tip(`Clear saved ${colorLabel}`, '保存したカラーを削除')}
@@ -98,17 +102,17 @@ export function ColorPalette({
           </div>
         ))}
       </div>
-      {customColorAdvancedOpen && customColorSlot !== null && (
+      {customColorAdvancedOpen && resolvedSlot !== null && (
         <AdvancedColorEditor
           tip={tip}
-          currentColor={customColorSlots[customColorSlot] ?? currentColor}
+          currentColor={customColorSlots[resolvedSlot] ?? currentColor}
           onChange={color => {
-            saveCustomColor(customColorSlot, color);
+            saveCustomColor(resolvedSlot, color);
             onSelectColor(color);
           }}
           onClose={closeCustomColor}
           colorLabel={colorLabel}
-          valueLabel="Hex color"
+          valueLabel={tip('Hex color', '16進カラー')}
         />
       )}
     </>

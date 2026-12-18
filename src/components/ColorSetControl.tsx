@@ -104,6 +104,18 @@ export function ColorSetControl({
     refs: [controlRef],
     ignoreSelectors: ['.color-set-popup'],
     onDismiss: close,
+    onEscape: () => {
+      if (customColorAdvancedOpen) {
+        setCustomColorAdvancedOpen(false);
+      } else if (activeSlot !== null) {
+        setActiveSlot(null);
+      } else if (addingColorSet) {
+        setAddingColorSet(false);
+        setNewColorSetName('');
+      } else {
+        close();
+      }
+    },
     closeOnEscape: true,
   });
 
@@ -241,6 +253,8 @@ export function ColorSetControl({
                     event.preventDefault();
                     submitNewColorSet();
                   } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
                     setAddingColorSet(false);
                     setNewColorSetName('');
                   }

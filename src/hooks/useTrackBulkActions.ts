@@ -14,6 +14,7 @@ type UseTrackBulkActionsArgs = {
   defaultMarkerShape: MarkerShape;
   getDefaultTrackColor: (trackId: number, visualIndex: number) => number;
   getResolvedTrackSetting: (trackId: number, visualIndex?: number) => TrackSetting;
+  setDefaultTrackColors?: Dispatch<SetStateAction<number[]>>;
   setTrackSettings: Dispatch<SetStateAction<Record<number, TrackSetting>>>;
   setDefaultMarkerShape: Dispatch<SetStateAction<MarkerShape>>;
   setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
@@ -29,6 +30,7 @@ export const useTrackBulkActions = ({
   defaultMarkerShape,
   getDefaultTrackColor,
   getResolvedTrackSetting,
+  setDefaultTrackColors,
   setTrackSettings,
   setDefaultMarkerShape,
   setOptions,
@@ -38,19 +40,28 @@ export const useTrackBulkActions = ({
   text,
 }: UseTrackBulkActionsArgs) => {
   const applyGlobalTrackColor = useCallback((forcedColor?: number) => {
-    if (trackOrder.length === 0) return;
+    // Update default track colors even when no MIDI is loaded (empty trackOrder) so newly loaded MIDI reflects them
+    if (trackOrder.length === 0) {
+      if (forcedColor !== undefined && setDefaultTrackColors) {
+        setDefaultTrackColors(prev => prev.map(() => forcedColor));
+        setStatusMessage(text.statusAppliedColorAll);
+      }
+      return;
+    }
     const sourceTrack = selectedTrack !== null && trackOrder.includes(selectedTrack)
       ? selectedTrack
       : trackOrder[0];
     const sourceIndex = Math.max(0, trackOrder.indexOf(sourceTrack));
-    const sourceColor = forcedColor ?? getResolvedTrackSetting(sourceTrack, sourceIndex).color ?? getDefaultTrackColor(sourceTrack, sourceIndex);
+    const sourceColor = forcedColor
+      ?? getResolvedTrackSetting(sourceTrack, sourceIndex).color
+      ?? getDefaultTrackColor(sourceTrack, sourceIndex);
     const nextTrackColors: Record<number, number> = {};
-    trackOrder.forEach((id) => {
+    trackOrder.forEach(id => {
       nextTrackColors[id] = sourceColor;
     });
     setTrackSettings(prev => {
       const next: Record<number, TrackSetting> = { ...prev };
-      trackOrder.forEach((id) => {
+      trackOrder.forEach(id => {
         next[id] = {
           color: sourceColor,
           markerShape: prev[id]?.markerShape ?? defaultMarkerShape,
@@ -64,16 +75,40 @@ export const useTrackBulkActions = ({
       trackColors: nextTrackColors,
     }));
     setStatusMessage(text.statusAppliedColorAll);
-  }, [defaultMarkerShape, getDefaultTrackColor, getResolvedTrackSetting, selectedTrack, setOptions, setStatusMessage, setTrackSettings, text.statusAppliedColorAll, trackOrder]);
+  }, [
+    defaultMarkerShape,
+    getDefaultTrackColor,
+    getResolvedTrackSetting,
+    selectedTrack,
+    setDefaultTrackColors,
+    setOptions,
+    setStatusMessage,
+    setTrackSettings,
+    text.statusAppliedColorAll,
+    trackOrder,
+  ]);
 
   const applyGlobalTrackMarker = useCallback((forcedShape?: MarkerShape) => {
-    if (trackOrder.length === 0) return;
     const sourceTrack = selectedTrack !== null && trackOrder.includes(selectedTrack)
       ? selectedTrack
       : trackOrder[0];
-    const sourceShape = forcedShape ?? getResolvedTrackSetting(sourceTrack).markerShape ?? defaultMarkerShape;
+    const sourceShape = forcedShape
+      ?? (sourceTrack !== undefined ? getResolvedTrackSetting(sourceTrack).markerShape : undefined)
+      ?? defaultMarkerShape;
+
+    setDefaultMarkerShape(sourceShape);
+
+    if (trackOrder.length === 0) {
+      setOptions(prev => ({
+        ...prev,
+        defaultMarkerShape: sourceShape,
+      }));
+      setStatusMessage(text.statusAppliedMarkerAll);
+      return;
+    }
+
     const nextMarkerShapes: Record<number, MarkerShape> = {};
-    trackOrder.forEach((id) => {
+    trackOrder.forEach(id => {
       nextMarkerShapes[id] = sourceShape;
     });
     setTrackSettings(prev => {
@@ -87,7 +122,6 @@ export const useTrackBulkActions = ({
       });
       return next;
     });
-    setDefaultMarkerShape(sourceShape);
     setOptions(prev => ({
       ...prev,
       defaultMarkerShape: sourceShape,
@@ -127,7 +161,7 @@ export const useTrackBulkActions = ({
     const x = Math.max(8, Math.min(rect.right - pickerW, window.innerWidth - pickerW - 8));
     const downY = rect.bottom + 6;
     const upY = rect.top - pickerH - 6;
-    const y = (downY + pickerH <= window.innerHeight - 8) ? downY : Math.max(8, upY);
+    const y = downY + pickerH <= window.innerHeight - 8 ? downY : Math.max(8, upY);
     setMarkerEmojiPickerPos({ x, y });
     setMarkerEmojiPickerOpen(prev => !prev);
   }, [setMarkerEmojiPickerOpen, setMarkerEmojiPickerPos]);

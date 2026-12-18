@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
-import type { MutableRefObject } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { clamp } from '../utils/number';
 
 type UseGlobalInteractionHandlersArgs = {
   appShellRef: MutableRefObject<HTMLDivElement | null>;
@@ -9,6 +9,7 @@ type UseGlobalInteractionHandlersArgs = {
   pitchSliderRef: MutableRefObject<number>;
   midiPitchCenterRef: MutableRefObject<number>;
   togglePlayRef: MutableRefObject<(() => void) | null>;
+  isShortcutBlocked?: boolean;
   setRepeatMode: Dispatch<SetStateAction<boolean>>;
   mutedTracks: Record<number, boolean>;
   soloTracks: Record<number, boolean>;
@@ -22,6 +23,29 @@ type UseGlobalInteractionHandlersArgs = {
   handlePitchCenterScroll: (center: number) => void;
 };
 
+const normalizeWheelNotches = (rawDelta: number, deltaMode: number): number => {
+  if (!Number.isFinite(rawDelta) || rawDelta === 0) return 0;
+  // DOM_DELTA_LINE (1) ~= 33px/line, DOM_DELTA_PAGE (2) ~= 1 notch, DOM_DELTA_PIXEL (0) uses 100px per notch
+  const pixels = deltaMode === 1 ? rawDelta * 33 : deltaMode === 2 ? rawDelta * 100 : rawDelta;
+  return clamp(pixels / 100, -1.5, 1.5);
+};
+
+const isInteractiveKeyTarget = (target: HTMLElement | null, keyCode: string): boolean => {
+  if (!target) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+    return true;
+  }
+  if (target.closest('[role="dialog"], [role="listbox"], [role="menu"]')) {
+    return true;
+  }
+  // Let Space activate the focused button/switch natively when it has focus
+  if (keyCode === 'Space' && (tag === 'BUTTON' || tag === 'A' || Boolean(target.closest('button, a, [role="button"], [role="switch"], [role="slider"]')))) {
+    return true;
+  }
+  return false;
+};
+
 export const useGlobalInteractionHandlers = ({
   appShellRef,
   selectedTrackRef,
@@ -29,6 +53,7 @@ export const useGlobalInteractionHandlers = ({
   pitchSliderRef,
   midiPitchCenterRef,
   togglePlayRef,
+  isShortcutBlocked = false,
   setRepeatMode,
   mutedTracks,
   soloTracks,
@@ -43,22 +68,27 @@ export const useGlobalInteractionHandlers = ({
 }: UseGlobalInteractionHandlersArgs) => {
   const handleCenterPaneWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
     const accelKey = e.ctrlKey || e.metaKey;
+    // On macOS, Shift + wheel converts deltaY to deltaX (leaving deltaY at 0), so pick the dominant axis
+    const primaryDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const notches = normalizeWheelNotches(primaryDelta, e.deltaMode);
+    if (notches === 0) return;
+
     if (accelKey && e.shiftKey) {
-      const delta = -Math.sign(e.deltaY) * 0.05;
-      handlePitchRange(pitchSliderRef.current + delta);
+      handlePitchRange(pitchSliderRef.current - notches * 0.05);
       return;
     }
     if (accelKey) {
-      const delta = -Math.sign(e.deltaY) * 0.05;
-      handleHorizZoom(scrollSliderRef.current + delta);
+      handleHorizZoom(scrollSliderRef.current - notches * 0.05);
       return;
     }
     if (e.shiftKey) {
-      seekBy(Math.sign(e.deltaY) * 0.5);
+      seekBy(notches * 0.5);
       return;
     }
-    const step = 2;
-    handlePitchCenterScroll(midiPitchCenterRef.current + (e.deltaY < 0 ? step : -step));
+    const yNotches = normalizeWheelNotches(e.deltaY, e.deltaMode);
+    if (yNotches !== 0) {
+      handlePitchCenterScroll(midiPitchCenterRef.current - yNotches * 2);
+    }
   }, [
     handleHorizZoom,
     handlePitchCenterScroll,
@@ -74,8 +104,7 @@ export const useGlobalInteractionHandlers = ({
       const accelKey = e.ctrlKey || e.metaKey;
       if (!accelKey) return;
       const target = e.target as Node | null;
-      if (!target) return;
-      if (!appShellRef.current?.contains(target)) return;
+      if (!target || !appShellRef.current?.contains(target)) return;
       e.preventDefault();
     };
     window.addEventListener('wheel', onWindowWheel, { passive: false, capture: true });
@@ -86,12 +115,10 @@ export const useGlobalInteractionHandlers = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Do not hijack standard browser shortcuts (Cmd/Ctrl+R, Cmd/Ctrl+F, Alt+ArrowLeft, etc.)
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isShortcutBlocked || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
-        return;
-      }
+      if (isInteractiveKeyTarget(target, e.code)) return;
+
       if (e.code === 'Space') {
         e.preventDefault();
         togglePlayRef.current?.();
@@ -129,7 +156,19 @@ export const useGlobalInteractionHandlers = ({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [mutedTracks, seekBy, selectedTrackRef, setIsPreviewMaximized, setMutedTracks, setRepeatMode, setSoloTracks, showSeekHint, soloTracks, togglePlayRef]);
+  }, [
+    isShortcutBlocked,
+    mutedTracks,
+    seekBy,
+    selectedTrackRef,
+    setIsPreviewMaximized,
+    setMutedTracks,
+    setRepeatMode,
+    setSoloTracks,
+    showSeekHint,
+    soloTracks,
+    togglePlayRef,
+  ]);
 
   return {
     handleCenterPaneWheel,

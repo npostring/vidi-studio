@@ -21,10 +21,31 @@ type UseExportJobArgs = {
   isMountedRef: MutableRefObject<boolean>;
   text: ExportTexts;
   buildExportOptions: (backgroundImageBitmap: ImageBitmap | null) => ExportRenderOptions;
+  onBeforeExportStart?: () => void;
   setIsExporting: (value: boolean) => void;
   setProgress: (value: number) => void;
   setStatusMessage: (message: string) => void;
   reportError: (context: string, error: unknown) => void;
+};
+
+const gracefulTerminateWorker = (worker: Worker) => {
+  try {
+    worker.postMessage({ action: 'cancel' });
+    const forceTimer = window.setTimeout(() => {
+      try { worker.terminate(); } catch { /* ignore */ }
+    }, 350);
+    const prevOnMessage = worker.onmessage;
+    worker.onmessage = e => {
+      if (e.data?.status === 'cancelled' || e.data?.error || e.data?.status === 'complete') {
+        window.clearTimeout(forceTimer);
+        try { worker.terminate(); } catch { /* ignore */ }
+        return;
+      }
+      prevOnMessage?.call(worker, e);
+    };
+  } catch {
+    try { worker.terminate(); } catch { /* ignore */ }
+  }
 };
 
 export const useExportJob = ({
@@ -35,6 +56,7 @@ export const useExportJob = ({
   isMountedRef,
   text,
   buildExportOptions,
+  onBeforeExportStart,
   setIsExporting,
   setProgress,
   setStatusMessage,
@@ -42,30 +64,47 @@ export const useExportJob = ({
 }: UseExportJobArgs) => {
   const exportWorkerRef = useRef<Worker | null>(null);
   const exportGenerationRef = useRef(0);
+  const pendingDownloadUrlsRef = useRef<Map<string, number>>(new Map());
+
+  const revokeAllPendingDownloadUrls = useCallback(() => {
+    for (const [url, timerId] of pendingDownloadUrlsRef.current.entries()) {
+      window.clearTimeout(timerId);
+      URL.revokeObjectURL(url);
+    }
+    pendingDownloadUrlsRef.current.clear();
+  }, []);
 
   const terminateExportWorker = useCallback(() => {
     exportGenerationRef.current += 1;
-    if (!exportWorkerRef.current) return;
-    exportWorkerRef.current.terminate();
+    const worker = exportWorkerRef.current;
+    if (!worker) return;
     exportWorkerRef.current = null;
+    gracefulTerminateWorker(worker);
   }, []);
 
   useEffect(() => {
     const handlePageHide = () => {
       terminateExportWorker();
+      revokeAllPendingDownloadUrls();
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => {
       window.removeEventListener('pagehide', handlePageHide);
       terminateExportWorker();
+      revokeAllPendingDownloadUrls();
     };
-  }, [terminateExportWorker]);
+  }, [revokeAllPendingDownloadUrls, terminateExportWorker]);
 
-  const startExport = useCallback(async (type: ExportType, range?: { start: number; end: number; fadeIn?: number; fadeOut?: number }) => {
+  const startExport = useCallback(async (
+    type: ExportType,
+    range?: { start: number; end: number; fadeIn?: number; fadeOut?: number },
+  ) => {
     if (!midiDataRef.current || !audioFile) {
       setStatusMessage(text.statusExportNeedsInputs);
       return;
     }
+    // Stop preview audio playback before exporting since the preview rAF loop is paused during export
+    onBeforeExportStart?.();
     terminateExportWorker();
     const generation = exportGenerationRef.current;
     const isCurrent = () => isMountedRef.current && exportGenerationRef.current === generation;
@@ -97,7 +136,6 @@ export const useExportJob = ({
       if (!isCurrent()) return;
       setProgress(0.02);
 
-      // Make independent copies to avoid DataCloneError even when multiple channels share the same underlying ArrayBuffer
       const channels: Float32Array[] = [];
       for (let i = 0; i < audioBuffer.numberOfChannels; i += 1) {
         channels.push(new Float32Array(audioBuffer.getChannelData(i)));
@@ -131,7 +169,6 @@ export const useExportJob = ({
         pitchMax: sourceMidi.pitchMax,
       };
 
-      // Inline worker to handle subpath deployment issues (text/html MIME error)
       const VideoWorker = (await import('../core/export/video-worker?worker&inline')).default;
       if (!isCurrent()) {
         bgBitmap?.close();
@@ -146,29 +183,27 @@ export const useExportJob = ({
         return;
       }
 
-      worker.onerror = (e) => {
+      const failWorkerJob = (context: string, errMessage: string) => {
         if (!isCurrent()) return;
-        reportError('Worker runtime', e.message || 'Worker runtime error');
+        reportError(context, errMessage);
+        setProgress(0);
         setIsExporting(false);
         worker.terminate();
         if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+      };
+
+      worker.onerror = e => {
+        failWorkerJob('Worker runtime', e.message || 'Worker runtime error');
       };
 
       worker.onmessageerror = () => {
-        if (!isCurrent()) return;
-        reportError('Worker message', 'Failed to deserialize worker response');
-        setIsExporting(false);
-        worker.terminate();
-        if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+        failWorkerJob('Worker message', 'Failed to deserialize worker response');
       };
 
-      worker.onmessage = (e) => {
+      worker.onmessage = e => {
         if (!isCurrent()) return;
         if (e.data.error) {
-          reportError('Export worker', e.data.error);
-          setIsExporting(false);
-          worker.terminate();
-          if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
+          failWorkerJob('Export worker', e.data.error);
           return;
         }
         if (e.data.status === 'complete') {
@@ -177,11 +212,14 @@ export const useExportJob = ({
           a.href = url;
           a.download = `vidi-export-${Date.now()}.${type}`;
           a.style.display = 'none';
-          // Temporarily attach <a> to the DOM since Firefox/Safari may ignore click() on detached elements
           document.body.appendChild(a);
           a.click();
           a.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          const timerId = window.setTimeout(() => {
+            pendingDownloadUrlsRef.current.delete(url);
+            URL.revokeObjectURL(url);
+          }, 60_000);
+          pendingDownloadUrlsRef.current.set(url, timerId);
           setIsExporting(false);
           setStatusMessage(text.statusExportComplete);
           worker.terminate();
@@ -190,7 +228,6 @@ export const useExportJob = ({
         }
         if (e.data.progress !== undefined) {
           setProgress(e.data.progress);
-          return;
         }
       };
 
@@ -225,9 +262,10 @@ export const useExportJob = ({
       const message = err instanceof Error ? err.message : String(err);
       setStatusMessage(text.statusExportError(message));
       reportError('Export pipeline', err);
+      setProgress(0);
       setIsExporting(false);
       bgBitmap?.close();
-    terminateExportWorker();
+      terminateExportWorker();
     }
   }, [
     audioFile,
@@ -235,11 +273,12 @@ export const useExportJob = ({
     buildExportOptions,
     isMountedRef,
     midiDataRef,
+    onBeforeExportStart,
     optionsRef,
+    reportError,
     setIsExporting,
     setProgress,
     setStatusMessage,
-    reportError,
     terminateExportWorker,
     text,
   ]);

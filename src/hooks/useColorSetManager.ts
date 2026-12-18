@@ -84,8 +84,9 @@ export function useColorSetManager({ colors, enabled, onSelectColorSet }: UseCol
     if (activeColorSetKey !== key) return;
     const defaultColorSet = colorSetOptions.find(option => option.key === 'default');
     setActiveColorSetKey('default');
-    if (defaultColorSet) onSelectColorSet([...defaultColorSet.colors]);
-  }, [activeColorSetKey, colorSetOptions, onSelectColorSet, setActiveColorSetKey]);
+    // Do not switch into custom color mode when deleting a saved color set while in preset color mode (!enabled)
+    if (enabled && defaultColorSet) onSelectColorSet([...defaultColorSet.colors]);
+  }, [activeColorSetKey, colorSetOptions, enabled, onSelectColorSet, setActiveColorSetKey]);
 
   const normalizedColors = normalizeColorSet(colors);
   const matchingColorSet = colorSetOptions.find(option => colorsMatch(option.colors, normalizedColors));

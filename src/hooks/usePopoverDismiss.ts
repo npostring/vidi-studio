@@ -3,11 +3,16 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 type UsePopoverDismissArgs = {
   bgPickerOpen: boolean;
+  bgPickerAdvancedOpen?: boolean;
   allTrackColorPickerOpen: boolean;
+  allTrackColorAdvancedOpen?: boolean;
   playheadColorPickerOpen: boolean;
+  playheadColorAdvancedOpen?: boolean;
   particleColorPickerOpen: boolean;
+  particleColorAdvancedOpen?: boolean;
   markerEmojiPickerOpen: boolean;
   colorPickerTrack: number | null;
+  trackColorAdvancedOpen?: boolean;
   presetMenuOpen: boolean;
   setBgPickerOpen: Dispatch<SetStateAction<boolean>>;
   setBgPickerAdvancedOpen: Dispatch<SetStateAction<boolean>>;
@@ -34,11 +39,16 @@ type UsePopoverDismissArgs = {
 
 export const usePopoverDismiss = ({
   bgPickerOpen,
+  bgPickerAdvancedOpen = false,
   allTrackColorPickerOpen,
+  allTrackColorAdvancedOpen = false,
   playheadColorPickerOpen,
+  playheadColorAdvancedOpen = false,
   particleColorPickerOpen,
+  particleColorAdvancedOpen = false,
   markerEmojiPickerOpen,
   colorPickerTrack,
+  trackColorAdvancedOpen = false,
   presetMenuOpen,
   setBgPickerOpen,
   setBgPickerAdvancedOpen,
@@ -62,48 +72,52 @@ export const usePopoverDismiss = ({
   markerEmojiPickerRef,
   presetControlRef,
 }: UsePopoverDismissArgs) => {
+  const anyPopoverOpen = bgPickerOpen
+    || allTrackColorPickerOpen
+    || playheadColorPickerOpen
+    || particleColorPickerOpen
+    || markerEmojiPickerOpen
+    || colorPickerTrack !== null
+    || presetMenuOpen;
+
   useEffect(() => {
+    if (!anyPopoverOpen) return;
+
     const onPointerDown = (ev: PointerEvent) => {
       if (!(ev.target instanceof Element)) return;
       const target = ev.target;
-      const inFixedColorPopup = !!target.closest('.color-popup--fixed-anchor');
+      const inFixedColorPopup = Boolean(target.closest('.color-popup--fixed-anchor'));
 
       if (bgPickerOpen && !bgColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setBgPickerOpen(false);
         setBgPickerAdvancedOpen(false);
       }
-
       if (allTrackColorPickerOpen && !allTrackColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setAllTrackColorPickerOpen(false);
         setAllTrackColorAdvancedOpen(false);
       }
-
       if (playheadColorPickerOpen && !playheadColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setPlayheadColorPickerOpen(false);
         setPlayheadColorAdvancedOpen(false);
       }
-
       if (particleColorPickerOpen && !particleColorControlRef.current?.contains(target) && !inFixedColorPopup) {
         setParticleColorPickerOpen(false);
         setParticleColorAdvancedOpen(false);
       }
-
       if (markerEmojiPickerOpen) {
-        const inMarkerTrigger = !!markerControlRef.current?.contains(target);
-        const inMarkerPicker = !!markerEmojiPickerRef.current?.contains(target);
+        const inMarkerTrigger = Boolean(markerControlRef.current?.contains(target));
+        const inMarkerPicker = Boolean(markerEmojiPickerRef.current?.contains(target));
         if (!inMarkerTrigger && !inMarkerPicker) {
           setMarkerEmojiPickerOpen(false);
           setMarkerEmojiPickerPos(null);
         }
       }
-
       if (presetMenuOpen && !presetControlRef.current?.contains(target)) {
         setPresetMenuOpen(false);
       }
-
       if (colorPickerTrack !== null) {
-        const inFloatingPopup = !!target.closest('.color-popup--floating');
-        const inTrackColorTrigger = !!target.closest('.track-color-trigger');
+        const inFloatingPopup = Boolean(target.closest('.color-popup--floating, .color-popup--fixed-anchor'));
+        const inTrackColorTrigger = Boolean(target.closest('.track-color-trigger'));
         if (!inFloatingPopup && !inTrackColorTrigger) {
           setColorPickerTrack(null);
           setColorPickerPos(null);
@@ -112,23 +126,75 @@ export const usePopoverDismiss = ({
       }
     };
 
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape' || ev.defaultPrevented) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+
+      // When the advanced editor is open, close only the advanced editor on the first Escape and the parent picker on the next
+      if (bgPickerOpen && bgPickerAdvancedOpen) {
+        setBgPickerAdvancedOpen(false);
+        return;
+      }
+      if (allTrackColorPickerOpen && allTrackColorAdvancedOpen) {
+        setAllTrackColorAdvancedOpen(false);
+        return;
+      }
+      if (playheadColorPickerOpen && playheadColorAdvancedOpen) {
+        setPlayheadColorAdvancedOpen(false);
+        return;
+      }
+      if (particleColorPickerOpen && particleColorAdvancedOpen) {
+        setParticleColorAdvancedOpen(false);
+        return;
+      }
+      if (colorPickerTrack !== null && trackColorAdvancedOpen) {
+        setTrackColorAdvancedOpen(false);
+        return;
+      }
+
+      setBgPickerOpen(false);
+      setBgPickerAdvancedOpen(false);
+      setAllTrackColorPickerOpen(false);
+      setAllTrackColorAdvancedOpen(false);
+      setPlayheadColorPickerOpen(false);
+      setPlayheadColorAdvancedOpen(false);
+      setParticleColorPickerOpen(false);
+      setParticleColorAdvancedOpen(false);
+      setMarkerEmojiPickerOpen(false);
+      setMarkerEmojiPickerPos(null);
+      setPresetMenuOpen(false);
+      setColorPickerTrack(null);
+      setColorPickerPos(null);
+      setTrackColorAdvancedOpen(false);
+    };
+
     document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [
+    allTrackColorAdvancedOpen,
+    allTrackColorControlRef,
     allTrackColorPickerOpen,
+    anyPopoverOpen,
+    bgColorControlRef,
+    bgPickerAdvancedOpen,
     bgPickerOpen,
     colorPickerTrack,
-    markerEmojiPickerOpen,
-    particleColorPickerOpen,
-    playheadColorPickerOpen,
-    presetMenuOpen,
-    allTrackColorControlRef,
-    bgColorControlRef,
     markerControlRef,
+    markerEmojiPickerOpen,
     markerEmojiPickerRef,
+    particleColorAdvancedOpen,
     particleColorControlRef,
+    particleColorPickerOpen,
+    playheadColorAdvancedOpen,
     playheadColorControlRef,
+    playheadColorPickerOpen,
     presetControlRef,
+    presetMenuOpen,
     setAllTrackColorAdvancedOpen,
     setAllTrackColorPickerOpen,
     setBgPickerAdvancedOpen,
@@ -143,5 +209,6 @@ export const usePopoverDismiss = ({
     setPlayheadColorPickerOpen,
     setPresetMenuOpen,
     setTrackColorAdvancedOpen,
+    trackColorAdvancedOpen,
   ]);
 };

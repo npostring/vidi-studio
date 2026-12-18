@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { TRACK_COLORS_UI } from '../app/presets';
 import type { MidiData } from '../core/audio/MidiParser';
 import type { MarkerShape, NoteLineStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
-import type { TrackSetting } from '../core/settings/settingsSchema';
 import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
-import { TRACK_COLORS_UI } from '../app/presets';
+import type { TrackSetting } from '../core/settings/settingsSchema';
 
 type TrackListItem = {
   index: number;
@@ -12,6 +12,22 @@ type TrackListItem = {
   color: number;
   markerShape: MarkerShape;
   lineStyle?: PreviewRenderOptions['noteLineStyle'];
+};
+
+const shallowEqualRecord = <V>(
+  a: Record<number, V> | undefined,
+  b: Record<number, V> | undefined,
+): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    const numKey = Number(key);
+    if (a[numKey] !== b[numKey]) return false;
+  }
+  return true;
 };
 
 type UseAppStateSynchronizationArgs = {
@@ -79,36 +95,54 @@ export const useAppStateSynchronization = ({
   const trackList = useMemo<TrackListItem[]>(() => {
     if (!midiData || trackOrder.length === 0) return [];
     return trackOrder.map((i, visualIndex) => {
-      const resolved = getResolvedTrackSetting(i);
+      const resolved = getResolvedTrackSetting(i, visualIndex);
       return {
-      index: i,
-      name: (midiData.trackNames[i]?.trim()) ? midiData.trackNames[i].trim() : `Track ${i + 1}`,
-      color: resolved.color ?? TRACK_COLORS_UI[visualIndex % TRACK_COLORS_UI.length],
-      markerShape: resolved.markerShape ?? defaultMarkerShape,
-      lineStyle: resolved.lineStyle,
-    };
+        index: i,
+        name: midiData.trackNames[i]?.trim() ? midiData.trackNames[i].trim() : `Track ${i + 1}`,
+        color: resolved.color ?? TRACK_COLORS_UI[visualIndex % TRACK_COLORS_UI.length],
+        markerShape: resolved.markerShape ?? defaultMarkerShape,
+        lineStyle: resolved.lineStyle,
+      };
     });
-  }, [defaultMarkerShape, midiData, trackOrder, getResolvedTrackSetting]);
+  }, [defaultMarkerShape, getResolvedTrackSetting, midiData, trackOrder]);
 
   useEffect(() => {
+    // Do not overwrite restored trackColors/etc. with empty objects while no MIDI is loaded (trackOrder is empty)
+    if (trackOrder.length === 0) {
+      setOptions(prev => (
+        prev.defaultMarkerShape === defaultMarkerShape
+          ? prev
+          : { ...prev, defaultMarkerShape }
+      ));
+      return;
+    }
     const { trackOrderMap, colors, markerShapes, lineStyles } = buildResolvedTrackVisualOptions(trackOrder);
-    setOptions(prev => ({
-      ...prev,
-      trackOrder: trackOrderMap,
-      trackColors: colors,
-      trackMarkerShapes: markerShapes,
-      trackLineStyles: lineStyles,
-      defaultMarkerShape,
-    }));
-  }, [trackOrder, defaultMarkerShape, buildResolvedTrackVisualOptions, setOptions]);
+    setOptions(prev => {
+      if (
+        prev.defaultMarkerShape === defaultMarkerShape
+        && shallowEqualRecord(prev.trackOrder, trackOrderMap)
+        && shallowEqualRecord(prev.trackColors, colors)
+        && shallowEqualRecord(prev.trackMarkerShapes, markerShapes)
+        && shallowEqualRecord(prev.trackLineStyles, lineStyles)
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        trackOrder: trackOrderMap,
+        trackColors: colors,
+        trackMarkerShapes: markerShapes,
+        trackLineStyles: lineStyles,
+        defaultMarkerShape,
+      };
+    });
+  }, [buildResolvedTrackVisualOptions, defaultMarkerShape, setOptions, trackOrder]);
 
   useEffect(() => {
+    // Only correct a missing sourceTrack to the first valid track once MIDI is loaded and trackOrder is finalized
+    if (trackOrder.length === 0) return;
     setOptions(prev => {
       const current = prev.cameraReactionSourceTrack;
-      if (trackOrder.length === 0) {
-        if (current === null || current === undefined) return prev;
-        return { ...prev, cameraReactionSourceTrack: null };
-      }
       if (typeof current === 'number' && trackOrder.includes(current)) return prev;
       return { ...prev, cameraReactionSourceTrack: trackOrder[0] };
     });
@@ -125,12 +159,18 @@ export const useAppStateSynchronization = ({
   useEffect(() => {
     optionsRef.current = options;
     introDelayRef.current = options.introDelay;
-    if (rendererRef.current) rendererRef.current.updateOptions(options);
+    rendererRef.current?.updateOptions(options);
     applyPreviewViewport();
-    if (audioDurationRef.current > 0) {
-      setDuration(Math.max(0, audioDurationRef.current + options.introDelay));
+  }, [applyPreviewViewport, introDelayRef, options, optionsRef, rendererRef]);
+
+  useEffect(() => {
+    const audioDur = audioDurationRef.current;
+    const midiDur = midiData?.duration ?? 0;
+    const mediaDur = Math.max(audioDur, midiDur);
+    if (mediaDur > 0) {
+      setDuration(Math.max(0, mediaDur + options.introDelay));
     }
-  }, [applyPreviewViewport, audioDurationRef, introDelayRef, options, optionsRef, rendererRef, setDuration]);
+  }, [audioDurationRef, midiData?.duration, options.introDelay, setDuration]);
 
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying, isPlayingRef]);
   useEffect(() => { repeatModeRef.current = repeatMode; }, [repeatMode, repeatModeRef]);
@@ -138,16 +178,23 @@ export const useAppStateSynchronization = ({
   useEffect(() => { isMutedRef.current = isMuted; }, [isMuted, isMutedRef]);
 
   useEffect(() => {
-    const anySolo = Object.values(soloTracks).some(v => v);
-    if (!anySolo) {
-      setOptions(prev => (prev.mutedTracks === mutedTracks ? prev : { ...prev, mutedTracks }));
-      return;
-    }
+    if (trackOrder.length === 0) return;
+    const anySolo = Object.values(soloTracks).some(Boolean);
     const effective: Record<number, boolean> = {};
-    trackOrder.forEach(trackId => {
-      if (!soloTracks[trackId]) effective[trackId] = true;
-    });
-    setOptions(prev => ({ ...prev, mutedTracks: effective }));
+    if (anySolo) {
+      trackOrder.forEach(trackId => {
+        if (!soloTracks[trackId]) effective[trackId] = true;
+      });
+    } else {
+      Object.entries(mutedTracks).forEach(([id, muted]) => {
+        if (muted) effective[Number(id)] = true;
+      });
+    }
+    setOptions(prev => (
+      shallowEqualRecord(prev.mutedTracks, effective)
+        ? prev
+        : { ...prev, mutedTracks: effective }
+    ));
   }, [mutedTracks, setOptions, soloTracks, trackOrder]);
 
   return { trackList };

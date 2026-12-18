@@ -1,4 +1,4 @@
-import type { ReactNode, MouseEvent } from 'react';
+import { memo, type MouseEvent, type ReactNode } from 'react';
 import type { SettingsTab } from '../core/settings/settingsSchema';
 
 type InspectorPanelProps = {
@@ -11,7 +11,7 @@ type InspectorPanelProps = {
   footer?: ReactNode;
 };
 
-export function InspectorPanel({
+export const InspectorPanel = memo(function InspectorPanel({
   visible,
   width,
   activeTab,
@@ -35,6 +35,8 @@ export function InspectorPanel({
         ] as const).map(([tab, label]) => (
           <button
             key={tab}
+            type="button"
+            aria-pressed={activeTab === tab}
             className={`inspector-tab-btn${activeTab === tab ? ' active' : ''}`}
             onClick={() => onTabChange(tab)}
           >
@@ -48,4 +50,4 @@ export function InspectorPanel({
       {footer}
     </aside>
   );
-}
+});

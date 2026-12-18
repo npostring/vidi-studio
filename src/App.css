@@ -51,12 +51,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Remove browser default white focus/active rings across in-app controls */
-.app-shell :is(button, input, select, textarea):focus,
-.app-shell :is(button, input, select, textarea):focus-visible,
+/* Remove browser default mouse focus/active rings while preserving keyboard :focus-visible */
+.app-shell :is(button, input, select, textarea):focus:not(:focus-visible),
 .app-shell :is(button, input, select, textarea):active {
-  outline: none !important;
-  box-shadow: none !important;
+  outline: none;
+  box-shadow: none;
+}
+
+.app-shell :is(button, input, select, textarea, [role="button"][tabindex="0"]):focus-visible {
+  outline: 2px solid rgba(103, 232, 249, 0.85);
+  outline-offset: 2px;
 }
 
 /* ─── App shell ─────────────────────────────────────────────────────────────── */
@@ -419,6 +423,20 @@ body {
   border-color: rgba(34, 211, 238, 0.32);
   background: rgba(34, 211, 238, 0.14);
   color: var(--text);
+}
+
+.element-name-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .element-name {
@@ -1559,7 +1577,7 @@ body {
 }
 
 .bpm-input {
-  width: 30px;
+  width: 44px;
   height: 18px;
   border: none;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
@@ -2209,7 +2227,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -4137,6 +4155,11 @@ body {
   color: rgba(213, 223, 239, 0.85);
   line-height: 1.8;
   margin-bottom: 0.6rem;
+}
+
+.terms-list {
+  margin: 0 0 0.6rem;
+  padding: 0;
 }
 
 .terms-li {

@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react';
-import type { AspectPreset } from '../core/settings/settingsSchema';
-import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
 import { ASPECT_PRESETS } from '../app/presets';
 import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
+import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
+import type { AspectPreset } from '../core/settings/settingsSchema';
 
 type PreviewLayout = { canvasW: number; canvasH: number; safeW: number; safeH: number };
 type Size = { width: number; height: number };
@@ -53,10 +53,9 @@ export const usePreviewLayout = ({
     }
 
     if (
-      !Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(safeW) || !Number.isFinite(safeH) ||
-      w <= 0 || h <= 0 || safeW <= 0 || safeH <= 0
+      !Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(safeW) || !Number.isFinite(safeH)
+      || w <= 0 || h <= 0 || safeW <= 0 || safeH <= 0
     ) {
-      console.warn('[layout guard] non-finite preview layout detected; falling back to world aspect');
       return {
         canvasW: Math.max(1, WORLD_WIDTH),
         canvasH: Math.max(1, WORLD_HEIGHT),
@@ -73,22 +72,28 @@ export const usePreviewLayout = ({
     const { canvasW: w, canvasH: h, safeW, safeH } = layout;
     const prevLayout = previewLayoutRef.current;
     const layoutStable =
-      !!prevLayout &&
-      Math.abs(prevLayout.canvasW - w) < 2 &&
-      Math.abs(prevLayout.canvasH - h) < 2 &&
-      Math.abs(prevLayout.safeW - safeW) < 2 &&
-      Math.abs(prevLayout.safeH - safeH) < 2;
-    if (layoutStable) return;
+      Boolean(prevLayout)
+      && Math.abs(prevLayout!.canvasW - w) < 2
+      && Math.abs(prevLayout!.canvasH - h) < 2
+      && Math.abs(prevLayout!.safeW - safeW) < 2
+      && Math.abs(prevLayout!.safeH - safeH) < 2;
+    // Ensure setViewportSize is applied right after renderer initialization even if previewLayoutRef settled before the async import finished
+    const rendererNeedsViewportSync = Boolean(
+      rendererRef.current
+      && (Math.abs(viewportSizeRef.current.width - w) >= 1 || Math.abs(viewportSizeRef.current.height - h) >= 1),
+    );
+    if (layoutStable && !rendererNeedsViewportSync) return;
     previewLayoutRef.current = { canvasW: w, canvasH: h, safeW, safeH };
 
-    setPreviewCanvasSize(prev => {
-      if (Math.abs(prev.width - w) < 2 && Math.abs(prev.height - h) < 2) return prev;
-      return { width: w, height: h };
-    });
-    setSafeAreaSize(prev => {
-      if (Math.abs(prev.width - safeW) < 2 && Math.abs(prev.height - safeH) < 2) return prev;
-      return { width: safeW, height: safeH };
-    });
+    if (!layoutStable) {
+      setPreviewCanvasSize(prev => (
+        Math.abs(prev.width - w) < 2 && Math.abs(prev.height - h) < 2 ? prev : { width: w, height: h }
+      ));
+      setSafeAreaSize(prev => (
+        Math.abs(prev.width - safeW) < 2 && Math.abs(prev.height - safeH) < 2 ? prev : { width: safeW, height: safeH }
+      ));
+    }
+
     if (canvasRef.current) {
       canvasRef.current.style.width = `${w}px`;
       canvasRef.current.style.height = `${h}px`;
@@ -97,7 +102,7 @@ export const usePreviewLayout = ({
         canvasRef.current.height = h;
       }
     }
-    if (rendererRef.current && (viewportSizeRef.current.width !== w || viewportSizeRef.current.height !== h)) {
+    if (rendererRef.current && rendererNeedsViewportSync) {
       viewportSizeRef.current = { width: w, height: h };
       rendererRef.current.setViewportSize(w, h);
     }

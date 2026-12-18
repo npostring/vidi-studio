@@ -1,6 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  colorToRgb,
+  hsvToRgb,
+  parseHexColor,
+  rgbToColor,
+  rgbToHsv,
+  toHexValue,
+  type HsvColor,
+  type RgbColor,
+} from '../utils/colorConvert';
 import { clamp } from '../utils/number';
 import { safeReleasePointerCapture, safeSetPointerCapture } from '../utils/pointer';
+import { ColorEditorValueFields } from './color/ColorEditorValueFields';
 
 type AdvancedColorEditorProps = {
   tip: (en: string, ja: string) => string;
@@ -11,67 +22,13 @@ type AdvancedColorEditorProps = {
   valueLabel: string;
 };
 
-type RgbColor = { r: number; g: number; b: number };
-type HsvColor = { h: number; s: number; v: number };
-
-const toHexValue = (color: number) => color.toString(16).padStart(6, '0').slice(-6).toUpperCase();
-
-const parseHexColor = (value: string) => {
-  const normalized = value.trim().replace(/^#/, '');
-  return /^[0-9a-f]{6}$/i.test(normalized) ? Number.parseInt(normalized, 16) : null;
-};
-
-const colorToRgb = (color: number): RgbColor => ({
-  r: (color >> 16) & 0xff,
-  g: (color >> 8) & 0xff,
-  b: color & 0xff,
-});
-
-const rgbToColor = ({ r, g, b }: RgbColor) => (r << 16) | (g << 8) | b;
-
-const rgbToHsv = ({ r, g, b }: RgbColor): HsvColor => {
-  const red = r / 255;
-  const green = g / 255;
-  const blue = b / 255;
-  const max = Math.max(red, green, blue);
-  const min = Math.min(red, green, blue);
-  const delta = max - min;
-  let h = 0;
-
-  if (delta > 0) {
-    if (max === red) h = 60 * (((green - blue) / delta) % 6);
-    else if (max === green) h = 60 * ((blue - red) / delta + 2);
-    else h = 60 * ((red - green) / delta + 4);
-  }
-
+const createEditorSnapshot = (color: number) => {
+  const rgb = colorToRgb(color);
   return {
-    h: h < 0 ? h + 360 : h,
-    s: max === 0 ? 0 : delta / max,
-    v: max,
-  };
-};
-
-const hsvToRgb = ({ h, s, v }: HsvColor): RgbColor => {
-  const hue = ((h % 360) + 360) % 360;
-  const sector = hue / 60;
-  const chroma = v * s;
-  const x = chroma * (1 - Math.abs((sector % 2) - 1));
-  const match = v - chroma;
-  let red = 0;
-  let green = 0;
-  let blue = 0;
-
-  if (sector < 1) [red, green, blue] = [chroma, x, 0];
-  else if (sector < 2) [red, green, blue] = [x, chroma, 0];
-  else if (sector < 3) [red, green, blue] = [0, chroma, x];
-  else if (sector < 4) [red, green, blue] = [0, x, chroma];
-  else if (sector < 5) [red, green, blue] = [x, 0, chroma];
-  else [red, green, blue] = [chroma, 0, x];
-
-  return {
-    r: Math.round((red + match) * 255),
-    g: Math.round((green + match) * 255),
-    b: Math.round((blue + match) * 255),
+    draftColor: color,
+    hexValue: toHexValue(color),
+    hsv: rgbToHsv(rgb),
+    rgbDraft: { r: String(rgb.r), g: String(rgb.g), b: String(rgb.b) },
   };
 };
 
@@ -85,23 +42,15 @@ export function AdvancedColorEditor({
 }: AdvancedColorEditorProps) {
   const svRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
-  const isDraggingSvRef = useRef(false);
-  const isDraggingHueRef = useRef(false);
-  const [editorState, setEditorState] = useState(() => ({
-    sourceColor: currentColor,
-    draftColor: currentColor,
-    hexValue: toHexValue(currentColor),
-    hsv: rgbToHsv(colorToRgb(currentColor)),
-  }));
-  if (!Object.is(editorState.sourceColor, currentColor)) {
-    setEditorState({
-      sourceColor: currentColor,
-      draftColor: currentColor,
-      hexValue: toHexValue(currentColor),
-      hsv: rgbToHsv(colorToRgb(currentColor)),
-    });
-  }
-  const { draftColor, hexValue, hsv } = editorState;
+  const svPointerIdRef = useRef<number | null>(null);
+  const huePointerIdRef = useRef<number | null>(null);
+  const [editorState, setEditorState] = useState(() => createEditorSnapshot(currentColor));
+
+  useEffect(() => {
+    setEditorState(createEditorSnapshot(currentColor));
+  }, [currentColor]);
+
+  const { draftColor, hexValue, hsv, rgbDraft } = editorState;
   const rgb = colorToRgb(draftColor);
 
   const applyHsv = (next: HsvColor) => {
@@ -110,17 +59,17 @@ export function AdvancedColorEditor({
       s: clamp(Number.isFinite(next.s) ? next.s : hsv.s, 0, 1),
       v: clamp(Number.isFinite(next.v) ? next.v : hsv.v, 0, 1),
     };
-    const color = rgbToColor(hsvToRgb(normalized));
+    const nextRgb = hsvToRgb(normalized);
+    const color = rgbToColor(nextRgb);
     setEditorState({
-      sourceColor: currentColor,
       draftColor: color,
       hsv: normalized,
       hexValue: toHexValue(color),
+      rgbDraft: { r: String(nextRgb.r), g: String(nextRgb.g), b: String(nextRgb.b) },
     });
   };
 
-  const applyRgb = (next: RgbColor) => {
-    if (!Number.isFinite(next.r) || !Number.isFinite(next.g) || !Number.isFinite(next.b)) return;
+  const applyRgb = (next: RgbColor, customDraft?: { r: string; g: string; b: string }) => {
     const normalized = {
       r: clamp(Math.round(next.r), 0, 255),
       g: clamp(Math.round(next.g), 0, 255),
@@ -128,10 +77,14 @@ export function AdvancedColorEditor({
     };
     const color = rgbToColor(normalized);
     setEditorState({
-      sourceColor: currentColor,
       draftColor: color,
       hsv: rgbToHsv(normalized),
       hexValue: toHexValue(color),
+      rgbDraft: customDraft ?? {
+        r: String(normalized.r),
+        g: String(normalized.g),
+        b: String(normalized.b),
+      },
     });
   };
 
@@ -148,10 +101,7 @@ export function AdvancedColorEditor({
   const updateHue = (clientY: number) => {
     const rect = hueRef.current?.getBoundingClientRect();
     if (!rect || rect.height <= 0) return;
-    applyHsv({
-      ...hsv,
-      h: clamp(((clientY - rect.top) / rect.height) * 360, 0, 360),
-    });
+    applyHsv({ ...hsv, h: clamp(((clientY - rect.top) / rect.height) * 360, 0, 360) });
   };
 
   const commitHexValue = (value: string) => {
@@ -160,21 +110,39 @@ export function AdvancedColorEditor({
       setEditorState(prev => ({ ...prev, hexValue: toHexValue(prev.draftColor) }));
       return;
     }
-    setEditorState({
-      sourceColor: currentColor,
-      draftColor: color,
-      hexValue: toHexValue(color),
-      hsv: rgbToHsv(colorToRgb(color)),
-    });
+    setEditorState(createEditorSnapshot(color));
+  };
+
+  const handleHexInputChange = (rawText: string) => {
+    const next = rawText.replace(/[^#0-9a-f]/gi, '').slice(0, 7).toUpperCase();
+    const bare = next.replace(/^#/, '');
+    setEditorState(prev => ({ ...prev, hexValue: bare }));
+    if (bare.length === 6) commitHexValue(next);
+  };
+
+  const handleRgbChange = (channel: 'r' | 'g' | 'b', rawText: string) => {
+    const cleaned = rawText.replace(/[^0-9]/g, '').slice(0, 3);
+    const nextDraft = { ...rgbDraft, [channel]: cleaned };
+    if (cleaned === '') {
+      // Preserve an empty draft while clearing input instead of immediately coercing to 0 for smoother re-entry
+      setEditorState(prev => ({ ...prev, rgbDraft: nextDraft }));
+      return;
+    }
+    const parsed = clamp(Number.parseInt(cleaned, 10), 0, 255);
+    applyRgb({ ...rgb, [channel]: parsed }, { ...nextDraft, [channel]: String(parsed) });
+  };
+
+  const commitRgbChannel = (channel: 'r' | 'g' | 'b') => {
+    if (rgbDraft[channel] === '') {
+      setEditorState(prev => ({
+        ...prev,
+        rgbDraft: { ...prev.rgbDraft, [channel]: String(colorToRgb(prev.draftColor)[channel]) },
+      }));
+    }
   };
 
   const handleCancel = () => {
-    setEditorState({
-      sourceColor: currentColor,
-      draftColor: currentColor,
-      hexValue: toHexValue(currentColor),
-      hsv: rgbToHsv(colorToRgb(currentColor)),
-    });
+    setEditorState(createEditorSnapshot(currentColor));
     onClose?.();
   };
 
@@ -183,15 +151,43 @@ export function AdvancedColorEditor({
     onClose?.();
   };
 
+  const handleSvKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 0.1 : 0.02;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      applyHsv({ ...hsv, s: hsv.s - step });
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      applyHsv({ ...hsv, s: hsv.s + step });
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      applyHsv({ ...hsv, v: hsv.v + step });
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      applyHsv({ ...hsv, v: hsv.v - step });
+    }
+  };
+
   const handleHueKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(event.key)) return;
     event.preventDefault();
-    const direction = event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : -1;
-    applyHsv({ ...hsv, h: hsv.h + direction * 5 });
+    const step = event.shiftKey ? 15 : 5;
+    // The hue bar runs top-to-bottom (0 -> 360), so map ArrowUp to (-) and ArrowDown to (+) to match visual direction
+    const direction = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+    applyHsv({ ...hsv, h: hsv.h + direction * step });
   };
 
   return (
-    <div className="color-popup-advanced">
+    <div
+      className="color-popup-advanced advanced-color-editor"
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          handleCancel();
+        }
+      }}
+    >
       <div className="color-editor-layout">
         <div className="color-editor-picker">
           <div
@@ -204,32 +200,32 @@ export function AdvancedColorEditor({
             aria-valuemax={100}
             aria-valuenow={Math.round(hsv.s * 100)}
             tabIndex={0}
+            onKeyDown={handleSvKeyDown}
             onPointerDown={event => {
-              isDraggingSvRef.current = true;
+              if (event.button !== 0) return;
+              event.preventDefault();
+              svPointerIdRef.current = event.pointerId;
               safeSetPointerCapture(event.currentTarget, event.pointerId);
               updateSaturationValue(event.clientX, event.clientY);
             }}
             onPointerMove={event => {
-              if (isDraggingSvRef.current || event.buttons > 0) {
+              if (svPointerIdRef.current === event.pointerId) {
                 updateSaturationValue(event.clientX, event.clientY);
               }
             }}
             onPointerUp={event => {
-              isDraggingSvRef.current = false;
+              if (svPointerIdRef.current !== event.pointerId) return;
+              svPointerIdRef.current = null;
               safeReleasePointerCapture(event.currentTarget, event.pointerId);
             }}
             onPointerCancel={event => {
-              isDraggingSvRef.current = false;
+              if (svPointerIdRef.current !== event.pointerId) return;
+              svPointerIdRef.current = null;
               safeReleasePointerCapture(event.currentTarget, event.pointerId);
             }}
-            onLostPointerCapture={() => {
-              isDraggingSvRef.current = false;
-            }}
+            onLostPointerCapture={() => { svPointerIdRef.current = null; }}
           >
-            <span
-              className="color-editor-sv-thumb"
-              style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
-            />
+            <span className="color-editor-sv-thumb" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }} />
           </div>
           <div
             ref={hueRef}
@@ -242,72 +238,49 @@ export function AdvancedColorEditor({
             tabIndex={0}
             onKeyDown={handleHueKeyDown}
             onPointerDown={event => {
-              isDraggingHueRef.current = true;
+              if (event.button !== 0) return;
+              event.preventDefault();
+              huePointerIdRef.current = event.pointerId;
               safeSetPointerCapture(event.currentTarget, event.pointerId);
               updateHue(event.clientY);
             }}
             onPointerMove={event => {
-              if (isDraggingHueRef.current || event.buttons > 0) {
-                updateHue(event.clientY);
-              }
+              if (huePointerIdRef.current === event.pointerId) updateHue(event.clientY);
             }}
             onPointerUp={event => {
-              isDraggingHueRef.current = false;
+              if (huePointerIdRef.current !== event.pointerId) return;
+              huePointerIdRef.current = null;
               safeReleasePointerCapture(event.currentTarget, event.pointerId);
             }}
             onPointerCancel={event => {
-              isDraggingHueRef.current = false;
+              if (huePointerIdRef.current !== event.pointerId) return;
+              huePointerIdRef.current = null;
               safeReleasePointerCapture(event.currentTarget, event.pointerId);
             }}
-            onLostPointerCapture={() => {
-              isDraggingHueRef.current = false;
-            }}
+            onLostPointerCapture={() => { huePointerIdRef.current = null; }}
           >
             <span className="color-editor-hue-thumb" style={{ top: `${(hsv.h / 360) * 100}%` }} />
           </div>
         </div>
-        <div className="color-editor-values">
-          <label className="color-editor-hex">
-            <span>{valueLabel}</span>
-            <input
-              type="text"
-              inputMode="text"
-              spellCheck={false}
-              maxLength={7}
-              value={`#${hexValue}`}
-              onChange={event => {
-                const next = event.currentTarget.value.replace(/[^#0-9a-f]/gi, '').slice(0, 7).toUpperCase();
-                setEditorState(prev => ({ ...prev, hexValue: next.replace(/^#/, '') }));
-                if (next.replace(/^#/, '').length === 6) commitHexValue(next);
-              }}
-              onBlur={event => commitHexValue(event.currentTarget.value)}
-              onKeyDown={event => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  commitHexValue(event.currentTarget.value);
-                }
-              }}
-              aria-label={tip(valueLabel, '16進数カラーコード')}
-            />
-          </label>
-          {(['r', 'g', 'b'] as const).map(channel => (
-            <label className="color-editor-number" key={channel}>
-              <span>{channel.toUpperCase()}</span>
-              <input
-                type="number"
-                min={0}
-                max={255}
-                value={rgb[channel]}
-                onChange={event => applyRgb({ ...rgb, [channel]: Number(event.currentTarget.value) })}
-                aria-label={tip(`${colorLabel} ${channel.toUpperCase()}`, `${channel.toUpperCase()}値`)}
-              />
-            </label>
-          ))}
-        </div>
+        <ColorEditorValueFields
+          tip={tip}
+          colorLabel={colorLabel}
+          valueLabel={valueLabel}
+          hexValue={hexValue}
+          rgbDraft={rgbDraft}
+          onHexInputChange={handleHexInputChange}
+          onHexCommit={commitHexValue}
+          onRgbChange={handleRgbChange}
+          onRgbCommit={commitRgbChannel}
+        />
       </div>
       <div className="color-editor-actions">
-        <button type="button" className="color-editor-action color-editor-action--confirm" onClick={handleConfirm}>OK</button>
-        <button type="button" className="color-editor-action color-editor-action--cancel" onClick={handleCancel}>キャンセル</button>
+        <button type="button" className="color-editor-action color-editor-action--confirm" onClick={handleConfirm}>
+          {tip('OK', 'OK')}
+        </button>
+        <button type="button" className="color-editor-action color-editor-action--cancel" onClick={handleCancel}>
+          {tip('Cancel', 'キャンセル')}
+        </button>
       </div>
     </div>
   );

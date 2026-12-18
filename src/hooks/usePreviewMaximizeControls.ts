@@ -3,12 +3,14 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 type UsePreviewMaximizeControlsArgs = {
   isPreviewMaximized: boolean;
+  hasBlockingOverlay?: boolean;
   setIsPreviewMaximized: Dispatch<SetStateAction<boolean>>;
   previewClickTimerRef: MutableRefObject<number | null>;
 };
 
 export const usePreviewMaximizeControls = ({
   isPreviewMaximized,
+  hasBlockingOverlay = false,
   setIsPreviewMaximized,
   previewClickTimerRef,
 }: UsePreviewMaximizeControlsArgs) => {
@@ -24,15 +26,15 @@ export const usePreviewMaximizeControls = ({
   }, [previewClickTimerRef]);
 
   useEffect(() => {
-    if (!isPreviewMaximized) return;
+    if (!isPreviewMaximized || hasBlockingOverlay) return;
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         setIsPreviewMaximized(false);
       }
     };
     document.addEventListener('keydown', onEsc);
     return () => document.removeEventListener('keydown', onEsc);
-  }, [isPreviewMaximized, setIsPreviewMaximized]);
+  }, [hasBlockingOverlay, isPreviewMaximized, setIsPreviewMaximized]);
 
   return {
     togglePreviewMaximize,

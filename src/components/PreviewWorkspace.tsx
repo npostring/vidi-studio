@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { MidiData } from '../core/audio/MidiParser';
-import { PlaybackPanel } from './PlaybackPanel';
 import { PlaybackControls } from './PlaybackControls';
+import { PlaybackPanel } from './PlaybackPanel';
+import {
+  PreviewStageOverlays,
+  type PlayHint,
+  type SeekHint,
+  type UploadToast,
+  type VolumeHint,
+} from './preview/PreviewStageOverlays';
 
-type SeekHint = { dir: 'fwd' | 'bwd'; amount: number; key: number } | null;
-type PlayHint = { playing: boolean; key: number } | null;
-type VolumeHint = { percent: number; key: number } | null;
-type UploadToast = { message: string; key: number } | null;
-
-const formatExportEta = (seconds: number) => {
-  const totalSeconds = Math.max(1, Math.ceil(seconds));
-  const minutes = Math.floor(totalSeconds / 60);
-  return `${minutes}:${String(totalSeconds % 60).padStart(2, '0')}`;
-};
+type ResetClickHandler = (
+  reset: () => void,
+) => (e: React.MouseEvent<HTMLElement> | React.PointerEvent<HTMLElement>) => void;
 
 type PreviewWorkspaceProps = {
   previewFileDropActive: boolean;
@@ -45,7 +45,7 @@ type PreviewWorkspaceProps = {
   verticalVisibleRatio: number;
   handleVerticalZoom: (v: number) => void;
   pitchSlider: number;
-  resetOnCtrlClick: (reset: () => void) => React.MouseEventHandler<HTMLElement>;
+  resetOnCtrlClick: ResetClickHandler;
   isPreviewMaximized: boolean;
   playbackControls: {
     playbackSeekRef: MutableRefObject<HTMLDivElement | null>;
@@ -76,13 +76,13 @@ type PreviewWorkspaceProps = {
     midiData: MidiData | null;
     liveBpm: number;
     sourceBpm: number;
-    applyBpmOverride: (value: number) => void;
+    applyBpmOverride: (value: number | null) => void;
     bpmOverrideDisabled: boolean;
     togglePreviewMaximize: () => void;
   };
 };
 
-export function PreviewWorkspace({
+export const PreviewWorkspace = memo(function PreviewWorkspace({
   previewFileDropActive,
   previewRef,
   handlePreviewClick,
@@ -116,35 +116,32 @@ export function PreviewWorkspace({
   isPreviewMaximized,
   playbackControls,
 }: PreviewWorkspaceProps) {
-  const [exportSession, setExportSession] = useState({ active: isExporting, id: 0 });
-  if (exportSession.active !== isExporting) {
-    setExportSession(prev => ({ active: isExporting, id: isExporting ? prev.id + 1 : prev.id }));
-  }
-  const [etaState, setEtaState] = useState<{ sessionId: number; seconds: number } | null>(null);
-  const exportStartedAtRef = useRef<number | null>(null);
-  const exportEtaSeconds = isExporting && progress > 0.05 && etaState !== null && etaState.sessionId === exportSession.id
-    ? etaState.seconds
-    : null;
+  const [isVerticalZoomDragging, setIsVerticalZoomDragging] = useState(false);
 
+  // Ensure anchor lock is released even if the pointer is released outside the slider
   useEffect(() => {
-    if (!isExporting || progress <= 0.05) {
-      exportStartedAtRef.current = null;
-      return;
-    }
-    const now = performance.now();
-    const startedAt = exportStartedAtRef.current ?? now;
-    exportStartedAtRef.current = startedAt;
-    const completed = (progress - 0.05) / 0.95;
-    const elapsed = now - startedAt;
-    // Wait at least 500ms before computing ETA to avoid showing a misleading 0:01 right at export start
-    if (completed <= 0.01 || elapsed < 500) return;
-    const nextEta = (elapsed / completed / 1000) * (1 - completed);
-    const sessionId = exportSession.id;
-    const rafId = window.requestAnimationFrame(() => {
-      setEtaState({ sessionId, seconds: nextEta });
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [exportSession.id, isExporting, progress]);
+    if (!isVerticalZoomDragging) return;
+    const finish = () => {
+      setIsVerticalZoomDragging(false);
+      endVerticalZoomSliderEdit();
+    };
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    window.addEventListener('blur', finish);
+    return () => {
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      window.removeEventListener('blur', finish);
+    };
+  }, [endVerticalZoomSliderEdit, isVerticalZoomDragging]);
+
+  const handleVerticalSliderPointerDown = (e: React.PointerEvent<HTMLInputElement>) => {
+    const resetHandler = resetOnCtrlClick(() => handleVerticalZoom(0.5));
+    resetHandler(e);
+    if (e.defaultPrevented) return;
+    setIsVerticalZoomDragging(true);
+    startVerticalZoomSliderEdit();
+  };
 
   return (
     <div className="preview-stage">
@@ -170,65 +167,15 @@ export function PreviewWorkspace({
               <div className="preview-crop-overlay" style={{ left: `${cropPadX}px`, top: `${cropPadY}px`, width: `${safeAreaSize.width}px`, height: `${safeAreaSize.height}px` }} />
             </div>
           </div>
-          {playHint && (
-            <div key={playHint.key} className="play-hint">
-              {playHint.playing
-                ? <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21" /></svg>
-                : <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>}
-            </div>
-          )}
-          {seekHint && (
-            <div key={seekHint.key} className={`seek-hint seek-hint--${seekHint.dir}`}>
-              {seekHint.dir === 'bwd'
-                ? <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="11,5 4,12 11,19" /><polygon points="20,5 13,12 20,19" /></svg>
-                : <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="4,5 11,12 4,19" /><polygon points="13,5 20,12 13,19" /></svg>}
-              <span>{seekHint.amount}s</span>
-            </div>
-          )}
-          {volumeHint && (
-            <div key={volumeHint.key} className="volume-hint">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
-              </svg>
-              <span>{volumeHint.percent}%</span>
-            </div>
-          )}
-          {uploadToast && <div key={uploadToast.key} className="upload-toast">{uploadToast.message}</div>}
-          {isExporting && (
-            <div className="overlay">
-              <div className="export-ui-v-container">
-                {/* Ring Progress */}
-                <div className="export-ring-wrap">
-                  <svg className="export-ring-svg" viewBox="0 0 100 100">
-                    <circle className="export-ring-bg" cx="50" cy="50" r="45" />
-                    <circle 
-                      className="export-ring-fill" 
-                      cx="50" cy="50" r="45" 
-                      style={{ 
-                        strokeDashoffset: 283 * (1 - progress) 
-                      }} 
-                    />
-                  </svg>
-                  <div className="export-ring-percent">
-                    {Math.round(progress * 100)}%
-                  </div>
-                </div>
-
-                <p className="export-eta-text">
-                  {exportEtaSeconds === null ? '--:-- Remaining' : `${formatExportEta(exportEtaSeconds)} Remaining`}
-                </p>
-
-                {/* Cancel Button */}
-                <button 
-                  className="export-cancel-btn-outline" 
-                  onClick={(e) => { e.stopPropagation(); onCancelExport(); }}
-                >
-                  CANCEL
-                </button>
-              </div>
-            </div>
-          )}
+          <PreviewStageOverlays
+            playHint={playHint}
+            seekHint={seekHint}
+            volumeHint={volumeHint}
+            uploadToast={uploadToast}
+            isExporting={isExporting}
+            progress={progress}
+            onCancelExport={onCancelExport}
+          />
         </div>
         <div className="timeline-v-controls">
           <div
@@ -241,7 +188,13 @@ export function PreviewWorkspace({
             <div className="timeline-vrange-window" style={{ top: `${verticalTopPct * 100}%`, height: `${verticalVisibleRatio * 100}%` }} />
           </div>
           <div className="timeline-vzoom">
-            <button className="timeline-zoom-btn" title={tip('Zoom out vertically', '縦方向に縮小します')} aria-label={tip('Zoom out vertically', '縦方向に縮小')} onClick={() => handleVerticalZoom(pitchSlider + 0.05)}>−</button>
+            <button
+              type="button"
+              className="timeline-zoom-btn"
+              title={tip('Zoom out vertically', '縦方向に縮小します')}
+              aria-label={tip('Zoom out vertically', '縦方向に縮小')}
+              onClick={() => handleVerticalZoom(pitchSlider + 0.05)}
+            >−</button>
             <div className="timeline-vzoom-slider-wrap">
               <input
                 className="timeline-zoom-slider timeline-zoom-slider--v"
@@ -253,14 +206,20 @@ export function PreviewWorkspace({
                 title={tip('Vertical zoom bar (Ctrl + Shift + Wheel)', '縦方向の拡大縮小バー (Ctrl + Shift + Wheel)')}
                 aria-label={tip('Vertical zoom bar (Ctrl + Shift + Wheel)', '縦方向の拡大縮小バー (Ctrl + Shift + Wheel)')}
                 onChange={e => handleVerticalZoom(parseFloat(e.target.value))}
-                onPointerDown={startVerticalZoomSliderEdit}
-                onPointerUp={endVerticalZoomSliderEdit}
-                onPointerCancel={endVerticalZoomSliderEdit}
-                onBlur={endVerticalZoomSliderEdit}
-                onClick={resetOnCtrlClick(() => handleVerticalZoom(0.5))}
+                onPointerDown={handleVerticalSliderPointerDown}
+                onBlur={() => {
+                  setIsVerticalZoomDragging(false);
+                  endVerticalZoomSliderEdit();
+                }}
               />
             </div>
-            <button className="timeline-zoom-btn" title={tip('Zoom in vertically', '縦方向に拡大します')} aria-label={tip('Zoom in vertically', '縦方向に拡大')} onClick={() => handleVerticalZoom(pitchSlider - 0.05)}>+</button>
+            <button
+              type="button"
+              className="timeline-zoom-btn"
+              title={tip('Zoom in vertically', '縦方向に拡大します')}
+              aria-label={tip('Zoom in vertically', '縦方向に拡大')}
+              onClick={() => handleVerticalZoom(pitchSlider - 0.05)}
+            >+</button>
           </div>
         </div>
       </div>
@@ -303,4 +262,4 @@ export function PreviewWorkspace({
       </PlaybackPanel>
     </div>
   );
-}
+});

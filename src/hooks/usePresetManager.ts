@@ -127,27 +127,30 @@ export const usePresetManager = ({
       ...PRESET_RESET_OPTIONS,
       ...def.options,
       defaultMarkerShape: presetMarker,
-      trackColors: {
-        ...(prev.trackColors ?? {}),
-        ...nextTrackColors,
-      },
-      trackMarkerShapes: {
-        ...(prev.trackMarkerShapes ?? {}),
-        ...nextTrackMarkers,
-      },
+      trackColors: trackOrder.length > 0
+        ? { ...(prev.trackColors ?? {}), ...nextTrackColors }
+        : {},
+      trackMarkerShapes: trackOrder.length > 0
+        ? { ...(prev.trackMarkerShapes ?? {}), ...nextTrackMarkers }
+        : {},
     }));
-    if ((def.palette || def.trackColorSet || def.markerShape) && trackOrder.length > 0) {
-      setTrackSettings(prev => {
-        const next: Record<number, TrackSetting> = { ...prev };
-        trackOrder.forEach((id, idx) => {
-          next[id] = {
-            ...prev[id],
-            color: palette[idx % palette.length],
-            markerShape: def.markerShape ?? (prev[id]?.markerShape ?? defaultMarkerShape),
-          };
+    if (def.palette || def.trackColorSet || def.markerShape) {
+      if (trackOrder.length > 0) {
+        setTrackSettings(prev => {
+          const next: Record<number, TrackSetting> = { ...prev };
+          trackOrder.forEach((id, idx) => {
+            next[id] = {
+              ...prev[id],
+              color: palette[idx % palette.length],
+              markerShape: def.markerShape ?? (prev[id]?.markerShape ?? defaultMarkerShape),
+            };
+          });
+          return next;
         });
-        return next;
-      });
+      } else {
+        // Clear leftover per-track colors from prior sessions when switching presets before MIDI load so the new palette applies cleanly
+        setTrackSettings({});
+      }
     }
     setStatusMessage(presetStatusLabel(uiLang === 'ja' ? def.labelJa : def.label));
   }, [

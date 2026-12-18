@@ -123,7 +123,11 @@ export const ensureGoogleFontStylesheet = (families: Array<string | undefined>) 
     link.rel = 'stylesheet';
     link.crossOrigin = 'anonymous';
     const load = new Promise<void>((resolve, reject) => {
+      const timeoutId = window.setTimeout(() => {
+        handleError();
+      }, 4000);
       const finish = () => {
+        window.clearTimeout(timeoutId);
         link.removeEventListener('load', handleLoad);
         link.removeEventListener('error', handleError);
       };

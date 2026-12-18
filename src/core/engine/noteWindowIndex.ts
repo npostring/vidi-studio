@@ -1,3 +1,5 @@
+import { SCROLL_PIXELS_PER_SECOND } from './renderMath';
+
 type TimedNote = {
   time: number;
   duration: number;
@@ -31,14 +33,26 @@ const upperBound = (arr: number[], target: number) => {
   return lo;
 };
 
-export const buildNoteIndex = <T extends TimedNote>(notes: T[]): NoteWindowIndex<T> => {
+const ensureSortedNotes = <T extends TimedNote>(notes: T[]): T[] => {
+  for (let i = 1; i < notes.length; i++) {
+    if (notes[i].time < notes[i - 1].time) {
+      return [...notes].sort((a, b) => a.time - b.time);
+    }
+  }
+  return notes;
+};
+
+export const buildNoteIndex = <T extends TimedNote>(rawNotes: T[]): NoteWindowIndex<T> => {
+  const notes = ensureSortedNotes(rawNotes);
   const startTimes = new Array<number>(notes.length);
   const prefixMaxEnd = new Array<number>(notes.length);
   let maxEnd = -Infinity;
   for (let i = 0; i < notes.length; i++) {
     const n = notes[i];
-    startTimes[i] = n.time;
-    const end = n.time + n.duration;
+    const safeTime = Number.isFinite(n.time) ? n.time : 0;
+    const safeDuration = Number.isFinite(n.duration) ? Math.max(0, n.duration) : 0;
+    startTimes[i] = safeTime;
+    const end = safeTime + safeDuration;
     if (end > maxEnd) maxEnd = end;
     prefixMaxEnd[i] = maxEnd;
   }
@@ -50,11 +64,14 @@ export const getActiveRange = <T extends TimedNote>(
   time: number,
 ) => {
   const { notes, startTimes, prefixMaxEnd } = index;
-  if (notes.length === 0) return { start: 0, end: 0 };
+  if (notes.length === 0 || !Number.isFinite(time)) return { start: 0, end: 0 };
   const start = lowerBound(prefixMaxEnd, time);
   const end = upperBound(startTimes, time);
   return { start, end: Math.max(start, end) };
 };
+
+// Even at max perspectiveAmount (1.0 => internal 2.0), scrollScale has a lower bound of 1 - 2 * 0.45 = 0.1
+const MIN_PERSPECTIVE_SCROLL_SCALE = 0.1;
 
 export const getVisibleRange = <T extends TimedNote>(
   index: NoteWindowIndex<T>,
@@ -62,19 +79,30 @@ export const getVisibleRange = <T extends TimedNote>(
   windowSec: number,
   scrollSpeed: number,
   width: number,
-  paddingSec = 0.4
+  paddingSec = 0.4,
+  noteReactionPosition = 0.5,
 ) => {
-  const safeScroll = Math.max(0.001, scrollSpeed);
-  const conservativeWindow = Math.max(windowSec, (width / Math.max(0.1, 270 * safeScroll * 0.08)) + 4);
-  const half = conservativeWindow / 2;
-  const minTime = time - half - paddingSec;
-  const maxTime = time + half + paddingSec;
   const { notes, startTimes, prefixMaxEnd } = index;
-  if (notes.length === 0) return { start: 0, end: 0 };
+  if (notes.length === 0 || !Number.isFinite(time)) return { start: 0, end: 0 };
+
+  const safeScroll = Number.isFinite(scrollSpeed) ? Math.max(0.001, scrollSpeed) : 1;
+  const safeWidth = Number.isFinite(width) ? Math.max(1, width) : 1280;
+  const safeReaction = Number.isFinite(noteReactionPosition)
+    ? Math.max(0, Math.min(1, noteReactionPosition))
+    : 0.5;
+  const safePadding = Number.isFinite(paddingSec) ? Math.max(0, paddingSec) : 0.4;
+
+  // Compute left/right edge lead/trail durations independently using the slowest far-depth track speed under perspective
+  const minTrackPixelsPerSec = Math.max(0.1, SCROLL_PIXELS_PER_SECOND * safeScroll * MIN_PERSPECTIVE_SCROLL_SCALE);
+  const halfFallback = Number.isFinite(windowSec) ? Math.max(0, windowSec) * 0.5 : 0;
+  const leftSpanSec = Math.max(halfFallback, (safeWidth * safeReaction) / minTrackPixelsPerSec + 1);
+  const rightSpanSec = Math.max(halfFallback, (safeWidth * (1 - safeReaction)) / minTrackPixelsPerSec + 1);
+
+  const minTime = time - leftSpanSec - safePadding;
+  const maxTime = time + rightSpanSec + safePadding;
 
   // Because prefixMaxEnd is monotonically non-decreasing, the earliest long note extending past minTime can be found in O(log N)
   const start = lowerBound(prefixMaxEnd, minTime);
   const end = upperBound(startTimes, maxTime);
   return { start, end: Math.max(start, end) };
 };
-

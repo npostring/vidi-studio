@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../utils/number';
 import { readStorageString, writeStorageJson } from '../utils/storage';
 
+const PERSIST_DEBOUNCE_MS = 250;
+
 type UseAppPersistenceArgs<TSettings> = {
   settingsStorageKey: string;
   volumeStorageKey: string;
@@ -25,6 +27,13 @@ export const useAppPersistence = <TSettings>({
 }: UseAppPersistenceArgs<TSettings>) => {
   const hasLoadedPrefsRef = useRef(false);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [didRestoreSettings, setDidRestoreSettings] = useState(false);
+  const latestSerializeRef = useRef(serializeCurrentSettings);
+  const pendingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    latestSerializeRef.current = serializeCurrentSettings;
+  }, [serializeCurrentSettings]);
 
   useEffect(() => {
     if (hasLoadedPrefsRef.current) return;
@@ -39,8 +48,11 @@ export const useAppPersistence = <TSettings>({
         } catch (err) {
           console.warn('Failed to restore saved settings:', err);
         }
+      } else {
+        // Treat first launch (no saved data yet) as a normal clean state
+        restoredSettings = true;
       }
-      if (!restoredSettings) {
+      if (!raw) {
         const savedVolume = Number.parseFloat(readStorageString(volumeStorageKey) ?? '');
         if (Number.isFinite(savedVolume)) setVolume(clamp(savedVolume, 0, 1));
         const savedMuted = readStorageString(muteStorageKey);
@@ -49,6 +61,7 @@ export const useAppPersistence = <TSettings>({
     } catch (err) {
       console.warn('Failed to restore settings from localStorage:', err);
     } finally {
+      setDidRestoreSettings(restoredSettings);
       setIsHydrated(true);
     }
   }, [
@@ -61,10 +74,37 @@ export const useAppPersistence = <TSettings>({
     volumeStorageKey,
   ]);
 
+  // Debounce writes to avoid synchronous JSON.stringify on every frame while dragging sliders, and flush immediately on tab close
   useEffect(() => {
     if (!isHydrated) return;
-    writeStorageJson(settingsStorageKey, serializeCurrentSettings());
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+    }
+    pendingTimerRef.current = window.setTimeout(() => {
+      pendingTimerRef.current = null;
+      writeStorageJson(settingsStorageKey, latestSerializeRef.current());
+    }, PERSIST_DEBOUNCE_MS);
+
+    return () => {
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+    };
   }, [isHydrated, serializeCurrentSettings, settingsStorageKey]);
 
-  return { isHydrated };
+  useEffect(() => {
+    if (!isHydrated) return;
+    const flushNow = () => {
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+      writeStorageJson(settingsStorageKey, latestSerializeRef.current());
+    };
+    window.addEventListener('pagehide', flushNow);
+    return () => window.removeEventListener('pagehide', flushNow);
+  }, [isHydrated, settingsStorageKey]);
+
+  return { isHydrated, didRestoreSettings };
 };

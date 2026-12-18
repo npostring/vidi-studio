@@ -1,4 +1,4 @@
-import type { NoteLineStyle, PreviewRenderOptions, MarkerShape } from '../engine/renderOptions';
+import type { MarkerShape, NoteLineStyle, PreviewRenderOptions } from '../engine/renderOptions';
 
 export type SettingsTab = 'style' | 'fx' | 'project';
 export type AspectPreset = '16:9' | '4:3' | '1:1' | '9:16';
@@ -31,6 +31,8 @@ export type PersistedSettingsV4 = {
   exportFormat?: ExportFormat;
   trackColorSource?: TrackColorSource;
   trackColorSet?: number[];
+  audioFadeEnabled?: boolean;
+  audioFadeDuration?: number;
 };
 
 export type LegacyPersistedSettings = {
@@ -52,6 +54,8 @@ export type LegacyPersistedSettings = {
   exportFormat?: ExportFormat;
   trackColorSource?: TrackColorSource;
   trackColorSet?: number[];
+  audioFadeEnabled?: boolean;
+  audioFadeDuration?: number;
 };
 
 export type AnyPersistedSettings = PersistedSettingsV4 | LegacyPersistedSettings;

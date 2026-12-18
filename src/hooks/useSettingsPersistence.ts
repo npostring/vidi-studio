@@ -1,13 +1,11 @@
 import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { createDefaultPreviewOptions, DEFAULT_VOLUME, MUTE_STORAGE_KEY, VOLUME_STORAGE_KEY } from '../app/appConstants';
-import { DEFAULT_TRACK_COLOR_SET, EXPORT_BITRATE_PRESETS, TRACK_COLORS_UI } from '../app/presets';
+import { DEFAULT_TRACK_COLOR_SET, EXPORT_BITRATE_PRESETS, PRESET_DEFS, PRESET_ORDER, TRACK_COLORS_UI, type PresetKey } from '../app/presets';
 import { scrollSpeedFromSlider, sliderFromScrollSpeed } from '../app/previewMath';
 import { PREVIEW_BASE_ASPECT, WORLD_HEIGHT, WORLD_WIDTH } from '../core/config/defaults';
-import { useAppPersistence } from './useAppPersistence';
-import { buildPersistedSettingsV4, migratePersistedSettings } from '../core/settings/migrateSettings';
-import { clamp } from '../utils/number';
 import type { MarkerShape, PreviewRenderOptions } from '../core/engine/renderOptions';
+import { buildPersistedSettingsV4, migratePersistedSettings } from '../core/settings/migrateSettings';
 import {
   SETTINGS_STORAGE_KEY,
   type AspectPreset,
@@ -19,6 +17,19 @@ import {
   type TrackColorSource,
   type TrackSetting,
 } from '../core/settings/settingsSchema';
+import { clamp } from '../utils/number';
+import { readStorageString, removeStorageKey } from '../utils/storage';
+import { useAppPersistence } from './useAppPersistence';
+
+const ACTIVE_PRESET_STORAGE_KEY = 'vidi.active-preset.v1';
+
+const resolveSavedBuiltInPalette = (): number[] => {
+  const activeKey = readStorageString(ACTIVE_PRESET_STORAGE_KEY);
+  if (activeKey && PRESET_ORDER.includes(activeKey as PresetKey)) {
+    return PRESET_DEFS[activeKey as PresetKey]?.palette ?? TRACK_COLORS_UI;
+  }
+  return TRACK_COLORS_UI;
+};
 
 type UseSettingsPersistenceArgs = {
   options: PreviewRenderOptions;
@@ -37,6 +48,8 @@ type UseSettingsPersistenceArgs = {
   exportFormat: ExportFormat;
   trackColorSource: TrackColorSource;
   customTrackColors: number[];
+  audioFadeEnabled?: boolean;
+  audioFadeDuration?: number;
   setOptions: Dispatch<SetStateAction<PreviewRenderOptions>>;
   setDefaultMarkerShape: Dispatch<SetStateAction<MarkerShape>>;
   setDefaultTrackColors: Dispatch<SetStateAction<number[]>>;
@@ -54,6 +67,8 @@ type UseSettingsPersistenceArgs = {
   setExportFormat: Dispatch<SetStateAction<ExportFormat>>;
   setTrackColorSource: Dispatch<SetStateAction<TrackColorSource>>;
   setCustomTrackColors: Dispatch<SetStateAction<number[]>>;
+  setAudioFadeEnabled?: Dispatch<SetStateAction<boolean>>;
+  setAudioFadeDuration?: Dispatch<SetStateAction<number>>;
 };
 
 export const useSettingsPersistence = ({
@@ -73,6 +88,8 @@ export const useSettingsPersistence = ({
   exportFormat,
   trackColorSource,
   customTrackColors,
+  audioFadeEnabled,
+  audioFadeDuration,
   setOptions,
   setDefaultMarkerShape,
   setDefaultTrackColors,
@@ -90,17 +107,18 @@ export const useSettingsPersistence = ({
   setExportFormat,
   setTrackColorSource,
   setCustomTrackColors,
+  setAudioFadeEnabled,
+  setAudioFadeDuration,
 }: UseSettingsPersistenceArgs) => {
   const applyPersistedSettings = useCallback((persisted: PersistedSettingsV4) => {
     const restoredOptions = { ...persisted.options };
     const restoredSpeed = typeof restoredOptions.scrollSpeed === 'number' ? restoredOptions.scrollSpeed : 1;
-    const restoredSliderRaw = typeof persisted.scrollSlider === 'number'
+    const resolvedSlider = typeof persisted.scrollSlider === 'number' && Number.isFinite(persisted.scrollSlider)
       ? clamp(persisted.scrollSlider, -1, 1)
       : sliderFromScrollSpeed(restoredSpeed);
-    const speedFromSlider = scrollSpeedFromSlider(restoredSliderRaw);
-    const speedMismatch = Math.abs(speedFromSlider - restoredSpeed) > 0.2;
-    const resolvedSlider = speedMismatch ? sliderFromScrollSpeed(restoredSpeed) : restoredSliderRaw;
-    restoredOptions.scrollSpeed = scrollSpeedFromSlider(resolvedSlider);
+    restoredOptions.scrollSpeed = Number.isFinite(restoredSpeed) && restoredSpeed > 0
+      ? restoredSpeed
+      : scrollSpeedFromSlider(resolvedSlider);
     restoredOptions.width = WORLD_WIDTH;
     restoredOptions.height = WORLD_HEIGHT;
     restoredOptions.backgroundFrameAspect = PREVIEW_BASE_ASPECT;
@@ -114,18 +132,24 @@ export const useSettingsPersistence = ({
     setScrollSlider(resolvedSlider);
     setPitchSlider(persisted.pitchSlider ?? 0.5);
     setVolume(persisted.volume ?? DEFAULT_VOLUME);
-    setIsMuted(!!persisted.isMuted);
-    setRepeatMode(!!persisted.repeatMode);
+    setIsMuted(Boolean(persisted.isMuted));
+    setRepeatMode(Boolean(persisted.repeatMode));
     setActiveSettingsTab(persisted.activeSettingsTab ?? 'style');
     setAspectPreset(persisted.aspectPreset ?? '16:9');
     setShortEdgeResolution(persisted.shortEdgeResolution ?? 1080);
     const persistedBitrate = persisted.exportBitrateMbps;
-    const resolvedBitrate = EXPORT_BITRATE_PRESETS.includes((persistedBitrate ?? 24) as typeof EXPORT_BITRATE_PRESETS[number])
+    const resolvedBitrate = EXPORT_BITRATE_PRESETS.includes((persistedBitrate ?? 24) as (typeof EXPORT_BITRATE_PRESETS)[number])
       ? (persistedBitrate ?? 24)
       : (persistedBitrate !== undefined && persistedBitrate <= 12 ? 8 : persistedBitrate !== undefined && persistedBitrate <= 20 ? 16 : 24);
     setExportBitrateMbps(resolvedBitrate);
     setExportFps(persisted.exportFps === 30 ? 30 : 60);
     setExportFormat(persisted.exportFormat === 'webm' ? 'webm' : 'mp4');
+    if (setAudioFadeEnabled && typeof persisted.audioFadeEnabled === 'boolean') {
+      setAudioFadeEnabled(persisted.audioFadeEnabled);
+    }
+    if (setAudioFadeDuration && typeof persisted.audioFadeDuration === 'number' && Number.isFinite(persisted.audioFadeDuration)) {
+      setAudioFadeDuration(clamp(persisted.audioFadeDuration, 0, 2));
+    }
     const nextTrackColorSource = persisted.trackColorSource ?? 'preset';
     setTrackColorSource(nextTrackColorSource);
     const restoredTrackColors = persisted.trackColorSet?.length ? persisted.trackColorSet : DEFAULT_TRACK_COLOR_SET;
@@ -133,25 +157,28 @@ export const useSettingsPersistence = ({
     if (nextTrackColorSource === 'custom') {
       setDefaultTrackColors(restoredTrackColors);
     } else {
-      setDefaultTrackColors(TRACK_COLORS_UI);
+      // Restore the corresponding built-in preset palette on reload as well (e.g. Ink Drop)
+      setDefaultTrackColors(resolveSavedBuiltInPalette());
     }
   }, [
     setActiveSettingsTab,
     setAspectPreset,
+    setAudioFadeDuration,
+    setAudioFadeEnabled,
+    setCustomTrackColors,
     setDefaultMarkerShape,
     setDefaultTrackColors,
     setExportBitrateMbps,
-    setExportFps,
     setExportFormat,
+    setExportFps,
     setIsMuted,
     setOptions,
     setPitchSlider,
     setRepeatMode,
     setScrollSlider,
     setShortEdgeResolution,
-    setTrackSettings,
     setTrackColorSource,
-    setCustomTrackColors,
+    setTrackSettings,
     setVolume,
   ]);
 
@@ -172,26 +199,36 @@ export const useSettingsPersistence = ({
     exportFormat,
     trackColorSource,
     trackColorSet: customTrackColors,
+    audioFadeEnabled,
+    audioFadeDuration,
   }), [
-    options,
-    aspectPreset,
-    shortEdgeResolution,
-    defaultMarkerShape,
-    trackSettings,
-    scrollSlider,
-    pitchSlider,
-    volume,
-    isMuted,
-    repeatMode,
     activeSettingsTab,
-    exportBitrateMbps,
-    exportFps,
-    exportFormat,
-    trackColorSource,
+    aspectPreset,
+    audioFadeDuration,
+    audioFadeEnabled,
     customTrackColors,
+    defaultMarkerShape,
+    exportBitrateMbps,
+    exportFormat,
+    exportFps,
+    isMuted,
+    options,
+    pitchSlider,
+    repeatMode,
+    scrollSlider,
+    shortEdgeResolution,
+    trackColorSource,
+    trackSettings,
+    volume,
   ]);
 
-  const { isHydrated: isSettingsHydrated } = useAppPersistence({
+  const clearPersistedSettings = useCallback(() => {
+    removeStorageKey(SETTINGS_STORAGE_KEY);
+    removeStorageKey(VOLUME_STORAGE_KEY);
+    removeStorageKey(MUTE_STORAGE_KEY);
+  }, []);
+
+  const { isHydrated: isSettingsHydrated, didRestoreSettings } = useAppPersistence({
     settingsStorageKey: SETTINGS_STORAGE_KEY,
     volumeStorageKey: VOLUME_STORAGE_KEY,
     muteStorageKey: MUTE_STORAGE_KEY,
@@ -205,6 +242,8 @@ export const useSettingsPersistence = ({
   return {
     serializeCurrentSettings,
     applyPersistedSettings,
+    clearPersistedSettings,
     isSettingsHydrated,
+    didRestoreSettings,
   };
 };

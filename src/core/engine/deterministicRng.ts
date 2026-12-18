@@ -2,13 +2,14 @@ export type DeterministicRng = () => number;
 
 const UINT32_MAX = 0x100000000;
 
-export const hashSeed = (...values: number[]) => {
+export const hashSeed = (...values: number[]): number => {
   let h = 0x811c9dc5;
   for (const value of values) {
     const normalized = Number.isFinite(value) ? Math.round(value * 1000) : 0;
     h ^= normalized >>> 0;
     h = Math.imul(h, 0x01000193);
-    h ^= normalized / 0x100000000;
+    // Mix upper bits as integers so timestamps or seeds exceeding 32-bit do not lose high-order entropy
+    h ^= Math.floor(normalized / UINT32_MAX) >>> 0;
     h = Math.imul(h, 0x01000193);
   }
   return h >>> 0;
@@ -25,5 +26,5 @@ export const createDeterministicRng = (seed: number): DeterministicRng => {
   };
 };
 
-export const sampleRange = (rng: DeterministicRng, min: number, max: number) =>
+export const sampleRange = (rng: DeterministicRng, min: number, max: number): number =>
   min + (max - min) * rng();

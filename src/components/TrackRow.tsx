@@ -1,4 +1,4 @@
-import type { DragEvent, MouseEvent } from 'react';
+import { memo, type DragEvent, type MouseEvent } from 'react';
 
 type TrackRowProps = {
   index: number;
@@ -20,10 +20,10 @@ type TrackRowProps = {
   onDragEnd: () => void;
   onMuteToggle: () => void;
   onSoloToggle: () => void;
-  onColorClick: (e: MouseEvent<HTMLDivElement>) => void;
+  onColorClick: (e: MouseEvent<HTMLElement>) => void;
 };
 
-export function TrackRow({
+export const TrackRow = memo(function TrackRow({
   index,
   trackName,
   colorHex,
@@ -55,6 +55,7 @@ export function TrackRow({
       <div
         className="track-drag-handle"
         draggable
+        onClick={e => e.stopPropagation()}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         title={dragTitle}
@@ -67,7 +68,17 @@ export function TrackRow({
       <div
         className="track-color-bar track-color-trigger"
         style={{ background: colorHex, color: foregroundColor }}
+        role="button"
+        tabIndex={0}
+        aria-label={`Change track ${index + 1} color`}
         onClick={onColorClick}
+        onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            onColorClick(e as unknown as MouseEvent<HTMLElement>);
+          }
+        }}
       >
         <span className="track-number">{index + 1}</span>
         <svg className="track-palette-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -89,12 +100,18 @@ export function TrackRow({
         <div className="track-row">
           <div className="track-ms-group" onClick={e => e.stopPropagation()}>
             <button
+              type="button"
               className={`track-mute-btn${isMuted ? ' muted' : ''}`}
+              aria-pressed={isMuted}
+              aria-label={muteTitle}
               onClick={onMuteToggle}
               title={muteTitle}
             >M</button>
             <button
+              type="button"
               className={`track-solo-btn${isSolo ? ' soloed' : ''}`}
+              aria-pressed={isSolo}
+              aria-label={soloTitle}
               onClick={onSoloToggle}
               title={soloTitle}
             >S</button>
@@ -104,4 +121,4 @@ export function TrackRow({
       </div>
     </div>
   );
-}
+});

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../utils/number';
-import { safeSetPointerCapture } from '../utils/pointer';
+import { safeReleasePointerCapture, safeSetPointerCapture } from '../utils/pointer';
 
 export type NumberScrubberProps = {
   label: string;
@@ -17,6 +17,8 @@ export type NumberScrubberProps = {
   onPreview: (next: number) => void;
   onCommit: (next: number) => void;
 };
+
+const STRICT_NUMERIC_PATTERN = /^[-+]?(?:\d+\.?\d*|\.\d+)$/;
 
 export function NumberScrubber({
   label,
@@ -35,53 +37,61 @@ export function NumberScrubber({
 }: NumberScrubberProps) {
   const [editing, setEditing] = useState(false);
   const [editingText, setEditingText] = useState('');
+  const skipNextBlurCommitRef = useRef(false);
   const dragRef = useRef<{
+    pointerId: number;
     startX: number;
     startValue: number;
     latest: number;
     dragWidth: number;
     range: number;
   } | null>(null);
-
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => {
     dragCleanupRef.current?.();
   }, []);
 
+  const safeStep = Number.isFinite(step) && step > 0 ? step : 0.01;
+  const safeValue = Number.isFinite(value) ? clamp(value, min, max) : min;
+
   const snap = (raw: number) => {
     const clamped = clamp(raw, min, max);
-    const snapped = Math.round(clamped / step) * step;
+    const snapped = Math.round(clamped / safeStep) * safeStep;
     return clamp(+snapped.toFixed(6), min, max);
   };
-  const fillPct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+
+  const fillPct = max > min ? ((safeValue - min) / (max - min)) * 100 : 0;
   const gaugeStyle = {
     '--gauge-fill': `${clamp(fillPct, 0, 100)}%`,
   } as React.CSSProperties;
 
   const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (disabled) return;
+    if (disabled || e.button !== 0) return;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      const resetValue = defaultValue ?? value;
+      const resetValue = defaultValue ?? safeValue;
       onPreview(resetValue);
       onCommit(resetValue);
       return;
     }
     dragCleanupRef.current?.();
     e.preventDefault();
-    safeSetPointerCapture(e.currentTarget, e.pointerId);
-    const dragWidth = Math.max(e.currentTarget.getBoundingClientRect().width, 1);
+    const pointerId = e.pointerId;
+    const captureTarget = e.currentTarget;
+    safeSetPointerCapture(captureTarget, pointerId);
+    const dragWidth = Math.max(captureTarget.getBoundingClientRect().width, 1);
     dragRef.current = {
+      pointerId,
       startX: e.clientX,
-      startValue: value,
-      latest: value,
+      startValue: safeValue,
+      latest: safeValue,
       dragWidth,
-      range: Math.max(max - min, step),
+      range: Math.max(max - min, safeStep),
     };
 
     const onMove = (ev: PointerEvent) => {
-      if (!dragRef.current) return;
+      if (!dragRef.current || ev.pointerId !== dragRef.current.pointerId) return;
       const deltaX = ev.clientX - dragRef.current.startX;
       const mul = ev.shiftKey ? 10 : 1;
       const delta = (deltaX / dragRef.current.dragWidth) * dragRef.current.range * mul;
@@ -91,6 +101,7 @@ export function NumberScrubber({
     };
 
     const removeListeners = () => {
+      safeReleasePointerCapture(captureTarget, pointerId);
       dragRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -101,34 +112,47 @@ export function NumberScrubber({
       }
     };
 
-    const onUp = () => {
-      const latest = dragRef.current?.latest ?? value;
+    const onUp = (ev: PointerEvent) => {
+      if (dragRef.current && ev.pointerId !== dragRef.current.pointerId) return;
+      const latest = dragRef.current?.latest ?? safeValue;
       removeListeners();
       onCommit(latest);
     };
-    const onCancel = () => {
-      onUp();
+
+    const onCancel = (ev: PointerEvent) => {
+      if (dragRef.current && ev.pointerId !== dragRef.current.pointerId) return;
+      // Roll back to the pre-drag value when canceled (e.g. by OS gesture interruption)
+      const initial = dragRef.current?.startValue ?? safeValue;
+      removeListeners();
+      onPreview(initial);
+      onCommit(initial);
     };
+
     const onBlur = () => {
-      onUp();
+      const latest = dragRef.current?.latest ?? safeValue;
+      removeListeners();
+      onCommit(latest);
     };
 
     dragCleanupRef.current = removeListeners;
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp, { once: true });
-    window.addEventListener('pointercancel', onCancel, { once: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
     window.addEventListener('blur', onBlur, { once: true });
   };
 
   const startEdit = () => {
     if (disabled) return;
-    setEditingText(String(value));
+    skipNextBlurCommitRef.current = false;
+    setEditingText(String(safeValue));
     setEditing(true);
   };
 
   const commitEdit = () => {
-    const parsed = Number.parseFloat(editingText);
-    const next = Number.isFinite(parsed) ? snap(parsed) : value;
+    const trimmed = editingText.trim();
+    const isValid = STRICT_NUMERIC_PATTERN.test(trimmed);
+    const parsed = isValid ? Number(trimmed) : Number.NaN;
+    const next = Number.isFinite(parsed) ? snap(parsed) : safeValue;
     onPreview(next);
     onCommit(next);
     setEditing(false);
@@ -143,24 +167,41 @@ export function NumberScrubber({
           style={gaugeStyle}
           disabled={disabled}
           autoFocus
+          aria-label={label}
           value={editingText}
           onChange={e => setEditingText(e.target.value)}
-          onBlur={commitEdit}
+          onBlur={() => {
+            if (skipNextBlurCommitRef.current) {
+              skipNextBlurCommitRef.current = false;
+              return;
+            }
+            commitEdit();
+          }}
           onKeyDown={e => {
-            if (e.key === 'Enter') commitEdit();
-            if (e.key === 'Escape') setEditing(false);
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              skipNextBlurCommitRef.current = true;
+              commitEdit();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              skipNextBlurCommitRef.current = true;
+              setEditing(false);
+            }
           }}
         />
       ) : (
         <button
+          type="button"
           className="scrubber-display scrubber-gauge"
           style={gaugeStyle}
           disabled={disabled}
+          aria-label={`${label}: ${safeValue.toFixed(digits)}${unit}`}
           onPointerDown={startDrag}
           onDoubleClick={startEdit}
           title={tooltip ?? 'Drag to adjust value'}
         >
-          {value.toFixed(digits)}{unit}
+          {safeValue.toFixed(digits)}{unit}
         </button>
       )}
     </div>

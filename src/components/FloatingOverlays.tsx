@@ -1,9 +1,11 @@
-import { lazy, Suspense } from 'react';
+import { lazy, memo, Suspense, useEffect, useId, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { EmojiStyle } from 'emoji-picker-react';
-import { ColorPalette } from './ColorPalette';
 import changelogMarkdownJa from '../../CHANGELOG.md?raw';
 import changelogMarkdownEn from '../../CHANGELOG_EN.md?raw';
+import { AnchoredColorPopup } from './AnchoredColorPopup';
+import { ColorPalette } from './ColorPalette';
+import { MarkdownContent } from './MarkdownContent';
 
 const EmojiPicker = lazy(async () => {
   const mod = await import('emoji-picker-react');
@@ -16,6 +18,77 @@ const getChangelogBody = (uiLang: 'ja' | 'en') => {
   const start = markdown.indexOf(heading);
   if (start < 0) return markdown;
   return markdown.slice(start + heading.length).trim();
+};
+
+const ModalDialog = ({
+  title,
+  closeLabel,
+  cardClassName,
+  onClose,
+  children,
+}: {
+  title: string | null;
+  closeLabel: string;
+  cardClassName?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) => {
+  const titleId = useId();
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeBtnRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (previousActive && document.contains(previousActive)) {
+        previousActive.focus();
+      }
+    };
+  }, []);
+
+  return (
+    <div className="app-modal-overlay" onClick={onClose}>
+      <div
+        className={cardClassName ? `app-modal-card ${cardClassName}` : 'app-modal-card'}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="app-modal-header">
+          <h2 id={titleId} className="app-modal-title">{title}</h2>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="app-modal-close"
+            onClick={onClose}
+            aria-label={closeLabel}
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="13.5" y1="4.5" x2="4.5" y2="13.5" />
+              <line x1="4.5" y1="4.5" x2="13.5" y2="13.5" />
+            </svg>
+          </button>
+        </div>
+        <div className="app-modal-body">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
 };
 
 type FloatingOverlaysProps = {
@@ -57,97 +130,7 @@ type FloatingOverlaysProps = {
   errorDialogCloseLabel: string;
 };
 
-function renderMarkdownish(text: string) {
-  return text.split('\n').map((line, i) => {
-    if (line.startsWith('### ') || line.startsWith('#### ')) {
-      const Heading = line.startsWith('#### ') ? 'h4' : 'h3';
-      return <Heading key={i} className={`terms-${Heading}`}>{line.replace(/^####?\s/, '')}</Heading>;
-    }
-    if (line.trim() === '---') {
-      return <hr key={i} className="terms-hr" />;
-    }
-
-    let content = line;
-    let isBullet = false;
-    let isNumbered = false;
-    const indentLevel = Math.min(3, Math.floor((line.match(/^\s*/)?.[0].replace(/\t/g, '  ').length ?? 0) / 2));
-    // Bullet or numbered list detection
-    if (line.trim().startsWith('* ') || line.trim().startsWith('- ')) {
-      content = line.trim().replace(/^[*-]\s/, '');
-      isBullet = true;
-    } else if (line.trim().match(/^\d+\.\s/)) {
-      isNumbered = true;
-    }
-
-    // Bold processing: **text** -> <strong>text</strong>
-    const parts = content.split(/(\*\*.*?\*\*)/g);
-    const elements = parts.flatMap((part, j) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return [<strong key={j}>{part.slice(2, -2)}</strong>];
-      }
-      
-      // Link processing: [text](url)
-      const linkParts = part.split(/(\[.*?\]\(.*?\))/g);
-      return linkParts.map((lp, k) => {
-        const m = lp.match(/\[(.*?)\]\((.*?)\)/);
-        if (m) {
-          const href = m[2].trim();
-          if (/^(https?:\/\/|mailto:)/i.test(href)) {
-            return <a key={`${j}-${k}`} href={href} target="_blank" rel="noreferrer" className="info-link">{m[1]}</a>;
-          }
-          return m[1];
-        }
-        return lp.split(/(`[^`]+`)/g).map((segment, codeIndex) => (
-          segment.startsWith('`') && segment.endsWith('`')
-            ? <code key={`${j}-${k}-${codeIndex}`} className="terms-code">{segment.slice(1, -1)}</code>
-            : segment
-        ));
-      });
-    });
-
-    if (isBullet) {
-      return <li key={i} className={`terms-li terms-li--bullet terms-li--depth-${indentLevel}`}>{elements}</li>;
-    }
-    if (isNumbered) {
-      return <li key={i} className={`terms-li terms-li--numbered terms-li--depth-${indentLevel}`}>{elements}</li>;
-    }
-
-    return <p key={i} className="terms-p">{elements}</p>;
-  });
-}
-
-const ModalDialog = ({
-  title,
-  closeLabel,
-  cardClassName,
-  onClose,
-  children,
-}: {
-  title: string | null;
-  closeLabel: string;
-  cardClassName?: string;
-  onClose: () => void;
-  children: ReactNode;
-}) => (
-  <div className="app-modal-overlay" onClick={onClose}>
-    <div className={cardClassName ? `app-modal-card ${cardClassName}` : 'app-modal-card'} onClick={e => e.stopPropagation()}>
-      <div className="app-modal-header">
-        <h2 className="app-modal-title">{title}</h2>
-        <button className="app-modal-close" onClick={onClose} aria-label={closeLabel}>
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <line x1="13.5" y1="4.5" x2="4.5" y2="13.5" />
-            <line x1="4.5" y1="4.5" x2="13.5" y2="13.5" />
-          </svg>
-        </button>
-      </div>
-      <div className="app-modal-body">
-        {children}
-      </div>
-    </div>
-  </div>
-);
-
-export function FloatingOverlays({
+export const FloatingOverlays = memo(function FloatingOverlays({
   colorPickerTrack,
   colorPickerPos,
   colorPickerPalette,
@@ -185,19 +168,50 @@ export function FloatingOverlays({
   errorDialogDetailsLabel,
   errorDialogCloseLabel,
 }: FloatingOverlaysProps) {
+  const clearLegalHash = () => {
+    if (typeof window === 'undefined') return;
+    if (window.location.hash === '#terms' || window.location.hash === '#privacy') {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  };
+
   const infoModal = infoTermsModalOpen
-    ? { title: infoTermsTitle, body: infoTermsBody, close: () => setInfoTermsModalOpen(false) }
+    ? {
+        title: infoTermsTitle,
+        body: infoTermsBody,
+        close: () => {
+          setInfoTermsModalOpen(false);
+          clearLegalHash();
+        },
+      }
     : privacyPolicyModalOpen
-      ? { title: privacyPolicyTitle, body: privacyPolicyBody, close: () => setPrivacyPolicyModalOpen(false) }
+      ? {
+          title: privacyPolicyTitle,
+          body: privacyPolicyBody,
+          close: () => {
+            setPrivacyPolicyModalOpen(false);
+            clearLegalHash();
+          },
+        }
       : null;
+
+  const handleNavigateHash = (hash: string) => {
+    if (hash === '#privacy') {
+      setInfoTermsModalOpen(false);
+      setPrivacyPolicyModalOpen(true);
+    } else if (hash === '#terms') {
+      setPrivacyPolicyModalOpen(false);
+      setInfoTermsModalOpen(true);
+    }
+  };
 
   return (
     <>
       {colorPickerTrack !== null && colorPickerPos && (
-        <div
+        <AnchoredColorPopup
+          anchorPoint={colorPickerPos}
           className="color-popup color-popup--floating"
-          style={{ left: colorPickerPos.x, top: colorPickerPos.y }}
-          onClick={e => e.stopPropagation()}
+          placement="below"
         >
           <ColorPalette
             tip={tip}
@@ -215,7 +229,7 @@ export function FloatingOverlays({
             setCustomColorAdvancedOpen={setTrackColorAdvancedOpen}
             colorLabel="Track color"
           />
-        </div>
+        </AnchoredColorPopup>
       )}
       {markerEmojiPickerOpen && markerEmojiPickerPos && (
         <div
@@ -247,7 +261,7 @@ export function FloatingOverlays({
           closeLabel={tip('Close', '閉じる')}
           onClose={infoModal.close}
         >
-          {renderMarkdownish(infoModal.body)}
+          <MarkdownContent text={infoModal.body} onNavigateHash={handleNavigateHash} />
         </ModalDialog>
       )}
       {changelogModalOpen && (
@@ -257,7 +271,7 @@ export function FloatingOverlays({
           cardClassName="app-modal-card--changelog"
           onClose={() => setChangelogModalOpen(false)}
         >
-          {renderMarkdownish(getChangelogBody(uiLang))}
+          <MarkdownContent text={getChangelogBody(uiLang)} onNavigateHash={handleNavigateHash} />
         </ModalDialog>
       )}
       {errorDialogOpen && (
@@ -279,4 +293,4 @@ export function FloatingOverlays({
       <span className="status-hidden" aria-live="polite">{statusMessage}</span>
     </>
   );
-}
+});

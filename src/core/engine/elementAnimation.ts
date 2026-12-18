@@ -13,6 +13,7 @@ const easeInOutCubic = (value: number) => (
     ? 4 * value * value * value
     : 1 - Math.pow(-2 * value + 2, 3) / 2
 );
+
 export const ELEMENT_ENTER_SECONDS = 1;
 export const ELEMENT_EXIT_SECONDS = 0.75;
 
@@ -38,12 +39,14 @@ export const getElementAnimation = (
   const exitProgress = typeof relativeEndTime === 'number'
     ? easeInOutCubic(clamp01((relativeTime - (relativeEndTime - ELEMENT_EXIT_SECONDS)) / ELEMENT_EXIT_SECONDS))
     : 0;
-  const exiting = exitProgress > 0;
+  // Combine entrance and exit continuously so short display windows (< 1.75s) do not jump discontinuously
+  const displacement = Math.max(1 - enterProgress, exitProgress);
   const opacity = enterProgress * (1 - exitProgress);
+
   if (entrance === 'slide') {
     return {
       opacity,
-      offsetY: exiting ? exitProgress * 18 : (1 - enterProgress) * 18,
+      offsetY: displacement * 18,
       scale: 1,
     };
   }
@@ -51,7 +54,7 @@ export const getElementAnimation = (
     return {
       opacity,
       offsetY: 0,
-      scale: exiting ? 1 - exitProgress * 0.08 : 0.92 + enterProgress * 0.08,
+      scale: 1 - displacement * 0.08,
     };
   }
   return { opacity, offsetY: 0, scale: 1 };

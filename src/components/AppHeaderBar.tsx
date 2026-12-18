@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, memo, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { PresetDef, PresetMenuKey } from '../app/presets';
 import type { ColorSetOption } from '../hooks/useColorSetManager';
@@ -33,7 +33,7 @@ type AppHeaderBarProps = {
   onDeleteCustomColorSet: (key: string) => void;
 };
 
-export function AppHeaderBar({
+export const AppHeaderBar = memo(function AppHeaderBar({
   visible,
   uiLang,
   appVersion,
@@ -178,6 +178,8 @@ export function AppHeaderBar({
                         event.preventDefault();
                         submitNewPreset();
                       } else if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopPropagation();
                         setAddingPreset(false);
                         setNewPresetName('');
                       }
@@ -242,4 +244,4 @@ export function AppHeaderBar({
       </div>
     </header>
   );
-}
+});

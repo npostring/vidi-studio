@@ -21,7 +21,22 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        ...(process.env.PW_DISABLE_WEBGL === '1'
+          ? {
+              launchOptions: {
+                args: [
+                  '--disable-gpu',
+                  '--disable-webgl',
+                  '--disable-webgl2',
+                  '--disable-features=AudioServiceOutOfProcess',
+                  '--host-resolver-rules=MAP fonts.googleapis.com ~NOTFOUND,MAP fonts.gstatic.com ~NOTFOUND',
+                ],
+              },
+            }
+          : {}),
+      },
     },
   ],
 });

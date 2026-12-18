@@ -1,7 +1,7 @@
+import { memo } from 'react';
 import { TrackPanel } from './TrackPanel';
 import { TrackListView } from './TrackListView';
-import type { MarkerShape, NoteLineStyle } from '../core/engine/renderOptions';
-import type { PreviewRenderOptions } from '../core/engine/renderOptions';
+import type { MarkerShape, NoteLineStyle, PreviewRenderOptions } from '../core/engine/renderOptions';
 
 type TrackItem = { index: number; name: string; color: number; markerShape: MarkerShape; lineStyle?: NoteLineStyle };
 
@@ -36,7 +36,7 @@ type TrackWorkspaceProps = {
   startPaneResizeLeft: (e: React.PointerEvent<HTMLDivElement>) => void;
 };
 
-export function TrackWorkspace({
+export const TrackWorkspace = memo(function TrackWorkspace({
   visible,
   width,
   dragTrackId,
@@ -115,10 +115,11 @@ export function TrackWorkspace({
         <div
           className="pane-resizer pane-resizer--left"
           role="separator"
+          aria-orientation="vertical"
           aria-label={tip('Resize tracks panel', 'トラックパネルの幅を変更')}
           onPointerDown={startPaneResizeLeft}
         />
       )}
     </>
   );
-}
+});

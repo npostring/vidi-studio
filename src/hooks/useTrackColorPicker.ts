@@ -9,6 +9,12 @@ type Args = {
   setBgPickerAdvancedOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setAllTrackColorPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setAllTrackColorAdvancedOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setPlayheadColorPickerOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  setPlayheadColorAdvancedOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  setParticleColorPickerOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  setParticleColorAdvancedOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  setMarkerEmojiPickerOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  setPresetMenuOpen?: React.Dispatch<React.SetStateAction<boolean>>;
 };
 
 export function useTrackColorPicker({
@@ -20,6 +26,12 @@ export function useTrackColorPicker({
   setBgPickerAdvancedOpen,
   setAllTrackColorPickerOpen,
   setAllTrackColorAdvancedOpen,
+  setPlayheadColorPickerOpen,
+  setPlayheadColorAdvancedOpen,
+  setParticleColorPickerOpen,
+  setParticleColorAdvancedOpen,
+  setMarkerEmojiPickerOpen,
+  setPresetMenuOpen,
 }: Args) {
   const openTrackColorPicker = useCallback((e: React.MouseEvent<HTMLElement>, trackId: number) => {
     e.stopPropagation();
@@ -37,6 +49,12 @@ export function useTrackColorPicker({
     setBgPickerAdvancedOpen(false);
     setAllTrackColorPickerOpen(false);
     setAllTrackColorAdvancedOpen(false);
+    setPlayheadColorPickerOpen?.(false);
+    setPlayheadColorAdvancedOpen?.(false);
+    setParticleColorPickerOpen?.(false);
+    setParticleColorAdvancedOpen?.(false);
+    setMarkerEmojiPickerOpen?.(false);
+    setPresetMenuOpen?.(false);
   }, [
     colorPickerTrack,
     setAllTrackColorAdvancedOpen,
@@ -45,6 +63,12 @@ export function useTrackColorPicker({
     setBgPickerOpen,
     setColorPickerPos,
     setColorPickerTrack,
+    setMarkerEmojiPickerOpen,
+    setParticleColorAdvancedOpen,
+    setParticleColorPickerOpen,
+    setPlayheadColorAdvancedOpen,
+    setPlayheadColorPickerOpen,
+    setPresetMenuOpen,
     setTrackColorAdvancedOpen,
   ]);
 

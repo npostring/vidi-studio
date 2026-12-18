@@ -6,6 +6,7 @@ type UseOutsideDismissOptions = {
   refs?: Array<RefObject<Node | null>>;
   ignoreSelectors?: string[];
   onDismiss: () => void;
+  onEscape?: () => void;
   closeOnEscape?: boolean;
 };
 
@@ -14,11 +15,12 @@ export function useOutsideDismiss({
   refs = [],
   ignoreSelectors = [],
   onDismiss,
+  onEscape,
   closeOnEscape = false,
 }: UseOutsideDismissOptions) {
-  const latestRef = useRef({ refs, ignoreSelectors, onDismiss });
+  const latestRef = useRef({ refs, ignoreSelectors, onDismiss, onEscape });
   useEffect(() => {
-    latestRef.current = { refs, ignoreSelectors, onDismiss };
+    latestRef.current = { refs, ignoreSelectors, onDismiss, onEscape };
   });
 
   useEffect(() => {
@@ -32,7 +34,18 @@ export function useOutsideDismiss({
       dismiss();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') latestRef.current.onDismiss();
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // If Escape is pressed inside the advanced color editor (e.g. an input), close the inner editor first
+      if (event.target instanceof Element && event.target.closest('.advanced-color-editor')) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (latestRef.current.onEscape) {
+        latestRef.current.onEscape();
+      } else {
+        latestRef.current.onDismiss();
+      }
     };
     document.addEventListener('pointerdown', handlePointerDown, true);
     if (closeOnEscape) document.addEventListener('keydown', handleKeyDown);

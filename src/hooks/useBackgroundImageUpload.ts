@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
-import type { PreviewRenderOptions } from '../core/engine/renderOptions';
 import { getMaxBackgroundTextureSize, resizeBitmapForPreview } from '../app/backgroundImageUtils';
+import type { PreviewRenderOptions } from '../core/engine/renderOptions';
+import type { VidiRenderer as VidiRendererType } from '../core/engine/VidiRenderer';
 
 type UseBackgroundImageUploadArgs = {
   backgroundImageFileRef: MutableRefObject<File | null>;
   backgroundImageBitmap: ImageBitmap | null;
+  optionsRef?: MutableRefObject<PreviewRenderOptions>;
+  rendererRef?: MutableRefObject<VidiRendererType | null>;
   isMountedRef: MutableRefObject<boolean>;
   setOptions: React.Dispatch<React.SetStateAction<PreviewRenderOptions>>;
   setStatusMessage: (message: string) => void;
@@ -21,6 +24,8 @@ type UseBackgroundImageUploadArgs = {
 export const useBackgroundImageUpload = ({
   backgroundImageFileRef,
   backgroundImageBitmap,
+  optionsRef,
+  rendererRef,
   isMountedRef,
   setOptions,
   setStatusMessage,
@@ -35,13 +40,20 @@ export const useBackgroundImageUpload = ({
   const replaceOwnedBitmap = useCallback((nextBitmap: ImageBitmap | null) => {
     const prev = ownedBitmapRef.current;
     ownedBitmapRef.current = nextBitmap;
+    // Switch the renderer reference synchronously to the new Bitmap before closing the old one on a subsequent frame,
+    // preventing a use-after-free if rAF fires ahead of React's passive effect
+    if (optionsRef) {
+      optionsRef.current = { ...optionsRef.current, backgroundImageBitmap: nextBitmap };
+    }
+    rendererRef?.current?.updateOptions({ backgroundImageBitmap: nextBitmap });
     if (prev && prev !== nextBitmap) {
-      // Defer closing the previous Bitmap to the next frame so rAF cannot read a closed reference before React updates VidiRenderer
       window.requestAnimationFrame(() => {
-        try { prev.close(); } catch { /* ignore */ }
+        window.requestAnimationFrame(() => {
+          try { prev.close(); } catch { /* ignore */ }
+        });
       });
     }
-  }, []);
+  }, [optionsRef, rendererRef]);
 
   const handleImageUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
@@ -88,9 +100,13 @@ export const useBackgroundImageUpload = ({
   }, [backgroundImageFileRef, replaceOwnedBitmap, setBgPickerAdvancedOpen, setBgPickerOpen, setOptions]);
 
   useEffect(() => () => {
-    ownedBitmapRef.current?.close();
+    const bitmap = ownedBitmapRef.current;
     ownedBitmapRef.current = null;
-  }, []);
+    if (bitmap) {
+      rendererRef?.current?.updateOptions({ backgroundImageBitmap: null });
+      try { bitmap.close(); } catch { /* ignore */ }
+    }
+  }, [rendererRef]);
 
   return { handleImageUpload, clearBackgroundImage };
 };

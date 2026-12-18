@@ -14,7 +14,9 @@ export const DEFAULT_TRACK_COLOR_SET = DEFAULT_TRACK_COLORS.slice(0, TRACK_COLOR
 
 export const SHORT_EDGE_PRESETS: ShortEdgeResolution[] = [480, 720, 1080];
 export const EXPORT_BITRATE_PRESETS = [8, 16, 24] as const;
+export const DEFAULT_EXPORT_BITRATE_MBPS = 24;
 export const EXPORT_FPS_PRESETS: ExportFps[] = [30, 60];
+export const DEFAULT_MARKER_EMOJI = '⭐';
 
 export const LEFT_PANE_WIDTH_BOUNDS = { default: 228, min: 188, max: 420 } as const;
 export const RIGHT_PANE_WIDTH_BOUNDS = { default: 330, min: 280, max: 460 } as const;
@@ -96,5 +98,8 @@ export const createDefaultPreviewOptions = (): PreviewRenderOptions => ({
   ambientSparkleTwinkle: 1,
   ambientCometsEnabled: false,
   defaultMarkerShape: 'diamond',
+  markerEmoji: DEFAULT_MARKER_EMOJI,
   trackMarkerShapes: {},
+  trackOrder: {},
+  mutedTracks: {},
 });

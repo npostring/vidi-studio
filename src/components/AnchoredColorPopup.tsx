@@ -1,31 +1,61 @@
-import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
+import { createPortal } from 'react-dom';
 
 type AnchoredColorPopupProps = {
-  anchorRef: RefObject<HTMLDivElement | null>;
+  anchorRef?: RefObject<HTMLElement | null>;
+  anchorPoint?: { x: number; y: number } | null;
   className: string;
   children: ReactNode;
   placement?: 'left' | 'right' | 'below';
 };
 
-export function AnchoredColorPopup({ anchorRef, className, children, placement = 'left' }: AnchoredColorPopupProps) {
-  const [style, setStyle] = useState<CSSProperties | null>(null);
-  const popupRef = useRef<HTMLDivElement | null>(null);
+const INITIAL_HIDDEN_STYLE: CSSProperties = {
+  position: 'fixed',
+  left: 0,
+  top: 0,
+  visibility: 'hidden',
+};
 
-  const isReady = style !== null;
+export function AnchoredColorPopup({
+  anchorRef,
+  anchorPoint,
+  className,
+  children,
+  placement = 'left',
+}: AnchoredColorPopupProps) {
+  const [style, setStyle] = useState<CSSProperties>(INITIAL_HIDDEN_STYLE);
+  const popupRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     const updatePosition = () => {
-      const anchor = anchorRef.current;
-      if (!anchor) return;
       const popup = popupRef.current;
-      const rect = anchor.getBoundingClientRect();
+      if (!popup) return;
+      const anchor = anchorRef?.current;
+      if (!anchor && !anchorPoint) return;
+
+      const rect = anchor
+        ? anchor.getBoundingClientRect()
+        : {
+            left: anchorPoint!.x,
+            right: anchorPoint!.x,
+            top: Math.max(0, anchorPoint!.y - 28),
+            bottom: anchorPoint!.y,
+            width: 0,
+            height: 28,
+          };
+
       const viewportPadding = 8;
-      const gap = 6;
-      const popupRect = popup?.getBoundingClientRect();
-      const popupWidth = popupRect?.width ?? (placement === 'below' ? 300 : 326);
-      const popupHeight = popupRect?.height ?? 200;
+      const gap = anchor ? 6 : 0;
+      const popupRect = popup.getBoundingClientRect();
+      const popupWidth = popupRect.width || (placement === 'below' ? 300 : 326);
+      // Account for scrollHeight so height measurement is not capped by the previous maxHeight when expanding AdvancedColorEditor
+      const maxAvailableHeight = Math.max(120, window.innerHeight - viewportPadding * 2);
+      const popupHeight = Math.min(
+        maxAvailableHeight,
+        Math.max(popupRect.height, popup.scrollHeight) || 200,
+      );
+
       let left = placement === 'below'
         ? rect.left
         : placement === 'right'
@@ -43,14 +73,22 @@ export function AnchoredColorPopup({ anchorRef, className, children, placement =
 
       left = Math.max(viewportPadding, Math.min(left, window.innerWidth - popupWidth - viewportPadding));
       top = Math.max(viewportPadding, Math.min(top, window.innerHeight - popupHeight - viewportPadding));
+      const maxHeight = `${maxAvailableHeight}px`;
 
       setStyle(previous => {
-        const maxHeight = `calc(100dvh - ${top + viewportPadding}px)`;
-        if (previous?.left === left && previous.top === top && previous.maxHeight === maxHeight) return previous;
+        if (
+          previous.visibility === 'visible'
+          && previous.left === left
+          && previous.top === top
+          && previous.maxHeight === maxHeight
+        ) {
+          return previous;
+        }
         return {
           left,
           top,
           position: 'fixed',
+          visibility: 'visible',
           maxHeight,
           overflowY: 'auto',
         };
@@ -69,12 +107,17 @@ export function AnchoredColorPopup({ anchorRef, className, children, placement =
       window.removeEventListener('scroll', updatePosition, true);
       resizeObserver?.disconnect();
     };
-  }, [anchorRef, isReady, placement]);
+  }, [anchorPoint, anchorRef, placement, children]);
 
-  if (!style || typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div ref={popupRef} className={`${className} color-popup--fixed-anchor`} style={style} onClick={event => event.stopPropagation()}>
+    <div
+      ref={popupRef}
+      className={`${className} color-popup--fixed-anchor`}
+      style={style}
+      onClick={event => event.stopPropagation()}
+    >
       {children}
     </div>,
     document.body,
