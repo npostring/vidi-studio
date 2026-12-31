@@ -14,6 +14,6 @@ RUN apk update && apk upgrade --no-cache
 COPY --from=builder /app/dist/ /usr/share/nginx/html/vidi-studio/
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-# Add script to replace port in nginx.conf from environment variable
+# Replace port in nginx.conf from validated PORT environment variable
 EXPOSE 8080
-CMD ["sh", "-c", "sed -i 's/8080/'\"${PORT:-8080}\"'/g' /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"]
+CMD ["sh", "-c", "PORT_VAL=\"${PORT:-8080}\"; case \"$PORT_VAL\" in ''|*[!0-9]*) echo \"Invalid PORT: $PORT_VAL\" >&2; exit 1 ;; esac; sed -i \"s/8080/${PORT_VAL}/g\" /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"]

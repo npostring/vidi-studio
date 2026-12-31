@@ -2,6 +2,12 @@
   "name": "vidi-studio",
   "private": true,
   "version": "1.5.5",
+  "license": "MIT",
+  "homepage": "https://app.dozingwhale.net/vidi-studio/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/npostring/vidi-studio.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
