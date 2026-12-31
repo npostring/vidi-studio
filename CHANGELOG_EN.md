@@ -1,3 +1,9 @@
+### [1.5.5] - 2026-12-06
+
+- Unified video export rendering on WebGL for faster exports and consistent visuals with preview.
+- Improved audio playback, codec selection, touch controls, and layout compatibility across browsers including Safari, Firefox, and mobile devices.
+- Fixed general bugs around state management, resource cleanup, and race conditions.
+
 ### [1.5.4] - 2026-10-04
 
 - Improved seeking and pausing compatibility in exported videos.
