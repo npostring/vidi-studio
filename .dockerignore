@@ -1,0 +1,30 @@
+.git
+.gitignore
+node_modules
+dist
+dist-ssr
+test-results
+tests
+playwright.config.ts
+promo
+
+# Local/dev media assets
+**/*.mp3
+**/*.mid
+**/*.midi
+**/*.wav
+**/*.ogg
+**/*.m4a
+
+# Logs and local files
+logs
+*.log
+*.local
+.DS_Store
+
+# Editor / agent directories
+.vscode
+.idea
+.claude
+.codex
+.agents
