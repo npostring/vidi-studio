@@ -1,37 +1,110 @@
+<div align="center">
+
 # VIDI STUDIO
 
-A browser-based web application for creating and exporting synchronized piano-roll music videos from audio and MIDI files.
+**Create and export synchronized piano-roll music videos directly in your browser.**
 
-[Open VIDI STUDIO](https://app.dozingwhale.net/vidi-studio/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite 8](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![PixiJS 8](https://img.shields.io/badge/PixiJS-8-E72264)](https://pixijs.com/)
 
-![VIDI STUDIO](public/ogp.png)
+[Launch App](https://app.dozingwhale.net/vidi-studio/) · [Changelog](CHANGELOG_EN.md) · [Issues](https://github.com/npostring/vidi-studio/issues)
+
+<br />
+
+<img src="public/ogp.png" alt="VIDI STUDIO preview" width="840" />
+
+</div>
+
+> [!NOTE]
+> **100% Client-Side & Privacy-First** — Audio decoding, MIDI parsing, WebGL rendering, and MP4/WebM video encoding all run locally on your device. Your audio, MIDI, and image files are never uploaded to any server.
+
+---
 
 ## Features
 
-- Load audio files (MP3, WAV, M4A, OGG, and any other browser-decodable format) and MIDI files (`.mid` / `.midi`)
-- Import multiple MIDI files, reorder tracks, and toggle mute/solo per track
-- Customize per-track colors, line styles, and marker shapes (including emoji)
-- Adjust background color/image, note animations, ripples, particles, and camera reactions
-- Apply built-in presets and import/export settings as JSON
-- Configure BPM, intro delay, audio offset, pitch range, and time range
-- Export videos in `16:9` / `4:3` / `1:1` / `9:16`, short-edge `480p` / `720p` / `1080p`, at `30` / `60` FPS
-- Export as MP4 (H.264 / AAC) or WebM (VP9 / Opus)
-- English and Japanese UI (auto-selected from browser language settings)
+- **Multi-Track MIDI & Audio Sync** — Load browser-decodable audio (MP3, WAV, M4A, OGG, etc.) alongside one or more `.mid` / `.midi` files, with track reordering, mute/solo, BPM scaling, intro delay, and audio offset controls.
+- **Rich Visual Customization** — Per-track colors, custom color palettes & HSV editor, line styles (including brush strokes), marker shapes (including emoji), background colors/images, and title / real-time chord overlays (with Google Fonts support).
+- **Motion & Post-Processing FX** — Note animations, ripples, ambient particles (sparkles, comets), camera shake/perspective/fisheye, color grading, and range-based transitions.
+- **Presets & Portable Configs** — Built-in visual presets, saved custom presets and color sets, plus JSON settings import/export.
+- **Flexible Video Export** — Export full tracks or custom locator ranges in `16:9`, `4:3`, `1:1`, or `9:16` at `480p` / `720p` / `1080p` (short edge) and `30` / `60` FPS to **MP4 (H.264 / AAC)** or **WebM (VP9 / Opus)**.
+- **Bilingual UI** — English and Japanese interface, automatically selected from your browser language.
 
-All audio, MIDI, and image analysis as well as video rendering run entirely on your device. Loaded files are never uploaded to or stored on any server. Editor settings are automatically saved in browser Local Storage, while loaded media files and background images are not stored.
+---
+
+## Browser Support
+
+Video export runs in a Web Worker using **WebCodecs** and **OffscreenCanvas**. A modern desktop browser is recommended.
+
+| Browser | MP4 (H.264 / AAC) | WebM (VP9 / Opus) |
+| --- | :---: | :---: |
+| Chrome / Edge | Supported | Supported |
+| Safari | Supported | — |
+| Firefox | — | Supported |
+
+> [!TIP]
+> Long, high-resolution, or 60 FPS exports can be CPU/GPU- and memory-intensive. If an export takes too long, try lowering the resolution or frame rate, or exporting a shorter locator range.
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Node.js** `20.19+`
+- **npm**
+
+### Local Development
+
+```bash
+git clone https://github.com/npostring/vidi-studio.git
+cd vidi-studio
+npm install
+npx playwright install chromium # Optional: required only for E2E tests
+npm run dev
+```
+
+Open the local URL printed by Vite in your browser (production builds assume deployment under the `/vidi-studio/` subpath).
+
+### Docker
+
+```bash
+docker build -t vidi-studio .
+docker run --rm -p 8080:8080 vidi-studio
+```
+
+Then open `http://localhost:8080/vidi-studio/`. You can override the listening port via the `PORT` environment variable.
+
+---
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Vite development server |
+| `npm run lint` | Run ESLint |
+| `npm run test:unit` | Run Node unit tests |
+| `npm run test:e2e` | Run Playwright E2E tests |
+| `npm run build` | Type-check with TypeScript and build for production |
+| `npm run verify` | Run `lint`, `test:unit`, `build`, and `test:e2e` |
+| `npm run preview` | Preview the production build locally |
+| `node generate-license-texts.js` | Regenerate `public/oss-licenses.txt` from production dependencies |
+
+---
 
 ## Usage
 
-1. Drop an audio file into the Audio section and a MIDI file into the MIDI section (or select them via the file picker).
-2. Review playback in the center preview and timeline.
-3. Adjust visuals, synchronization, and output settings from the track list on the left and the Style / Project panels on the right.
-4. Click **Export** in the header to render and download the video.
+1. Drop an audio file into **Audio** and a MIDI file into **MIDI** (or use the file picker).
+2. Preview playback and adjust the export range on the center timeline.
+3. Customize tracks on the left and **Style** / **FX** / **Project** settings on the right.
+4. Click **Export** in the top bar to render and download your video.
 
-Video export relies on WebCodecs and OffscreenCanvas. On Firefox, MP4 export is not available; use WebM instead. Long, high-resolution, or 60 FPS exports require significant time and memory. A modern desktop browser is recommended for the best experience.
+<details>
+<summary><strong>Keyboard &amp; Mouse Shortcuts</strong></summary>
 
-### Keyboard & Mouse Controls
-
-| Action | Description |
+| Input | Action |
 | --- | --- |
 | `Space` | Play / Pause |
 | `←` / `→` | Seek backward / forward by 5 seconds |
@@ -43,55 +116,41 @@ Video export relies on WebCodecs and OffscreenCanvas. On Firefox, MP4 export is 
 | `Ctrl` / `⌘` + Scroll wheel | Zoom timeline horizontally |
 | `Ctrl` / `⌘` + `Shift` + Scroll wheel | Zoom pitch range vertically |
 
-## Development
+</details>
 
-### Prerequisites
+---
 
-- Node.js 20.19 or later
-- npm
+## Architecture
 
-### Setup
-
-```bash
-git clone https://github.com/npostring/vidi-studio.git
-cd vidi-studio
-npm install
-npx playwright install chromium
-npm run dev
+```text
+src/
+├── core/
+│   ├── audio/      # MIDI parsing and WebAudio helpers
+│   ├── engine/     # PixiJS 8 renderer, chord detection, overlays, particles, post-processing
+│   ├── export/     # Web Worker video export pipeline, WebCodecs capability probing & muxing
+│   ├── settings/   # Settings schema, sanitization, and version migration
+│   └── config/     # Global rendering and export constants
+├── hooks/          # Playback transport, persistence, viewport gestures, and export orchestration
+├── components/     # Editor UI panels, color pickers, timeline controls, and modals
+├── app/            # Presets, formatters, UI copy, and math utilities
+└── utils/          # Shared color, number, pointer, and storage helpers
+tests/
+├── unit/           # Core engine, MIDI/audio, settings, and export unit tests
+└── e2e/            # Playwright smoke and editor workflow tests
 ```
 
-Open the URL printed by the Vite dev server in your browser. Production builds assume deployment under the `/vidi-studio/` subpath.
-
-### Commands
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start the development server |
-| `npm run lint` | Run ESLint |
-| `npm run test:unit` | Run unit tests |
-| `npm run build` | Type-check with TypeScript and build for production |
-| `npm run test:e2e` | Run Playwright E2E tests |
-| `npm run preview` | Preview the production build locally |
-| `node generate-license-texts.js` | Regenerate third-party license notices for production dependencies |
+---
 
 ## Tech Stack
 
-- React 19 + TypeScript
-- Vite 8
-- PixiJS 8 (preview and WebGL rendering)
-- Tone.js MIDI (MIDI parsing)
-- Mediabunny + WebCodecs (MP4 / WebM encoding)
-- Web Worker + OffscreenCanvas (video export)
+- **UI & Build**: React 19, TypeScript 5.9, Vite 8
+- **Rendering**: PixiJS 8 (WebGL preview & export)
+- **Audio / MIDI**: `@tonejs/midi`, Web Audio API
+- **Video Encoding**: Mediabunny, WebCodecs API, OffscreenCanvas, Web Workers
+- **Testing**: Node.js Test Runner, Playwright
 
-## Docker
-
-```bash
-docker build -t vidi-studio .
-docker run --rm -p 8080:8080 vidi-studio
-```
-
-After startup, open `http://localhost:8080/vidi-studio/`. The listening port can be changed via the `PORT` environment variable.
+---
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). Third-party production dependency notices are listed in [public/oss-licenses.txt](public/oss-licenses.txt).
