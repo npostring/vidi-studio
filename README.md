@@ -10,7 +10,7 @@
 [![Vite 8](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![PixiJS 8](https://img.shields.io/badge/PixiJS-8-E72264)](https://pixijs.com/)
 
-[Launch App](https://app.dozingwhale.net/vidi-studio/) · [Changelog](CHANGELOG_EN.md) · [Issues](https://github.com/npostring/vidi-studio/issues)
+[Launch App](https://www.dozingwhale.net/vidi-studio/) · [Changelog](CHANGELOG_EN.md) · [Issues](https://github.com/npostring/vidi-studio/issues)
 
 <br />
 
@@ -65,6 +65,15 @@ npm run dev
 ```
 
 Open the local URL printed by Vite in your browser (production builds assume deployment under the `/vidi-studio/` subpath).
+
+### Cloudflare Workers
+
+```bash
+npm run build
+npx wrangler deploy
+```
+
+`wrangler.jsonc` and `worker.js` serve the built `./dist` assets under `/vidi-studio/` (configured for `www.dozingwhale.net/vidi-studio*`).
 
 ### Docker
 
