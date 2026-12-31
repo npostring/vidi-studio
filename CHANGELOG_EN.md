@@ -1,3 +1,10 @@
+### [1.6.0] - 2026-12-31
+
+- Released the source code publicly on GitHub under the MIT License.
+- Restructured the codebase and added unit test and Playwright E2E test suites.
+- Updated application branding assets and favicon.
+- Hardened dependency and container security configurations.
+
 ### [1.5.5] - 2026-12-06
 
 - Unified video export rendering on WebGL for faster exports and consistent visuals with preview.
