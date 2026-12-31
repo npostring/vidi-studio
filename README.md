@@ -14,17 +14,15 @@
 
 <br />
 
-<img src="public/ogp.png" alt="VIDI STUDIO preview" width="840" />
+<img src="docs/screenshot.png" alt="VIDI STUDIO editor interface" width="880" />
 
 </div>
-
-> [!NOTE]
-> **100% Client-Side & Privacy-First** — Audio decoding, MIDI parsing, WebGL rendering, and MP4/WebM video encoding all run locally on your device. Your audio, MIDI, and image files are never uploaded to any server.
 
 ---
 
 ## Features
 
+- **100% Client-Side & Privacy-First** — Audio decoding, MIDI parsing, WebGL rendering, and MP4/WebM encoding all run locally on your device. Your files are never uploaded to any server.
 - **Multi-Track MIDI & Audio Sync** — Load browser-decodable audio (MP3, WAV, M4A, OGG, etc.) alongside one or more `.mid` / `.midi` files, with track reordering, mute/solo, BPM scaling, intro delay, and audio offset controls.
 - **Rich Visual Customization** — Per-track colors, custom color palettes & HSV editor, line styles (including brush strokes), marker shapes (including emoji), background colors/images, and title / real-time chord overlays (with Google Fonts support).
 - **Motion & Post-Processing FX** — Note animations, ripples, ambient particles (sparkles, comets), camera shake/perspective/fisheye, color grading, and range-based transitions.
