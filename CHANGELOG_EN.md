@@ -1,3 +1,11 @@
+### [1.7.0] - 2027-01-01
+
+- Added responsive mobile UI support (stacked preview + bottom tab navigation in portrait, two-column layout in landscape, and safe-area insets).
+- Improved touch ergonomics across the editor (expanded seekbar touch area, tap-to-edit on number scrubbers, always-visible custom color clear buttons on touch devices, and iOS auto-zoom prevention).
+- Replaced HTML5 drag-and-drop track reordering with PointerEvent-based real-time reordering for both desktop and mobile.
+- Added landscape fullscreen locking on mobile devices and Screen Wake Lock support during video export.
+- Added Cloudflare Workers deployment configuration, migrated hosting to `www.dozingwhale.net`, and optimized OGP/favicon PNG assets.
+
 ### [1.6.0] - 2026-12-31
 
 - Released the source code publicly on GitHub under the MIT License.
