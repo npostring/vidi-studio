@@ -2750,6 +2750,33 @@ body {
   justify-content: space-between;
 }
 
+.app-brand {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.header-github-link {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-section-color);
+  opacity: 0.78;
+  text-decoration: none;
+  transition: color var(--transition), background var(--transition), opacity var(--transition);
+}
+
+.header-github-link:hover {
+  color: var(--text);
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .header-preset-wrap {
   position: absolute;
   left: 50%;
@@ -4688,7 +4715,7 @@ body {
   }
 
   .app-shell--mobile .header-preset-btn {
-    max-width: 108px;
+    max-width: 96px;
     font-size: 0.6rem;
   }
 
