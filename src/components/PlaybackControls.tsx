@@ -91,13 +91,15 @@ export const PlaybackControls = memo(function PlaybackControls(props: PlaybackCo
   return (
     <>
       <div className="control-top-row">
-        <div className="playback-seek-column">
+        <div
+          className="playback-seek-column"
+          onPointerDown={startPlaybackSeekEdit}
+        >
           <div
             className="playback-seekbar"
             ref={playbackSeekRef}
             title={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
             aria-label={tip('Preview seek bar (Shift + Wheel)', 'プレビューのシークバー (Shift + Wheel)')}
-            onPointerDown={startPlaybackSeekEdit}
           >
             <div
               className="playback-locator-range"

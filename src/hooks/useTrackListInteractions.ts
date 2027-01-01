@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
-import type { DragEvent, MouseEvent } from 'react';
+import type { Dispatch, MouseEvent, PointerEvent as ReactPointerEvent, SetStateAction } from 'react';
+import { usePointerDragCapture } from './usePointerDragCapture';
 
 type UseTrackListInteractionsArgs = {
   dropTrackId: number | null;
@@ -18,7 +18,6 @@ type UseTrackListInteractionsArgs = {
 };
 
 export const useTrackListInteractions = ({
-  dropTrackId,
   mutedTracks,
   soloTracks,
   dragTrackIdRef,
@@ -31,45 +30,70 @@ export const useTrackListInteractions = ({
   reorderTracks,
   openTrackColorPicker,
 }: UseTrackListInteractionsArgs) => {
+  const { bindGlobalPointerDrag } = usePointerDragCapture();
+
   const onTrackClick = useCallback((trackId: number) => {
     setSelectedTrack(trackId);
     setActiveSettingsTab('style');
   }, [setActiveSettingsTab, setSelectedTrack]);
 
-  const onDragStart = useCallback((trackId: number, e: DragEvent<HTMLDivElement>) => {
-    e.dataTransfer.setData('text/plain', String(trackId));
-    e.dataTransfer.effectAllowed = 'move';
+  const onDragStart = useCallback((trackId: number, e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const scrollContainer = e.currentTarget.closest('.tracks-list-scroll') as HTMLElement | null;
     setDragTrackId(trackId);
     dragTrackIdRef.current = trackId;
     setDropTrackId(trackId);
-  }, [dragTrackIdRef, setDragTrackId, setDropTrackId]);
 
-  const onDragOver = useCallback((trackId: number, e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    if (dragTrackIdRef.current === null) return;
-    if (dropTrackId !== trackId) setDropTrackId(trackId);
-  }, [dragTrackIdRef, dropTrackId, setDropTrackId]);
+    const handleMove = (ev: PointerEvent) => {
+      if (!scrollContainer) return;
 
-  const finalizeDrop = useCallback((targetTrackId: number) => {
-    const sourceTrackId = dragTrackIdRef.current;
-    if (sourceTrackId === null) return;
-    reorderTracks(sourceTrackId, targetTrackId);
-    setDragTrackId(null);
-    dragTrackIdRef.current = null;
-    setDropTrackId(null);
-  }, [dragTrackIdRef, reorderTracks, setDragTrackId, setDropTrackId]);
+      const containerRect = scrollContainer.getBoundingClientRect();
+      const edgeMargin = 28;
+      if (ev.clientY < containerRect.top + edgeMargin) {
+        scrollContainer.scrollTop -= 8;
+      } else if (ev.clientY > containerRect.bottom - edgeMargin) {
+        scrollContainer.scrollTop += 8;
+      }
 
-  const onDrop = useCallback((trackId: number, e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    finalizeDrop(trackId);
-  }, [finalizeDrop]);
+      const rows = scrollContainer.querySelectorAll<HTMLElement>('[data-track-id]');
+      let targetTrackId: number | null = null;
+      for (const row of rows) {
+        const rect = row.getBoundingClientRect();
+        if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+          const parsed = Number(row.dataset.trackId);
+          if (Number.isInteger(parsed)) targetTrackId = parsed;
+          break;
+        }
+      }
+      if (targetTrackId === null && rows.length > 0) {
+        const firstRect = rows[0].getBoundingClientRect();
+        const lastRect = rows[rows.length - 1].getBoundingClientRect();
+        if (ev.clientY < firstRect.top) {
+          const parsed = Number(rows[0].dataset.trackId);
+          if (Number.isInteger(parsed)) targetTrackId = parsed;
+        } else if (ev.clientY > lastRect.bottom) {
+          const parsed = Number(rows[rows.length - 1].dataset.trackId);
+          if (Number.isInteger(parsed)) targetTrackId = parsed;
+        }
+      }
 
-  const onDragEnd = useCallback(() => {
-    setDragTrackId(null);
-    dragTrackIdRef.current = null;
-    setDropTrackId(null);
-  }, [dragTrackIdRef, setDragTrackId, setDropTrackId]);
+      if (targetTrackId !== null && targetTrackId !== trackId) {
+        reorderTracks(trackId, targetTrackId);
+        setDropTrackId(targetTrackId);
+      }
+    };
+
+    const handleEnd = () => {
+      setDragTrackId(null);
+      dragTrackIdRef.current = null;
+      setDropTrackId(null);
+    };
+
+    bindGlobalPointerDrag(e.pointerId, e.currentTarget, handleMove, handleEnd);
+  }, [bindGlobalPointerDrag, dragTrackIdRef, reorderTracks, setDragTrackId, setDropTrackId]);
 
   const onMuteToggle = useCallback((trackId: number) => {
     const next = !mutedTracks[trackId];
@@ -90,12 +114,8 @@ export const useTrackListInteractions = ({
   return {
     onTrackClick,
     onDragStart,
-    onDragOver,
-    onDrop,
-    onDragEnd,
     onMuteToggle,
     onSoloToggle,
     onColorClick,
-    finalizeDrop,
   };
 };

@@ -202,7 +202,7 @@ export function AdvancedColorEditor({
             tabIndex={0}
             onKeyDown={handleSvKeyDown}
             onPointerDown={event => {
-              if (event.button !== 0) return;
+              if (event.pointerType === 'mouse' && event.button !== 0) return;
               event.preventDefault();
               svPointerIdRef.current = event.pointerId;
               safeSetPointerCapture(event.currentTarget, event.pointerId);
@@ -238,7 +238,7 @@ export function AdvancedColorEditor({
             tabIndex={0}
             onKeyDown={handleHueKeyDown}
             onPointerDown={event => {
-              if (event.button !== 0) return;
+              if (event.pointerType === 'mouse' && event.button !== 0) return;
               event.preventDefault();
               huePointerIdRef.current = event.pointerId;
               safeSetPointerCapture(event.currentTarget, event.pointerId);

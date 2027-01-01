@@ -33,14 +33,14 @@ export const usePreviewLayout = ({
     const host = previewRef.current;
     if (!host) return null;
     const rect = host.getBoundingClientRect();
-    const maxW = Math.max(1, Math.round(rect.width));
-    const maxH = Math.max(1, Math.round(rect.height));
+    const maxW = Math.max(1, Math.floor(rect.width));
+    const maxH = Math.max(1, Math.floor(rect.height));
 
     let w = maxW;
-    let h = Math.round(w / PREVIEW_BASE_ASPECT);
+    let h = Math.floor(w / PREVIEW_BASE_ASPECT);
     if (h > maxH) {
       h = maxH;
-      w = Math.round(h * PREVIEW_BASE_ASPECT);
+      w = Math.floor(h * PREVIEW_BASE_ASPECT);
     }
 
     const preset = ASPECT_PRESETS[aspectPreset] ?? ASPECT_PRESETS['16:9'];

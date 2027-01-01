@@ -44,7 +44,7 @@ function App() {
   const refs = useAppRefs(state.options);
 
   const {
-    isMobileClient,
+    isCompactViewport,
     supportsMp4Export,
     supportsWebmExport,
     effectiveExportFormat,
@@ -182,7 +182,8 @@ function App() {
     ...workspace.mediaImport,
     ...workspace.transport,
     ...workspace.bulkActions,
-    mobileBannerText: isMobileClient ? text.mobileDesktopRecommended : null,
+    isCompactViewport,
+    mobileBannerText: null,
     onShellClick,
     onCenterPaneWheel: workspace.handleCenterPaneWheel,
     uiLang,

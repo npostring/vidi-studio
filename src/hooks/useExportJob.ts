@@ -65,6 +65,31 @@ export const useExportJob = ({
   const exportWorkerRef = useRef<Worker | null>(null);
   const exportGenerationRef = useRef(0);
   const pendingDownloadUrlsRef = useRef<Map<string, number>>(new Map());
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+
+  const releaseWakeLock = useCallback(() => {
+    const sentinel = wakeLockRef.current;
+    if (!sentinel) return;
+    wakeLockRef.current = null;
+    void sentinel.release().catch(() => {
+      // Ignore wake lock release errors.
+    });
+  }, []);
+
+  const acquireWakeLock = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+    try {
+      releaseWakeLock();
+      const sentinel = await navigator.wakeLock.request('screen');
+      if (!isMountedRef.current) {
+        void sentinel.release().catch(() => {});
+        return;
+      }
+      wakeLockRef.current = sentinel;
+    } catch {
+      // Wake Lock may be unsupported or denied in low-power mode / background tabs.
+    }
+  }, [isMountedRef, releaseWakeLock]);
 
   const revokeAllPendingDownloadUrls = useCallback(() => {
     for (const [url, timerId] of pendingDownloadUrlsRef.current.entries()) {
@@ -76,11 +101,12 @@ export const useExportJob = ({
 
   const terminateExportWorker = useCallback(() => {
     exportGenerationRef.current += 1;
+    releaseWakeLock();
     const worker = exportWorkerRef.current;
     if (!worker) return;
     exportWorkerRef.current = null;
     gracefulTerminateWorker(worker);
-  }, []);
+  }, [releaseWakeLock]);
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -109,6 +135,7 @@ export const useExportJob = ({
     const generation = exportGenerationRef.current;
     const isCurrent = () => isMountedRef.current && exportGenerationRef.current === generation;
     setIsExporting(true);
+    void acquireWakeLock();
     setProgress(0.01);
     setStatusMessage(text.statusDecodingAudio);
 
@@ -221,6 +248,7 @@ export const useExportJob = ({
           }, 60_000);
           pendingDownloadUrlsRef.current.set(url, timerId);
           setIsExporting(false);
+          releaseWakeLock();
           setStatusMessage(text.statusExportComplete);
           worker.terminate();
           if (exportWorkerRef.current === worker) exportWorkerRef.current = null;
@@ -268,6 +296,7 @@ export const useExportJob = ({
       terminateExportWorker();
     }
   }, [
+    acquireWakeLock,
     audioFile,
     backgroundImageFileRef,
     buildExportOptions,
@@ -275,6 +304,7 @@ export const useExportJob = ({
     midiDataRef,
     onBeforeExportStart,
     optionsRef,
+    releaseWakeLock,
     reportError,
     setIsExporting,
     setProgress,

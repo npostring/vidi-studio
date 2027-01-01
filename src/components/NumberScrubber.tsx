@@ -67,7 +67,7 @@ export function NumberScrubber({
   } as React.CSSProperties;
 
   const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (disabled || e.button !== 0) return;
+    if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       const resetValue = defaultValue ?? safeValue;
@@ -78,9 +78,11 @@ export function NumberScrubber({
     dragCleanupRef.current?.();
     e.preventDefault();
     const pointerId = e.pointerId;
+    const isTouchPointer = e.pointerType === 'touch';
     const captureTarget = e.currentTarget;
     safeSetPointerCapture(captureTarget, pointerId);
     const dragWidth = Math.max(captureTarget.getBoundingClientRect().width, 1);
+    let hasDragged = false;
     dragRef.current = {
       pointerId,
       startX: e.clientX,
@@ -93,6 +95,7 @@ export function NumberScrubber({
     const onMove = (ev: PointerEvent) => {
       if (!dragRef.current || ev.pointerId !== dragRef.current.pointerId) return;
       const deltaX = ev.clientX - dragRef.current.startX;
+      if (Math.abs(deltaX) >= 4) hasDragged = true;
       const mul = ev.shiftKey ? 10 : 1;
       const delta = (deltaX / dragRef.current.dragWidth) * dragRef.current.range * mul;
       const next = snap(dragRef.current.startValue + delta);
@@ -116,6 +119,10 @@ export function NumberScrubber({
       if (dragRef.current && ev.pointerId !== dragRef.current.pointerId) return;
       const latest = dragRef.current?.latest ?? safeValue;
       removeListeners();
+      if (isTouchPointer && !hasDragged) {
+        startEdit();
+        return;
+      }
       onCommit(latest);
     };
 

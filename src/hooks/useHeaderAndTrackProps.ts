@@ -51,12 +51,8 @@ type UseHeaderAndTrackPropsArgs = {
   setOptions: React.Dispatch<React.SetStateAction<PreviewRenderOptions>>;
   tip: (en: string, ja: string) => string;
   text: { tracksEmpty: string };
-  finalizeDrop: (targetTrackId: number) => void;
   onTrackClick: (trackId: number) => void;
-  onDragStart: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragOver: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDrop: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragEnd: () => void;
+  onDragStart: (trackId: number, e: React.PointerEvent<HTMLDivElement>) => void;
   onMuteToggle: (trackId: number) => void;
   onSoloToggle: (trackId: number) => void;
   onColorClick: (trackId: number, e: React.MouseEvent<HTMLElement>) => void;
@@ -140,12 +136,8 @@ export const useHeaderAndTrackProps = (args: UseHeaderAndTrackPropsArgs): {
     colorPickerPalette: args.colorPickerPalette,
     customColorSlots: args.customColorSlots,
     saveCustomColor: args.saveCustomColor,
-    onPanelDropFinalize: args.finalizeDrop,
     onTrackClick: args.onTrackClick,
     onDragStart: args.onDragStart,
-    onDragOver: args.onDragOver,
-    onDrop: args.onDrop,
-    onDragEnd: args.onDragEnd,
     onMuteToggle: args.onMuteToggle,
     onSoloToggle: args.onSoloToggle,
     onColorClick: args.onColorClick,
@@ -155,15 +147,11 @@ export const useHeaderAndTrackProps = (args: UseHeaderAndTrackPropsArgs): {
     args.customColorSlots,
     args.dragTrackId,
     args.dropTrackId,
-    args.finalizeDrop,
     args.isPreviewMaximized,
     args.leftPaneWidth,
     args.mutedTracks,
     args.onColorClick,
-    args.onDragEnd,
-    args.onDragOver,
     args.onDragStart,
-    args.onDrop,
     args.onMuteToggle,
     args.onSoloToggle,
     args.onTrackClick,

@@ -24,12 +24,8 @@ type TrackWorkspaceProps = {
   colorPickerPalette: number[];
   customColorSlots: Array<number | null>;
   saveCustomColor: (slot: number, color: number | null) => void;
-  onPanelDropFinalize: (targetTrackId: number) => void;
   onTrackClick: (trackId: number) => void;
-  onDragStart: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragOver: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDrop: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragEnd: () => void;
+  onDragStart: (trackId: number, e: React.PointerEvent<HTMLDivElement>) => void;
   onMuteToggle: (trackId: number) => void;
   onSoloToggle: (trackId: number) => void;
   onColorClick: (trackId: number, e: React.MouseEvent<HTMLElement>) => void;
@@ -53,12 +49,8 @@ export const TrackWorkspace = memo(function TrackWorkspace({
   colorPickerPalette,
   customColorSlots,
   saveCustomColor,
-  onPanelDropFinalize,
   onTrackClick,
   onDragStart,
-  onDragOver,
-  onDrop,
-  onDragEnd,
   onMuteToggle,
   onSoloToggle,
   onColorClick,
@@ -70,16 +62,8 @@ export const TrackWorkspace = memo(function TrackWorkspace({
         visible={visible}
         width={width}
         onPanelClick={(e) => e.stopPropagation()}
-        onPanelDragOver={(e) => {
-          if (dragTrackId === null) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-        }}
-        onPanelDrop={(e) => {
-          e.preventDefault();
-          if (dropTrackId === null) return;
-          onPanelDropFinalize(dropTrackId);
-        }}
+        onPanelDragOver={() => {}}
+        onPanelDrop={() => {}}
         tracksLabel="Tracks"
         emptyLabel={text.tracksEmpty}
         tip={tip}
@@ -103,9 +87,6 @@ export const TrackWorkspace = memo(function TrackWorkspace({
           tip={tip}
           onTrackClick={onTrackClick}
           onDragStart={onDragStart}
-          onDragOver={onDragOver}
-          onDrop={onDrop}
-          onDragEnd={onDragEnd}
           onMuteToggle={onMuteToggle}
           onSoloToggle={onSoloToggle}
           onColorClick={onColorClick}

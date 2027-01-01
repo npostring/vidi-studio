@@ -107,7 +107,7 @@ export const usePreviewGestures = ({
   }, []);
 
   const startPlaybackSeekEdit = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !playbackSeekRef.current || !duration) return;
+    if ((e.pointerType === 'mouse' && e.button !== 0) || !playbackSeekRef.current || !duration) return;
     e.preventDefault();
     e.stopPropagation();
     const rect = playbackSeekRef.current.getBoundingClientRect();
@@ -123,7 +123,7 @@ export const usePreviewGestures = ({
   }, [bindGlobalPointerDrag, duration, playbackSeekRef, seekToVideoTime]);
 
   const startExportRangeEdit = useCallback((edge: ExportRangeEdge, e: ReactPointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || !playbackSeekRef.current || !duration) return;
+    if ((e.pointerType === 'mouse' && e.button !== 0) || !playbackSeekRef.current || !duration) return;
     e.preventDefault();
     e.stopPropagation();
     const rect = playbackSeekRef.current.getBoundingClientRect();
@@ -200,7 +200,7 @@ export const usePreviewGestures = ({
   ]);
 
   const startVerticalScrollEdit = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !verticalRangeRef.current) return;
+    if ((e.pointerType === 'mouse' && e.button !== 0) || !verticalRangeRef.current) return;
     e.preventDefault();
     e.stopPropagation();
     const rect = verticalRangeRef.current.getBoundingClientRect();

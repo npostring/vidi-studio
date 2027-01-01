@@ -8,6 +8,9 @@ export const useClientCapabilities = (
   setExportFormat: React.Dispatch<React.SetStateAction<ExportFormat>>,
 ) => {
   const [isMobileClient, setIsMobileClient] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState(() => (
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)').matches : false
+  ));
   const [supportsMp4Export, setSupportsMp4Export] = useState(detectSupportsMp4Export);
   const [supportsWebmExport, setSupportsWebmExport] = useState(true);
 
@@ -28,14 +31,25 @@ export const useClientCapabilities = (
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mobileMedia = window.matchMedia('(max-width: 900px), (pointer: coarse)');
+    const compactMedia = window.matchMedia('(max-width: 900px)');
     const updateMobileState = () => setIsMobileClient(mobileMedia.matches);
+    const updateCompactState = () => setIsCompactViewport(compactMedia.matches);
     updateMobileState();
+    updateCompactState();
     if (typeof mobileMedia.addEventListener === 'function') {
       mobileMedia.addEventListener('change', updateMobileState);
-      return () => mobileMedia.removeEventListener('change', updateMobileState);
+      compactMedia.addEventListener('change', updateCompactState);
+      return () => {
+        mobileMedia.removeEventListener('change', updateMobileState);
+        compactMedia.removeEventListener('change', updateCompactState);
+      };
     }
     mobileMedia.addListener(updateMobileState);
-    return () => mobileMedia.removeListener(updateMobileState);
+    compactMedia.addListener(updateCompactState);
+    return () => {
+      mobileMedia.removeListener(updateMobileState);
+      compactMedia.removeListener(updateCompactState);
+    };
   }, []);
 
   useEffect(() => {
@@ -54,6 +68,7 @@ export const useClientCapabilities = (
 
   return {
     isMobileClient,
+    isCompactViewport,
     supportsMp4Export,
     supportsWebmExport,
     effectiveExportFormat,

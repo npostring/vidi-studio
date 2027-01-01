@@ -1,6 +1,7 @@
-import { memo, type DragEvent, type MouseEvent } from 'react';
+import { memo, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 
 type TrackRowProps = {
+  trackId: number;
   index: number;
   trackName: string;
   colorHex: string;
@@ -14,16 +15,14 @@ type TrackRowProps = {
   soloTitle: string;
   dragTitle: string;
   onTrackClick: () => void;
-  onDragStart: (e: DragEvent<HTMLDivElement>) => void;
-  onDragOver: (e: DragEvent<HTMLDivElement>) => void;
-  onDrop: (e: DragEvent<HTMLDivElement>) => void;
-  onDragEnd: () => void;
+  onDragStart: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onMuteToggle: () => void;
   onSoloToggle: () => void;
   onColorClick: (e: MouseEvent<HTMLElement>) => void;
 };
 
 export const TrackRow = memo(function TrackRow({
+  trackId,
   index,
   trackName,
   colorHex,
@@ -38,9 +37,6 @@ export const TrackRow = memo(function TrackRow({
   dragTitle,
   onTrackClick,
   onDragStart,
-  onDragOver,
-  onDrop,
-  onDragEnd,
   onMuteToggle,
   onSoloToggle,
   onColorClick,
@@ -48,16 +44,13 @@ export const TrackRow = memo(function TrackRow({
   return (
     <div
       className={`track-item${isSelected ? ' selected' : ''}${isDragging ? ' dragging' : ''}${isDropTarget ? ' drop-target' : ''}`}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
+      data-track-id={trackId}
       onClick={onTrackClick}
     >
       <div
         className="track-drag-handle"
-        draggable
         onClick={e => e.stopPropagation()}
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
+        onPointerDown={onDragStart}
         title={dragTitle}
         aria-label={dragTitle}
       >

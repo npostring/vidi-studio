@@ -8,6 +8,7 @@ import { useHeaderAndTrackProps, type LayoutTrackItem } from './useHeaderAndTrac
 import { useInspectorAndOverlayProps, type UseInspectorAndOverlayPropsArgs } from './useInspectorAndOverlayProps';
 
 type UseAppLayoutPropsArgs = UseInspectorAndOverlayPropsArgs & {
+  isCompactViewport: boolean;
   mobileBannerText: string | null;
   leftPaneWidth: number;
   appShellRef: React.RefObject<HTMLDivElement | null>;
@@ -44,12 +45,8 @@ type UseAppLayoutPropsArgs = UseInspectorAndOverlayPropsArgs & {
     tooltipUnmuteAudio: string;
     tooltipMuteAudio: string;
   };
-  finalizeDrop: (targetTrackId: number) => void;
   onTrackClick: (trackId: number) => void;
-  onDragStart: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragOver: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDrop: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragEnd: () => void;
+  onDragStart: (trackId: number, e: React.PointerEvent<HTMLDivElement>) => void;
   onMuteToggle: (trackId: number) => void;
   onSoloToggle: (trackId: number) => void;
   onColorClick: (trackId: number, e: React.MouseEvent<HTMLElement>) => void;
@@ -205,6 +202,7 @@ export function useAppLayoutProps(args: UseAppLayoutPropsArgs): AppLayoutProps {
 
   return {
     isPreviewMaximized: args.isPreviewMaximized,
+    isCompactViewport: args.isCompactViewport,
     mobileBannerText: args.mobileBannerText,
     appShellRef: args.appShellRef,
     shellStyle,

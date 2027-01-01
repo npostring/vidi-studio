@@ -96,7 +96,7 @@ export function TrackPanel({
   };
 
   const startTracksResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const list = tracksListRef.current;
     if (!list) return;
     e.preventDefault();

@@ -17,10 +17,7 @@ type TrackListViewProps = {
   toHexColor: (n: number) => string;
   tip: (en: string, ja: string) => string;
   onTrackClick: (trackId: number) => void;
-  onDragStart: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragOver: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDrop: (trackId: number, e: React.DragEvent<HTMLDivElement>) => void;
-  onDragEnd: () => void;
+  onDragStart: (trackId: number, e: React.PointerEvent<HTMLDivElement>) => void;
   onMuteToggle: (trackId: number) => void;
   onSoloToggle: (trackId: number) => void;
   onColorClick: (trackId: number, e: React.MouseEvent<HTMLElement>) => void;
@@ -37,9 +34,6 @@ export function TrackListView({
   tip,
   onTrackClick,
   onDragStart,
-  onDragOver,
-  onDrop,
-  onDragEnd,
   onMuteToggle,
   onSoloToggle,
   onColorClick,
@@ -54,6 +48,7 @@ export function TrackListView({
         return (
           <TrackRow
             key={track.index}
+            trackId={track.index}
             index={visualIdx}
             trackName={track.name}
             colorHex={hex}
@@ -68,9 +63,6 @@ export function TrackListView({
             dragTitle={tip('Drag to reorder', 'ドラッグして並べ替え')}
             onTrackClick={() => onTrackClick(track.index)}
             onDragStart={(e) => onDragStart(track.index, e)}
-            onDragOver={(e) => onDragOver(track.index, e)}
-            onDrop={(e) => onDrop(track.index, e)}
-            onDragEnd={onDragEnd}
             onMuteToggle={() => onMuteToggle(track.index)}
             onSoloToggle={() => onSoloToggle(track.index)}
             onColorClick={(e) => onColorClick(track.index, e)}
